@@ -497,6 +497,31 @@
   // One row per record: a record created and later updated by runs is one row
   // whose `actions` lists every way the runs touched it. Keyed by IRI so the
   // row's test id and selection stay unique.
+  // Human labels for the modules a playbook touches; anything else is the
+  // module's own name with the first letter capitalised.
+  var MODULE_LABELS = {
+    alerts: "Alert", incidents: "Incident", indicators: "Indicator", people: "Person",
+    assets: "Asset", tasks: "Task", threat_intel_feeds: "Threat intel feed",
+    vulnerabilities: "Vulnerability", ioc_auto_blocks: "IOC auto-block"
+  };
+  function moduleLabel(module) {
+    if (!module) return "";
+    if (MODULE_LABELS[module]) return MODULE_LABELS[module];
+    return module.charAt(0).toUpperCase() + module.slice(1).replace(/_/g, " ");
+  }
+
+  // The record's display name from a batched query row. Never a UUID or IRI.
+  function displayNameOf(rec) {
+    if (!rec) return "";
+    var name = rec.name || rec.title || rec.value;
+    if (!name && (rec.firstname || rec.lastname)) name = [rec.firstname, rec.lastname].filter(Boolean).join(" ");
+    return name ? String(name) : "";
+  }
+
+  // Fields asked for in the batched name lookup. A module without one of them
+  // simply leaves it out of its row.
+  var NAME_FIELDS = ["uuid", "name", "title", "value", "firstname", "lastname"];
+
   function aggregateRecords(perRun) {
     var map = {};
     var rows = [];
@@ -646,6 +671,9 @@
     dedupeRuns: dedupeRuns,
     sortRunsNewestFirst: sortRunsNewestFirst,
     summarizeSteps: summarizeSteps,
+    moduleLabel: moduleLabel,
+    displayNameOf: displayNameOf,
+    NAME_FIELDS: NAME_FIELDS,
     hasStepData: hasStepData,
     inputRecordRefs: inputRecordRefs,
     outputRecordRefs: outputRecordRefs,

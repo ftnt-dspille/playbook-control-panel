@@ -287,3 +287,34 @@ describe("playbook control panel finished-run records", () => {
     expect(JSON.stringify(ctx.$scope.records.rows)).toContain(ALERT);
   });
 });
+
+describe("playbook control panel record names", () => {
+  test("records show the record's name and module label, resolved by a batched query", () => {
+    const p = makePlatform();
+    const ALERT = "f0f0f0f0-0000-4000-8000-0000000000c3";
+    const runRow = { pk: 901, name: "Beta", template_iri: "/api/3/workflows/" + PB_B, status: "finished",
+      created: new Date(Date.now() - 3600e3).toISOString(), modified: new Date(Date.now() - 3600e3 + 1000).toISOString() };
+    const origFake = p.fake;
+    const queried = [];
+    p.fake = (method, url, body) => {
+      const path = url.split("?")[0];
+      if (method === "POST" && path === "/api/wf/api/workflows/log_list/") return { data: { "hydra:member": [runRow] } };
+      if (method === "GET" && path === "/api/wf/api/workflows/901/") {
+        return { data: { steps: [{ name: "Block", result: { "@id": "/api/3/alerts/" + ALERT } }], env: { input: { records: ["/api/3/alerts/" + ALERT] } } } };
+      }
+      if (method === "POST" && path === "/api/query/alerts") {
+        queried.push(body);
+        return { data: { "hydra:member": [{ uuid: ALERT, name: "Phish from finance" }] } };
+      }
+      return origFake(method, url, body);
+    };
+    const ctx = setup(p, true);
+    settle(ctx);
+    ctx.$scope.loadRecords();
+    settle(ctx);
+    const row = ctx.$scope.records.rows.find((r) => r.uuid === ALERT);
+    expect(queried.length).toBe(1);
+    expect(row.name).toBe("Phish from finance");
+    expect(row.label).toBe("Alert");
+  });
+});

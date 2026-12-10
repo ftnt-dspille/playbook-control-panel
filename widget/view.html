@@ -239,8 +239,9 @@
         <tr data-ng-repeat="r in records.rows" data-testid="pcp-record-{{ r.uuid }}">
           <td><input type="checkbox" data-ng-model="records.selected[r.iri]" data-ng-disabled="r.action === 'input'"
                      data-testid="pcp-record-pick-{{ r.uuid }}" /></td>
-          <td>{{ r.module }}</td>
-          <td><a data-ng-href="#/modules/{{ r.module }}/{{ r.uuid }}" target="_blank" rel="noopener">{{ r.uuid }}</a></td>
+          <td>{{ r.label }}</td>
+          <td><a data-ng-href="#/modules/view-panel/{{ r.module }}/{{ r.uuid }}" target="_blank" rel="noopener"
+                 data-ng-bind="r.name || ('Open ' + r.label + ' record')"></a></td>
           <td>{{ r.action }}</td>
         </tr>
       </tbody>
@@ -280,7 +281,8 @@
         <tr data-ng-repeat="r in inputs.rows" data-testid="pcp-input-{{ r.id }}">
           <td><input type="checkbox" data-ng-model="inputs.selected[r.id]" data-testid="pcp-input-pick-{{ r.id }}" /></td>
           <td>{{ r.id }}</td><td>{{ r.playbook }}</td><td>{{ r.title }}</td>
-          <td class="pcp-small">{{ r.record }}</td>
+          <td class="pcp-small"><a data-ng-if="r.recordUuid" data-ng-href="#/modules/view-panel/{{ r.recordModule }}/{{ r.recordUuid }}"
+                 target="_blank" rel="noopener" data-ng-bind="r.recordName || ('Open ' + r.recordLabel + ' record')"></a></td>
           <td class="pcp-small">{{ r.flag ? 'unauthenticated' : 'authenticated' }}</td>
         </tr>
       </tbody>

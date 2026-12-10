@@ -381,8 +381,36 @@
         $scope.records.sample = perRun.length;
         $scope.records.rows = pcp.aggregateRecords(perRun);
         $scope.records.selected = {};
+        return resolveRecordNames($scope.records.rows);
       }).finally(function () { $scope.records.busy = false; });
     };
+
+    // Fills each { module, uuid } row with its record's display name, one
+    // batched query per module (uuid in [...]). A record that cannot be read
+    // keeps an empty name and the UI shows the module label alone.
+    function resolveRecordNames(rows) {
+      var byModule = {};
+      (rows || []).forEach(function (r) {
+        if (!r.module || !r.uuid) return;
+        (byModule[r.module] = byModule[r.module] || []).push(r);
+      });
+      return mapLimit(Object.keys(byModule), function (module) {
+        var list = byModule[module];
+        var uuids = list.map(function (r) { return r.uuid; });
+        return post("/api/query/" + module + "?$limit=" + Math.max(uuids.length, 1), {
+          logic: "AND",
+          filters: [{ field: "uuid", operator: "in", value: uuids }],
+          __selectFields: pcp.NAME_FIELDS
+        }).then(members).catch(function () { return []; }).then(function (recs) {
+          var byUuid = {};
+          recs.forEach(function (rec) { byUuid[rec.uuid] = rec; });
+          list.forEach(function (r) {
+            r.name = pcp.displayNameOf(byUuid[r.uuid]);
+            r.label = pcp.moduleLabel(module);
+          });
+        });
+      });
+    }
 
     function loadRunSample() {
       return mapLimit($scope.playbooks, function (pb) {
@@ -484,8 +512,19 @@
             }
           });
         }).then(function () {
-          $scope.inputs.rows = rows.sort(function (a, b) { return a.id - b.id; });
-          $scope.inputs.selected = {};
+          var refs = rows.map(function (r) {
+            return { module: pcp.moduleOfIri(r.record), uuid: pcp.uuidOfIri(r.record) };
+          });
+          return resolveRecordNames(refs).then(function () {
+            rows.forEach(function (r, i) {
+              r.recordName = refs[i].name || "";
+              r.recordLabel = refs[i].label || "";
+              r.recordModule = refs[i].module || "";
+              r.recordUuid = refs[i].uuid || "";
+            });
+            $scope.inputs.rows = rows.sort(function (a, b) { return a.id - b.id; });
+            $scope.inputs.selected = {};
+          });
         });
       }).finally(function () { $scope.inputs.busy = false; });
     };
