@@ -4,7 +4,7 @@
    Copyright end */
 "use strict";
 // VIEW controller for the Playbook Control Panel. The harness/SOAR resolves
-// the controller name as `<name><numericVersion>DevCtrl`.
+// the controller name as `<name><numericVersion>` plus the dev suffix.
 //
 // Every rule about playbook data lives in widgetAssets/js/pcp.js (window.pcp),
 // so this controller only orchestrates REST calls and holds view state.
