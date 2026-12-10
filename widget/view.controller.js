@@ -35,7 +35,7 @@
     var pcp = $window.pcp;
     var PANELS = ["settings", "actions", "runs", "records", "inputs", "history"];
     var RUN_PAGE = 25;
-    var RECORD_RUN_SAMPLE = 25;
+    var RECORD_RUNS_PER_PLAYBOOK = 10;
     var CONCURRENCY = 4;
     var HISTORY_PER_STEP = 50;
     var PLAYBOOK_PERMISSION_MODULE = "workflows";
@@ -353,16 +353,14 @@
     };
 
     // ------------------------------------------------------------ records
-    // Records the collection's runs touched, from the newest RECORD_RUN_SAMPLE
-    // runs (bounded: each run's detail is one GET, four at a time).
+    // Records the collection's runs touched: the newest RECORD_RUNS_PER_PLAYBOOK
+    // runs of EACH playbook (bounded: each run's detail is one GET, four at a
+    // time). Sampling per playbook keeps a frequently scheduled playbook from
+    // pushing the others' records out of the sample. It does not depend on the
+    // Runs panel's filters.
     $scope.loadRecords = function () {
       $scope.records.busy = true;
-      // Use the Runs rows only when they cover the whole collection; a filtered
-      // Runs view would otherwise hide the other playbooks' records.
-      var unfiltered = $scope.runs.filter.playbook === "all" && !$scope.runs.filter.status && !Number($scope.runs.filter.days);
-      var sampleRuns = unfiltered ? $scope.runs.rows.slice(0, RECORD_RUN_SAMPLE) : [];
-      var sampleSource = sampleRuns.length ? $q.when(sampleRuns) : loadRunSample();
-      return sampleSource.then(function (sample) {
+      return loadRunSample().then(function (sample) {
         return mapLimit(sample, function (run) {
           return openRunDetail(run).then(function (d) {
             var pbDef = $scope.playbooks.filter(function (p) { return p.uuid === run.playbookUuid; })[0];
@@ -381,11 +379,14 @@
 
     function loadRunSample() {
       return mapLimit($scope.playbooks, function (pb) {
-        return $q.all([runsFor(pb, 1, "live"), runsFor(pb, 1, "historical")]).then(function (b) { return b[0].concat(b[1]); });
+        return $q.all([runsFor(pb, 1, "live"), runsFor(pb, 1, "historical")]).then(function (b) {
+          var own = pcp.sortRunsNewestFirst(pcp.dedupeRuns(b[0].concat(b[1])));
+          return own.slice(0, RECORD_RUNS_PER_PLAYBOOK);
+        });
       }).then(function (lists) {
         var all = [];
         lists.forEach(function (l) { if (l && !l.error) all = all.concat(l); });
-        return pcp.sortRunsNewestFirst(pcp.dedupeRuns(all)).slice(0, RECORD_RUN_SAMPLE);
+        return all;
       });
     }
 

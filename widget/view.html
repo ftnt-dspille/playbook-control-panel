@@ -216,7 +216,7 @@
 
   <!-- 4. RECORDS -->
   <div data-ng-if="isPanel('records')" data-testid="pcp-panel-records">
-    <div class="pcp-note">Records the newest {{ records.sample }} run(s) of this collection took as input or touched.</div>
+    <div class="pcp-note">Records the newest runs of each playbook in this collection ({{ records.sample }} run(s) sampled, up to 10 per playbook) took as input or touched.</div>
     <table class="table table-condensed pcp-table" data-testid="pcp-records-table">
       <thead><tr><th></th><th>Module</th><th>Record</th><th>Action</th></tr></thead>
       <tbody>

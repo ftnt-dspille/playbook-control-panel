@@ -216,3 +216,36 @@ describe("playbook control panel runs filter", () => {
     expect(ctx.$scope.runs.filter.days).toEqual(expect.any(String));
   });
 });
+
+describe("playbook control panel records sample", () => {
+  test("a busy playbook does not push another playbook's records out of the sample", () => {
+    const p = makePlatform();
+    const ALERT = "f0f0f0f0-0000-4000-8000-0000000000a1";
+    const now = Date.now();
+    const busy = [];
+    for (let i = 1; i <= 30; i++) {
+      busy.push({ pk: 100 + i, name: "Alpha", template_iri: "/api/3/workflows/" + PB_A, status: "finished",
+        created: new Date(now - i * 60000).toISOString(), modified: new Date(now - i * 60000 + 1000).toISOString() });
+    }
+    const quiet = [{ pk: 900, name: "Beta", template_iri: "/api/3/workflows/" + PB_B, status: "finished",
+      created: new Date(now - 5 * 3600e3).toISOString(), modified: new Date(now - 5 * 3600e3 + 1000).toISOString() }];
+    const details = { 900: { env: { input: { records: ["/api/3/alerts/" + ALERT] } } } };
+    const origFake = p.fake;
+    p.fake = (method, url, body) => {
+      const path = url.split("?")[0];
+      if (method === "POST" && path === "/api/wf/api/workflows/log_list/") {
+        const tpl = decodeURIComponent(/template_iri=([^&]+)/.exec(url)[1]);
+        return { data: { "hydra:member": tpl === "/api/3/workflows/" + PB_A ? busy : quiet } };
+      }
+      if (method === "GET" && path === "/api/wf/api/historical-workflows/") return { data: { "hydra:member": [] } };
+      const m = /^\/api\/wf\/api\/workflows\/(\d+)\/$/.exec(path);
+      if (method === "GET" && m) return { data: details[m[1]] || { env: {} } };
+      return origFake(method, url, body);
+    };
+    const ctx = setup(p, true);
+    settle(ctx);
+    ctx.$scope.loadRecords();
+    settle(ctx);
+    expect(JSON.stringify(ctx.$scope.records.rows)).toContain(ALERT);
+  });
+});
