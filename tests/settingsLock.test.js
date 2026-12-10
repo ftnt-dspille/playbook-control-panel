@@ -92,7 +92,9 @@ describe("start-form fields come from the playbook's parameter definitions", () 
   });
 
   test("a parameter with no label gets a readable one", () => {
-    const [a, b, c] = pcp.actionFieldSpecs(["attacker_ip", { name: "sev" }, { name: "x", label: "Kept as given" }]);
+    const [a, b, c, d] = pcp.actionFieldSpecs(["attacker_ip", { name: "sev" }, { name: "x", label: "Kept as given" },
+      { name: "attacker_ip", label: "attacker_ip" }]);
+    expect(d.label).toBe("Attacker IP");
     expect(a.label).toBe("Attacker IP");
     expect(b.label).toBe("Sev");
     expect(c.label).toBe("Kept as given");

@@ -900,7 +900,9 @@
       var choices = typed ? [] : (v.options || v.choices || []);
       var form = ACTION_FORM[raw] || "text";
       if (choices.length && (form === "text" || form === "picklist")) form = "select";
-      var label = typed ? humanLabel(v) : (v.label || v.title || humanLabel(name));
+      var given = typed ? "" : (v.label || v.title || "");
+      // A label that is just the variable name ("attacker_ip") reads like code: humanise it too.
+      var label = given && given !== name ? given : humanLabel(name);
       var required = typed ? true : (v.required === undefined ? true : !!v.required);
       // The platform ipv4 control does not draw in every host (blank cell); a text field
       // plus validateAs gives the same check and always renders.
