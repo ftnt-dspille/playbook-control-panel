@@ -42,8 +42,8 @@
     // The save confirm box. A $uibModal sits outside the widget root, so the
     // template carries the root class to pick up the panel styles.
     var CONFIRM_TEMPLATE = '<div class="pcp-widget pcp-confirm" data-testid="pcp-confirm">' +
-      '<div class="modal-header"><h3 class="modal-title">Save these changes?</h3></div>' +
-      '<div class="modal-body"><p class="pcp-section-note">Each value is written to the Configuration step of every playbook that holds it, then read back.</p>' +
+      '<div class="modal-header"><h3 class="modal-title">{{ title }}</h3></div>' +
+      '<div class="modal-body"><p class="pcp-section-note">{{ note }}</p>' +
       '<table class="pcp-table" data-testid="pcp-confirm-table"><thead><tr><th>Setting</th><th>Current</th><th>New</th></tr></thead><tbody>' +
       '<tr data-ng-repeat="r in rows" data-testid="pcp-confirm-row-{{ r.name }}"><td><strong>{{ r.label }}</strong></td><td class="pcp-small" data-testid="pcp-confirm-from-{{ r.name }}">{{ r.from }}</td><td data-testid="pcp-confirm-to-{{ r.name }}">{{ r.to }}</td></tr>' +
       '</tbody></table></div>' +
@@ -62,6 +62,8 @@
     // holds typed values for the platform controls; `snapshot` is what Cancel restores.
     $scope.settings = { fields: [], drafts: {}, ui: {}, errors: {}, writes: [], result: null, saving: false, editing: false, snapshot: null };
     $scope.actions = { rows: [], busy: {}, last: {} };
+    // Bulk run over the selected records: one playbook per module, inputs shared or grouped.
+    $scope.bulk = { plan: null, choice: {}, choices: {}, shared: [], groups: [], busy: false, result: null, errors: {} };
     // days is the select's model: its options are strings ("0", "1", ...), so the
     // default must be a string too or the select shows blank.
     $scope.runs = { rows: [], page: 1, filter: { playbook: "all", status: "", days: "0" }, busy: false, open: null, children: [] };
@@ -308,11 +310,14 @@
     };
 
     // The confirm box: a $uibModal in the panel's own style. Resolves on Save only.
-    function confirmChanges(rows) {
+    function confirmChanges(rows, opts) {
+      var copy = opts || {};
       return $uibModal.open({
         template: CONFIRM_TEMPLATE,
         controller: ["$scope", "$uibModalInstance", "rows", function (s, inst, list) {
           s.rows = list;
+          s.title = copy.title || "Save these changes?";
+          s.note = copy.note || "Each value is written to the Configuration step of every playbook that holds it, then read back.";
           s.save = function () { inst.close(true); };
           s.cancel = function () { inst.dismiss("cancel"); };
         }],
@@ -367,7 +372,7 @@
       $scope.actions.rows = $scope.playbooks.filter(function (p) { return p.active && p.kind === "manual"; }).map(function (p) {
         var fields = pcp.actionFieldSpecs((p.triggerArgs && p.triggerArgs.inputVariables) || []);
         fields.forEach(function (f) { f.value = pcp.actionDefault(f); });
-        var row = { uuid: p.uuid, name: p.name, fields: fields, errors: {} };
+        var row = { uuid: p.uuid, name: p.name, module: (p.triggerArgs && p.triggerArgs.resources && p.triggerArgs.resources[0]) || null, fields: fields, errors: {} };
         row.errors = pcp.actionErrors(fields, actionValues(row));
         return row;
       });
@@ -402,6 +407,115 @@
       }).catch(function (e) {
         $scope.actions.last[row.uuid] = { ok: false, message: "Could not start: " + describe(e) };
       }).finally(function () { $scope.actions.busy[row.uuid] = false; });
+    };
+
+    // ------------------------------------------------------------- bulk run
+    // The selected records, planned against the manual playbook chosen for each module.
+    // Inputs are re-derived from the plan; a field the user already typed keeps its value.
+    function bulkTargets() {
+      return $scope.records.rows.filter(function (r) { return $scope.records.selected[r.iri]; })
+        .map(function (r) { return { iri: r.iri, module: r.module, name: r.name || r.label }; });
+    }
+    function bulkChoicesFor(targets) {
+      var out = {};
+      targets.forEach(function (t) {
+        if (out[t.module]) return;
+        out[t.module] = $scope.actions.rows.filter(function (a) { return a.module === t.module; });
+      });
+      return out;
+    }
+    $scope.refreshBulk = function () {
+      var targets = bulkTargets();
+      $scope.bulk.choices = bulkChoicesFor(targets);
+      Object.keys($scope.bulk.choices).forEach(function (m) {
+        var list = $scope.bulk.choices[m];
+        if (!list.length) return;
+        if (!list.some(function (a) { return a.uuid === $scope.bulk.choice[m]; })) $scope.bulk.choice[m] = list[0].uuid;
+      });
+      var plan = pcp.bulkPlan(targets, function (module) {
+        var uuid = $scope.bulk.choice[module];
+        var list = $scope.bulk.choices[module] || [];
+        var row = list.filter(function (a) { return a.uuid === uuid; })[0] || list[0];
+        return row ? { uuid: row.uuid, name: row.name, fields: row.fields } : null;
+      });
+      var prior = {};
+      ($scope.bulk.shared || []).forEach(function (f) { prior[f.name] = f.value; });
+      ($scope.bulk.groups || []).forEach(function (g) { g.fields.forEach(function (f) { prior[g.key + "|" + f.name] = f.value; }); });
+      var fieldFor = function (spec, key) {
+        var f = angular.extend({}, spec, { evaluateRequired: noop, evaluateVisible: noop });
+        var was = key in prior ? prior[key] : undefined;
+        f.value = was !== undefined ? was : pcp.actionDefault(spec);
+        return f;
+      };
+      $scope.bulk.plan = plan;
+      $scope.bulk.shared = plan.shared.map(function (s) { return fieldFor(s, s.name); });
+      $scope.bulk.groups = plan.groups.map(function (g) {
+        return { key: g.key, count: g.count, label: g.label, records: g.records,
+          fields: g.specs.map(function (s) { return fieldFor(s, g.key + "|" + s.name); }) };
+      });
+      $scope.bulkValueChanged();
+    };
+    function noop() { return null; }
+    function bulkValues() {
+      var shared = {};
+      $scope.bulk.shared.forEach(function (f) { shared[f.name] = f.value; });
+      var groups = {};
+      $scope.bulk.groups.forEach(function (g) {
+        groups[g.key] = {};
+        g.fields.forEach(function (f) { groups[g.key][f.name] = f.value; });
+      });
+      return { shared: shared, groups: groups };
+    }
+    // A bulk field changed (csField calls this): recompute every group's errors.
+    $scope.bulkValueChanged = function () {
+      if (!$scope.bulk.plan) return;
+      $scope.bulk.errors = pcp.bulkErrors($scope.bulk.plan, bulkValues());
+    };
+    $scope.bulkBlocked = function () {
+      var plan = $scope.bulk.plan;
+      return $scope.bulk.busy || !plan || !plan.items.length || Object.keys($scope.bulk.errors).length > 0;
+    };
+    // The one confirm box before anything starts: how many records, which playbook, which inputs.
+    $scope.previewBulkRun = function () {
+      var plan = $scope.bulk.plan;
+      if (!plan || !plan.items.length || $scope.bulkBlocked()) return $q.when();
+      var values = bulkValues();
+      var rows = [{ name: "records", label: "Records", from: "", to: plan.items.length + " record(s)" }];
+      Object.keys($scope.bulk.choices).forEach(function (m) {
+        var uuid = $scope.bulk.choice[m];
+        var row = ($scope.bulk.choices[m] || []).filter(function (a) { return a.uuid === uuid; })[0];
+        var n = plan.items.filter(function (i) { return i.target.module === m; }).length;
+        if (row) rows.push({ name: "pb-" + m, label: "Playbook on " + m, from: "", to: row.name + " (" + n + ")" });
+      });
+      var show = function (v) { return v === "" || v === null || v === undefined ? "(empty)" : String(v); };
+      plan.shared.forEach(function (s) { rows.push({ name: s.name, label: s.label || s.name, from: "", to: show(values.shared[s.name]) }); });
+      plan.groups.forEach(function (g) {
+        g.specs.forEach(function (s) { rows.push({ name: g.key + "-" + s.name, label: (s.label || s.name) + " (" + g.count + " record(s))", from: "", to: show(values.groups[g.key][s.name]) }); });
+      });
+      if (plan.skipped.length) rows.push({ name: "skipped", label: "Skipped (no playbook)", from: "", to: plan.skipped.length + " record(s)" });
+      return confirmChanges(rows, { title: "Run on " + plan.items.length + " record(s)?",
+        note: "One run starts per record with the values shown. Nothing starts until you confirm." }).then(function () {
+        return $scope.runBulk();
+      }, function () { return null; });
+    };
+    $scope.runBulk = function () {
+      var plan = $scope.bulk.plan;
+      var values = bulkValues();
+      $scope.bulk.busy = true;
+      $scope.bulk.result = null;
+      return mapLimit(plan.items, function (item) {
+        return post("/api/triggers/1/notrigger/" + item.pb.uuid, pcp.bulkBody(plan, item, values)).then(function (r) {
+          return { iri: item.target.iri, ok: true, task: r && r.task_id ? r.task_id : null };
+        });
+      }).then(function (results) {
+        var rows = results.map(function (r, i) {
+          if (r && r.ok) return r;
+          return { iri: plan.items[i].target.iri, ok: false, error: describe(r && r.error) };
+        });
+        $scope.bulk.result = { rows: rows, ok: rows.filter(function (r) { return r.ok; }).length, failed: rows.filter(function (r) { return !r.ok; }).length };
+        $scope.runs.filter.playbook = "all";
+        return null;
+      }).finally(function () { $scope.bulk.busy = false; });
     };
 
     // -------------------------------------------------------------- run history
@@ -730,6 +844,9 @@
     };
 
     // Answer options and fields shown are the ones every picked input shares.
+    // The bulk plan follows the selected records and the playbook chosen for each module.
+    $scope.$watch("records.selected", function () { $scope.refreshBulk(); }, true);
+    $scope.$watch("bulk.choice", function () { $scope.refreshBulk(); }, true);
     $scope.$watch("inputs.selected", function () {
       var picked = $scope.selectedInputs();
       if (!picked.length) { $scope.inputs.options = []; $scope.inputs.fields = []; return; }

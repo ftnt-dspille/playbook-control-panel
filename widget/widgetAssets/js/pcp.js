@@ -946,7 +946,7 @@
     return out;
   }
 
-  // ------------------------------------------------------------ run body
+  // ------------------------------------------------------------ run bodies and bulk runs
   // A manual run's body carries the inputs as TOP-LEVEL keys, the shape the platform's
   // Execute dialog sends. Nested under `inputs` they reach vars.inputs and the start
   // step reads them as empty (live-verified on a lab box). A record run adds the record
@@ -960,6 +960,83 @@
       body.singleRecordExecution = true;
     }
     return body;
+  }
+
+  // Plan one bulk run over the selected records. targets: [{iri, module, name}];
+  // playbookFor(module) -> {uuid, name, fields} or null (the manual playbook a record of
+  // that module runs). Inputs every playbook shares (same name and form) come back once
+  // in `shared`. Each playbook's other inputs form a group keyed by that signature, so
+  // records that all need the same extra inputs share one group, labelled "3 records
+  // also need: Port". A record with no playbook is listed in `skipped`.
+  function bulkPlan(targets, playbookFor) {
+    var skipped = [];
+    var routed = [];
+    (targets || []).forEach(function (t) {
+      var pb = playbookFor(t.module);
+      if (pb) routed.push({ target: t, pb: pb });
+      else skipped.push(t);
+    });
+    if (!routed.length) return { shared: [], groups: [], items: [], skipped: skipped };
+    var seen = {};
+    var playbooks = [];
+    routed.forEach(function (r) { if (!seen[r.pb.uuid]) { seen[r.pb.uuid] = true; playbooks.push(r.pb); } });
+    var shared = playbooks[0].fields.filter(function (s) {
+      return playbooks.every(function (pb) {
+        return pb.fields.some(function (o) { return o.name === s.name && o.formType === s.formType; });
+      });
+    });
+    var sharedNames = {};
+    shared.forEach(function (s) { sharedNames[s.name] = true; });
+    var byKey = {};
+    var groups = [];
+    var items = routed.map(function (r) {
+      var extra = r.pb.fields.filter(function (s) { return !sharedNames[s.name]; });
+      var key = extra.map(function (s) { return s.name + ":" + s.formType; }).join("|");
+      if (!byKey[key]) {
+        byKey[key] = { key: key, specs: extra, count: 0, label: groupLabel(extra), records: [] };
+        groups.push(byKey[key]);
+      }
+      byKey[key].count += 1;
+      byKey[key].records.push(r.target.iri);
+      return { target: r.target, pb: r.pb, groupKey: key };
+    });
+    return { shared: shared, groups: groups, items: items, skipped: skipped };
+  }
+
+  function groupLabel(extra) {
+    if (!extra.length) return "";
+    return extra.map(function (s) { return s.label || s.name; }).join(", ");
+  }
+
+  // Values for one record of a bulk run: the shared values plus its group's own values.
+  // values: { shared: {name: v}, groups: {key: {name: v}} }.
+  function bulkValuesFor(plan, groupKey, values) {
+    var out = {};
+    var sv = (values && values.shared) || {};
+    var gv = ((values && values.groups) || {})[groupKey] || {};
+    plan.shared.forEach(function (s) { out[s.name] = sv[s.name]; });
+    var group = plan.groups.filter(function (g) { return g.key === groupKey; })[0];
+    ((group && group.specs) || []).forEach(function (s) { out[s.name] = gv[s.name]; });
+    return out;
+  }
+
+  // Errors per group, over the shared inputs and that group's own inputs. Run stays
+  // blocked while any group has one. Returns {groupKey: {name: message}}, empty groups omitted.
+  function bulkErrors(plan, values) {
+    var out = {};
+    plan.groups.forEach(function (g) {
+      var specs = plan.shared.concat(g.specs);
+      var errs = actionErrors(specs, bulkValuesFor(plan, g.key, values));
+      if (Object.keys(errs).length) out[g.key] = errs;
+    });
+    return out;
+  }
+
+  // The body for one record of the bulk run: its group's values, empty ones dropped.
+  function bulkBody(plan, item, values) {
+    var specs = plan.shared.concat((plan.groups.filter(function (g) { return g.key === item.groupKey; })[0] || { specs: [] }).specs);
+    var inputs = actionInputs(specs, bulkValuesFor(plan, item.groupKey, values));
+    return runBody(inputs, { record: { "@id": item.target.iri }, module: item.target.module });
   }
 
   // ------------------------------------------------------------ paging
@@ -1031,7 +1108,11 @@
     actionFieldError: actionFieldError,
     actionErrors: actionErrors,
     actionInputs: actionInputs,
-    runBody: runBody
+    runBody: runBody,
+    bulkPlan: bulkPlan,
+    bulkValuesFor: bulkValuesFor,
+    bulkErrors: bulkErrors,
+    bulkBody: bulkBody
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

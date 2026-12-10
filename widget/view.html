@@ -434,6 +434,33 @@
         <button type="button" class="pcp-btn" data-ng-click="records.confirm = null">Cancel</button>
       </span>
     </div>
+    <div class="pcp-bulk" data-ng-if="bulk.plan && (bulk.plan.items.length || bulk.plan.skipped.length)" data-testid="pcp-bulk">
+      <h4 class="pcp-bulk-title">Run an action on the selected records</h4>
+      <div class="pcp-bulk-module" data-ng-repeat="(m, list) in bulk.choices" data-testid="pcp-bulk-module-{{ m }}">
+        <label class="pcp-small">Playbook for {{ m }}</label>
+        <select class="pcp-input" data-ng-model="bulk.choice[m]" data-ng-options="a.uuid as a.name for a in list"
+                data-testid="pcp-bulk-playbook-{{ m }}" aria-label="Playbook for {{ m }}"></select>
+      </div>
+      <div class="pcp-bulk-shared" data-ng-if="bulk.shared.length" data-testid="pcp-bulk-shared">
+        <div class="pcp-small">Asked once, applied to all selected records</div>
+        <div class="pcp-field-control" data-ng-repeat="f in bulk.shared" data-cs-field="f" data-ng-model="f.value"
+             data-ignore-editable="true" data-change-method="bulkValueChanged" data-use-placeholder="false"
+             data-form-name="'pcpBulk'" data-testid="pcp-bulk-shared-{{ f.name }}"></div>
+      </div>
+      <div class="pcp-bulk-group" data-ng-repeat="g in bulk.groups" data-testid="pcp-bulk-group-{{ $index }}">
+        <div class="pcp-small" data-testid="pcp-bulk-group-label-{{ $index }}">{{ g.count }} {{ g.count === 1 ? 'record also needs' : 'records also need' }}: {{ g.label }}</div>
+        <div class="pcp-field-control" data-ng-repeat="f in g.fields" data-cs-field="f" data-ng-model="f.value"
+             data-ignore-editable="true" data-change-method="bulkValueChanged" data-use-placeholder="false"
+             data-form-name="'pcpBulk'" data-testid="pcp-bulk-group-{{ $parent.$index }}-{{ f.name }}"></div>
+        <div class="pcp-error-text" data-ng-repeat="f in g.fields" data-ng-if="bulk.errors[g.key][f.name]">{{ f.label || f.name }}: {{ bulk.errors[g.key][f.name] }}</div>
+      </div>
+      <div class="pcp-small" data-ng-if="bulk.plan.skipped.length" data-testid="pcp-bulk-skipped">{{ bulk.plan.skipped.length }} selected record(s) have no manual playbook and are skipped.</div>
+      <button type="button" class="pcp-btn primary" data-testid="pcp-bulk-run" data-ng-disabled="bulkBlocked()"
+              data-ng-click="previewBulkRun()">Run on {{ bulk.plan.items.length }} record(s)</button>
+      <div class="pcp-result" data-ng-if="bulk.result" data-testid="pcp-bulk-run-result">
+        {{ bulk.result.ok }} started, {{ bulk.result.failed }} failed.
+      </div>
+    </div>
     <div class="pcp-result" data-ng-if="records.result" data-testid="pcp-bulk-result">
       <div data-ng-repeat="r in records.result.rows" data-ng-class="r.ok ? 'pcp-ok' : 'pcp-bad'">
         {{ r.iri }}: {{ r.ok ? 'updated' : ('failed' + (r.error ? ' - ' + r.error : '')) }}
