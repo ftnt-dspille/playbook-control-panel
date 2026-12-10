@@ -18,6 +18,7 @@ const PB_B = "22222222-2222-4222-8222-222222222222";
 const STEP_A = "aaaaaaaa-0000-4000-8000-000000000001";
 const STEP_B = "bbbbbbbb-0000-4000-8000-000000000002";
 const TRG_A = "a1a1a1a1-0000-4000-8000-000000000001";
+const EMAIL_SCHEMA = { v: 1, settings: [{ name: "soc_admin_emails", kind: "email_list" }] };
 const TRG_B = "b1b1b1b1-0000-4000-8000-000000000002";
 
 // Scripted platform. Each route: [method, path-prefix-or-exact] -> handler(url, body) -> data.
@@ -185,5 +186,23 @@ describe("playbook control panel controller", () => {
     expect(ctx.$scope.history.entries).toHaveLength(1);
     expect(ctx.$scope.history.entries[0].playbook).toBe("Alpha");
     expect(ctx.$scope.history.entries[0].changes).toEqual([{ name: "threshold", from: "5", to: "9" }]);
+  });
+});
+
+describe("playbook control panel email_list save", () => {
+  test("an email list is prefilled one per line, and saving it writes a list to every holder", () => {
+    const p = makePlatform({ stepArgsA: { soc_admin_emails: ["a@x.com"], _settings_schema: EMAIL_SCHEMA }, stepArgsB: { soc_admin_emails: ["a@x.com"], _settings_schema: EMAIL_SCHEMA } });
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    expect(s.settings.drafts.soc_admin_emails).toBe("a@x.com");
+    expect(s.changed(s.settings.fields.find((f) => f.name === "soc_admin_emails"))).toBe(false);
+    s.settings.drafts.soc_admin_emails = "a@x.com\nb@y.org";
+    s.saveSettings();
+    settle(ctx);
+    const puts = p.calls.filter((c) => c.method === "PUT");
+    expect(puts).toHaveLength(2);
+    puts.forEach((c) => expect(c.body.arguments.soc_admin_emails).toEqual(["a@x.com", "b@y.org"]));
+    expect(s.settings.result.ok).toBe(true);
   });
 });

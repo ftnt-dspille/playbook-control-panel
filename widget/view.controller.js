@@ -178,6 +178,13 @@
         $scope.settings.fields = pcp.buildSettingsModel(configs);
         $scope.settings.drafts = {};
         $scope.settings.errors = {};
+        // An email list is edited as text (one address per line): prefill it with
+        // the saved list. A conflicting field stays empty so it shows "(differs)".
+        $scope.settings.fields.forEach(function (f) {
+          if (f.kind === "email_list" && !f.readOnly && f.holders.length && !f.conflict) {
+            $scope.settings.drafts[f.name] = pcp.emailListText(f.value);
+          }
+        });
       });
     }
     $scope.reloadSettings = function () { return loadSettings(); };
@@ -195,7 +202,7 @@
     // from the saved value (an untouched field has no draft at all).
     $scope.changed = function (field) {
       var d = $scope.settings.drafts[field.name];
-      return !!field.holders.length && d !== undefined && String(d) !== String(field.value);
+      return !!field.holders.length && d !== undefined && !pcp.sameValue(field.spec, d, field.value);
     };
 
     $scope.dirtyCount = function () {

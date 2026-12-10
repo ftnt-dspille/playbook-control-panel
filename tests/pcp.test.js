@@ -4,6 +4,7 @@
 
 const pcp = require("../widget/widgetAssets/js/pcp.js");
 
+const EMAIL_SCHEMA = { v: 1, settings: [{ name: "soc_admin_emails", kind: "email_list" }] };
 const UUID_A = "11111111-1111-4111-8111-111111111111";
 const UUID_B = "22222222-2222-4222-8222-222222222222";
 const STEP_A = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -365,5 +366,47 @@ describe("record references from live runs", () => {
     const refs = pcp.inputRecordRefs(d);
     expect(refs).toHaveLength(1);
     expect(refs[0].uuid).toBe("aaaaaaaa-0000-4000-8000-000000000009");
+  });
+});
+
+describe("email_list settings", () => {
+  test("emailListItems reads a list, a JSON list string, or newline/comma/semicolon text", () => {
+    expect(pcp.emailListItems(["a@x.com", " b@y.org "])).toEqual(["a@x.com", "b@y.org"]);
+    expect(pcp.emailListItems('["a@x.com","b@y.org"]')).toEqual(["a@x.com", "b@y.org"]);
+    expect(pcp.emailListItems("a@x.com\nb@y.org;c@z.net, ")).toEqual(["a@x.com", "b@y.org", "c@z.net"]);
+    expect(pcp.emailListItems("")).toEqual([]);
+  });
+
+  test("emailListText shows one address per line", () => {
+    expect(pcp.emailListText('["a@x.com","b@y.org"]')).toBe("a@x.com\nb@y.org");
+  });
+
+  test("validateValue checks each line of an email list", () => {
+    const spec = { kind: "email_list" };
+    expect(pcp.validateValue(spec, "a@x.com\nb@y.org")).toBeNull();
+    expect(pcp.validateValue(spec, "a@x.com\nnope")).toBe("Not an email address: nope.");
+  });
+
+  test("a saved email list is written as a list, never as a string", () => {
+    const model = pcp.buildSettingsModel([{ uuid: UUID_A, name: "Alpha", stepUuid: STEP_A,
+      config: pcp.readConfiguration(cfgStep({ soc_admin_emails: ["a@x.com"], _settings_schema: EMAIL_SCHEMA })) }]);
+    const writes = pcp.planSettingsSave(model, { soc_admin_emails: "a@x.com\nb@y.org" });
+    expect(writes[0].set.soc_admin_emails).toEqual(["a@x.com", "b@y.org"]);
+  });
+
+  test("sameValue compares email lists as lists (order-sensitive, whitespace-insensitive)", () => {
+    const spec = { kind: "email_list" };
+    expect(pcp.sameValue(spec, "a@x.com\n b@y.org ", '["a@x.com","b@y.org"]')).toBe(true);
+    expect(pcp.sameValue(spec, "b@y.org\na@x.com", '["a@x.com","b@y.org"]')).toBe(false);
+    expect(pcp.sameValue({ kind: "text" }, "5", "5")).toBe(true);
+  });
+
+  test("verifyReadBack accepts a list that reads back as the same JSON", () => {
+    const model = pcp.buildSettingsModel([{ uuid: UUID_A, name: "Alpha", stepUuid: STEP_A,
+      config: pcp.readConfiguration(cfgStep({ soc_admin_emails: [], _settings_schema: EMAIL_SCHEMA })) }]);
+    const [w] = pcp.planSettingsSave(model, { soc_admin_emails: "a@x.com\nb@y.org" });
+    const back = cfgStep({ soc_admin_emails: ["a@x.com", "b@y.org"], _settings_schema: EMAIL_SCHEMA });
+    expect(pcp.verifyReadBack(w, back)).toEqual([]);
+    expect(pcp.verifyReadBack(w, cfgStep({ soc_admin_emails: ["a@x.com"], _settings_schema: EMAIL_SCHEMA }))).toEqual(["soc_admin_emails"]);
   });
 });

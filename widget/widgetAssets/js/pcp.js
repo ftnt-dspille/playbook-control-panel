@@ -168,8 +168,7 @@
       case "ipv4":
         return IPV4_RE.test(v.trim()) ? null : "Enter an IPv4 address.";
       case "email_list": {
-        var parts = v.split(/[,;]/).map(function (p) { return p.trim(); }).filter(Boolean);
-        var bad = parts.filter(function (p) { return !EMAIL_RE.test(p); });
+        var bad = emailListItems(v).filter(function (p) { return !EMAIL_RE.test(p); });
         return bad.length ? "Not an email address: " + bad[0] + "." : null;
       }
       case "select":
@@ -177,6 +176,46 @@
       default:
         return null;
     }
+  }
+
+  // ------------------------------------------------------------ email lists
+  // An email_list setting is stored on the box as a LIST (the playbook joins it
+  // with ','), so it is written as a list, never as a string. It is edited one
+  // address per line. Input may be a list, a JSON list string (how readConfiguration
+  // shows it) or addresses separated by newlines, commas or semicolons.
+  function emailListItems(value) {
+    if (Array.isArray(value)) {
+      return value.map(function (p) { return String(p).trim(); }).filter(Boolean);
+    }
+    var v = value === null || value === undefined ? "" : String(value).trim();
+    if (v.charAt(0) === "[") {
+      try {
+        var parsed = JSON.parse(v);
+        if (Array.isArray(parsed)) return emailListItems(parsed);
+      } catch (e) { /* not JSON: split it as plain text */ }
+    }
+    return v.split(/[\n,;]+/).map(function (p) { return p.trim(); }).filter(Boolean);
+  }
+
+  function emailListText(value) { return emailListItems(value).join("\n"); }
+
+  // The value a draft is saved as: email lists become a list, everything else a string.
+  function storedValue(spec, draft) {
+    if (spec && spec.kind === "email_list") return emailListItems(draft);
+    return String(draft);
+  }
+
+  // Is the draft the same as the saved value? Email lists compare as lists.
+  function sameValue(spec, draft, saved) {
+    if (spec && spec.kind === "email_list") {
+      return JSON.stringify(emailListItems(draft)) === JSON.stringify(emailListItems(saved));
+    }
+    return String(draft) === String(saved);
+  }
+
+  // What readConfiguration shows for a stored value (lists are shown as JSON).
+  function wireString(v) {
+    return Array.isArray(v) || isPlainObject(v) ? JSON.stringify(v) : String(v);
   }
 
   // ------------------------------------------------------------- save plan
@@ -193,7 +232,7 @@
       field.holders.forEach(function (h) {
         if (h.jinja) return;
         if (!byStep[h.stepUuid]) byStep[h.stepUuid] = { playbookUuid: h.playbookUuid, playbookName: h.playbookName, shape: h.shape, set: {}, before: {} };
-        byStep[h.stepUuid].set[field.name] = String(changes[field.name]);
+        byStep[h.stepUuid].set[field.name] = storedValue(field.spec, changes[field.name]);
         byStep[h.stepUuid].before[field.name] = h.value;
       });
     });
@@ -221,7 +260,7 @@
     var cfg = readConfiguration(readBackStep);
     var got = {};
     cfg.vars.forEach(function (v) { got[v.name] = v.value; });
-    return Object.keys(write.set).filter(function (k) { return got[k] !== String(write.set[k]); });
+    return Object.keys(write.set).filter(function (k) { return got[k] !== wireString(write.set[k]); });
   }
 
   // ----------------------------------------------------------- step helpers
@@ -555,6 +594,10 @@
     buildSettingsModel: buildSettingsModel,
     visibleFields: visibleFields,
     validateValue: validateValue,
+    emailListItems: emailListItems,
+    emailListText: emailListText,
+    storedValue: storedValue,
+    sameValue: sameValue,
     planSettingsSave: planSettingsSave,
     argumentsWithChanges: argumentsWithChanges,
     verifyReadBack: verifyReadBack,

@@ -70,22 +70,26 @@
             <span data-ng-if="f.readOnly" class="pcp-readonly" data-testid="pcp-readonly-{{ f.name }}"
                   title="Jinja expression, read-only here">{{ f.value }}</span>
             <div data-ng-if="!f.readOnly">
-              <textarea class="form-control input-sm" data-ng-if="f.kind === 'textarea'"
+              <textarea class="form-control input-sm" data-ng-if="f.kind === 'textarea' || f.kind === 'email_list'"
+                     rows="{{ f.kind === 'email_list' ? 3 : 4 }}"
                      data-testid="pcp-input-{{ f.name }}" data-ng-model="settings.drafts[f.name]"
-                     data-ng-change="validateField(f)" data-ng-disabled="!canSave"></textarea>
-              <input type="text" class="form-control input-sm" data-ng-if="f.kind !== 'boolean' && f.kind !== 'select' && f.kind !== 'textarea'"
+                     data-ng-change="validateField(f)" placeholder="{{ f.conflict ? '(differs)' : (f.kind === 'email_list' ? 'one address per line' : '') }}"
+                     data-ng-disabled="!canSave"></textarea>
+              <input type="text" class="form-control input-sm" data-ng-if="f.kind !== 'boolean' && f.kind !== 'select' && f.kind !== 'textarea' && f.kind !== 'email_list'"
                      data-testid="pcp-input-{{ f.name }}" data-ng-model="settings.drafts[f.name]"
-                     data-ng-change="validateField(f)" placeholder="{{ f.value }}"
+                     data-ng-change="validateField(f)" placeholder="{{ f.conflict ? '(differs)' : f.value }}"
                      data-ng-disabled="!canSave" />
               <select class="form-control input-sm" data-ng-if="f.kind === 'boolean'"
                       data-testid="pcp-input-{{ f.name }}" data-ng-model="settings.drafts[f.name]"
                       data-ng-disabled="!canSave">
+                <option value="" disabled data-ng-if="f.conflict">(differs)</option>
                 <option value="true">true</option>
                 <option value="false">false</option>
               </select>
               <select class="form-control input-sm" data-ng-if="f.kind === 'select'"
                       data-testid="pcp-input-{{ f.name }}" data-ng-model="settings.drafts[f.name]"
                       data-ng-disabled="!canSave">
+                <option value="" disabled data-ng-if="f.conflict">(differs)</option>
                 <option data-ng-repeat="o in f.spec.options" value="{{ o }}">{{ o }}</option>
               </select>
               <div class="pcp-error-text" data-ng-if="settings.errors[f.name]" data-testid="pcp-error-{{ f.name }}">{{ settings.errors[f.name] }}</div>
