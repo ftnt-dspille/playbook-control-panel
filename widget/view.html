@@ -108,6 +108,20 @@
 .pcp-widget .pcp-table td.pcp-num { text-align: right; }
 .pcp-widget .pcp-trunc { display: inline-block; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .pcp-widget .pcp-small { font-size: 12px; color: var(--text-dim); }
+.pcp-widget .pcp-bk-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; margin-top: 14px; }
+.pcp-widget .pcp-bk-head { font-size: 13.5px; font-weight: 600; color: var(--text); margin-bottom: 12px; }
+.pcp-widget .pcp-bk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 16px; }
+.pcp-widget .pcp-bk-grid .pcp-field { min-width: 0; }
+.pcp-widget .pcp-bk-grid .pcp-input, .pcp-widget .pcp-bk-grid select.pcp-input { width: 100%; }
+.pcp-widget .pcp-bk-section { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.pcp-widget .pcp-bk-group { background: var(--bg-1, transparent); border: 1px solid var(--border); border-radius: 7px; padding: 12px 14px; }
+.pcp-widget .pcp-bk-label { font-size: 10.5px; font-weight: 500; letter-spacing: .05em; text-transform: uppercase; color: var(--text-dim); margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+.pcp-widget .pcp-bk-sub { text-transform: none; letter-spacing: 0; font-size: 11.5px; color: var(--text-faint, var(--text-dim)); }
+.pcp-widget .pcp-bk-count { text-transform: none; letter-spacing: 0; font-size: 10.5px; padding: 1px 8px; border-radius: 999px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.pcp-widget .pcp-bk-req { color: var(--bad, #ef4444); }
+.pcp-widget .pcp-bk-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+.pcp-widget .pcp-bk-confirm { font-size: 12px; color: var(--text); display: inline-flex; align-items: center; gap: 8px; }
+
 .pcp-widget .pcp-child td:first-child { padding-left: 28px; }
 .pcp-widget .pcp-readonly { font-family: "SF Mono", "Fira Code", monospace; font-size: 12px; color: var(--text-dim); }
 .pcp-widget .pcp-help { display: block; font-size: 11px; color: var(--text-faint); margin-top: 4px; }
@@ -417,48 +431,70 @@
         </tr>
       </tbody>
     </table></div>
-    <div class="pcp-footer" data-ng-if="records.rows.length">
-      <input type="text" class="pcp-input" placeholder="field" data-ng-model="records.field"
-             data-testid="pcp-bulk-field" />
-      <input type="text" class="pcp-input" placeholder="value" data-ng-model="records.value"
-             data-testid="pcp-bulk-value" />
-      <button type="button" class="pcp-btn" data-testid="pcp-bulk-update"
-              data-ng-disabled="records.busy || !records.field"
-              data-ng-click="previewBulk()">
-        Update selected
-      </button>
-      <span data-ng-if="records.confirm.needsConfirm" data-testid="pcp-bulk-confirm">
-        Set {{ records.field }} = "{{ records.value }}" on {{ records.confirm.count }} record(s)?
-        <button type="button" class="pcp-btn danger" data-testid="pcp-bulk-confirm-yes"
-                data-ng-click="records.confirm = null; bulkUpdateRecords(records.field, records.value, true)">Confirm</button>
-        <button type="button" class="pcp-btn" data-ng-click="records.confirm = null">Cancel</button>
-      </span>
+    <div class="pcp-bk-card" data-ng-if="records.rows.length" data-testid="pcp-bulk-update-card">
+      <div class="pcp-bk-head">Update a field on the selected records</div>
+      <div class="pcp-bk-grid">
+        <div class="pcp-field">
+          <label for="pcp-bulk-field">Field</label>
+          <input id="pcp-bulk-field" type="text" class="pcp-input" placeholder="e.g. status" data-ng-model="records.field"
+                 data-testid="pcp-bulk-field" />
+        </div>
+        <div class="pcp-field">
+          <label for="pcp-bulk-value">New value</label>
+          <input id="pcp-bulk-value" type="text" class="pcp-input" data-ng-model="records.value"
+                 data-testid="pcp-bulk-value" />
+        </div>
+      </div>
+      <div class="pcp-bk-actions">
+        <span class="pcp-bk-confirm" data-ng-if="records.confirm.needsConfirm" data-testid="pcp-bulk-confirm">
+          Set {{ records.field }} to "{{ records.value }}" on {{ records.confirm.count }} record(s)?
+          <button type="button" class="pcp-btn" data-ng-click="records.confirm = null" data-testid="pcp-bulk-confirm-no">Cancel</button>
+          <button type="button" class="pcp-btn danger" data-testid="pcp-bulk-confirm-yes"
+                  data-ng-click="records.confirm = null; bulkUpdateRecords(records.field, records.value, true)">Confirm</button>
+        </span>
+        <button type="button" class="pcp-btn" data-testid="pcp-bulk-update" data-ng-if="!records.confirm.needsConfirm"
+                data-ng-disabled="records.busy || !records.field" data-ng-click="previewBulk()">Update selected</button>
+      </div>
     </div>
-    <div class="pcp-bulk" data-ng-if="bulk.plan && (bulk.plan.items.length || bulk.plan.skipped.length)" data-testid="pcp-bulk">
-      <h4 class="pcp-bulk-title">Run an action on the selected records</h4>
-      <div class="pcp-bulk-module" data-ng-repeat="(m, list) in bulk.choices" data-testid="pcp-bulk-module-{{ m }}">
-        <label class="pcp-small">Playbook for {{ m }}</label>
-        <select class="pcp-input" data-ng-model="bulk.choice[m]" data-ng-options="a.uuid as a.name for a in list"
-                data-testid="pcp-bulk-playbook-{{ m }}" aria-label="Playbook for {{ m }}"></select>
+    <div class="pcp-bk-card" data-ng-if="bulk.plan && (bulk.plan.items.length || bulk.plan.skipped.length)" data-testid="pcp-bulk">
+      <div class="pcp-bk-head">Run an action on the selected records</div>
+      <div class="pcp-bk-grid">
+        <div class="pcp-field" data-ng-repeat="(m, list) in bulk.choices" data-testid="pcp-bulk-module-{{ m }}">
+          <label>Playbook for {{ m }}</label>
+          <select class="pcp-input" data-ng-model="bulk.choice[m]" data-ng-options="a.uuid as a.name for a in list"
+                  data-testid="pcp-bulk-playbook-{{ m }}" aria-label="Playbook for {{ m }}"></select>
+        </div>
       </div>
-      <div class="pcp-bulk-shared" data-ng-if="bulk.shared.length" data-testid="pcp-bulk-shared">
-        <div class="pcp-small">Asked once, applied to all selected records</div>
-        <div class="pcp-field-control" data-ng-repeat="f in bulk.shared" data-cs-field="f" data-ng-model="f.value"
-             data-ignore-editable="true" data-change-method="bulkValueChanged" data-use-placeholder="false"
-             data-form-name="'pcpBulk'" data-testid="pcp-bulk-shared-{{ f.name }}"></div>
+      <div class="pcp-bk-section" data-ng-if="bulk.shared.length" data-testid="pcp-bulk-shared">
+        <div class="pcp-bk-label">Asked once <span class="pcp-bk-sub">applies to all {{ bulk.plan.items.length }} records</span></div>
+        <div class="pcp-bk-grid">
+          <div class="pcp-field" data-ng-repeat="f in bulk.shared">
+            <label>{{ f.label || f.name }}<span class="pcp-bk-req" data-ng-if="f.required"> *</span></label>
+            <div class="pcp-field-control" data-cs-field="f" data-ng-model="f.value"
+                 data-ignore-editable="true" data-change-method="bulkValueChanged" data-use-placeholder="false"
+                 data-form-name="'pcpBulk'" data-testid="pcp-bulk-shared-{{ f.name }}"></div>
+          </div>
+        </div>
       </div>
-      <div class="pcp-bulk-group" data-ng-repeat="g in bulk.groups" data-ng-if="g.label" data-testid="pcp-bulk-group-{{ $index }}">
-        <div class="pcp-small" data-testid="pcp-bulk-group-label-{{ $index }}">{{ g.count }} {{ g.count === 1 ? 'record also needs' : 'records also need' }}: {{ g.label }}</div>
-        <div class="pcp-field-control" data-ng-repeat="f in g.fields" data-cs-field="f" data-ng-model="f.value"
-             data-ignore-editable="true" data-change-method="bulkValueChanged" data-use-placeholder="false"
-             data-form-name="'pcpBulk'" data-testid="pcp-bulk-group-{{ $parent.$index }}-{{ f.name }}"></div>
-        <div class="pcp-error-text" data-ng-repeat="f in g.fields" data-ng-if="bulk.errors[g.key][f.name]">{{ f.label || f.name }}: {{ bulk.errors[g.key][f.name] }}</div>
+      <div class="pcp-bk-section pcp-bk-group" data-ng-repeat="g in bulk.groups" data-ng-if="g.label" data-testid="pcp-bulk-group-{{ $index }}">
+        <div class="pcp-bk-label" data-testid="pcp-bulk-group-label-{{ $index }}">
+          Also needed <span class="pcp-bk-count">{{ g.count }} {{ g.count === 1 ? 'record' : 'records' }}</span>
+        </div>
+        <div class="pcp-bk-grid">
+          <div class="pcp-field" data-ng-repeat="f in g.fields">
+            <label>{{ f.label || f.name }}<span class="pcp-bk-req" data-ng-if="f.required"> *</span></label>
+            <div class="pcp-field-control" data-cs-field="f" data-ng-model="f.value"
+                 data-ignore-editable="true" data-change-method="bulkValueChanged" data-use-placeholder="false"
+                 data-form-name="'pcpBulk'" data-testid="pcp-bulk-group-{{ $parent.$index }}-{{ f.name }}"></div>
+            <div class="pcp-error-text" data-ng-if="bulk.errors[g.key][f.name]">{{ bulk.errors[g.key][f.name] }}</div>
+          </div>
+        </div>
       </div>
       <div class="pcp-small" data-ng-if="bulk.plan.skipped.length" data-testid="pcp-bulk-skipped">{{ bulk.plan.skipped.length }} selected record(s) have no manual playbook and are skipped.</div>
-      <button type="button" class="pcp-btn primary" data-testid="pcp-bulk-run" data-ng-disabled="bulkBlocked()"
-              data-ng-click="previewBulkRun()">Run on {{ bulk.plan.items.length }} record(s)</button>
-      <div class="pcp-result" data-ng-if="bulk.result" data-testid="pcp-bulk-run-result">
-        {{ bulk.result.ok }} started, {{ bulk.result.failed }} failed.
+      <div class="pcp-bk-actions">
+        <div class="pcp-result" data-ng-if="bulk.result" data-testid="pcp-bulk-run-result">{{ bulk.result.ok }} started, {{ bulk.result.failed }} failed.</div>
+        <button type="button" class="pcp-btn primary" data-testid="pcp-bulk-run" data-ng-disabled="bulkBlocked()"
+                data-ng-click="previewBulkRun()">Run on {{ bulk.plan.items.length }} record(s)</button>
       </div>
     </div>
     <div class="pcp-result" data-ng-if="records.result" data-testid="pcp-bulk-result">
