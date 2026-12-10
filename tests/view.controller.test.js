@@ -11,7 +11,7 @@ angular.module("cybersponse", []); // eslint-disable-line no-undef
 require("../widget/widgetAssets/js/pcp.js");
 require("../widget/view.controller.js");
 
-const CTRL = "playbookControlPanel101DevCtrl";
+const CTRL = "playbookControlPanel102DevCtrl";
 const CID = "cccccccc-0000-4000-8000-0000000000c1";
 const PB_A = "11111111-1111-4111-8111-111111111111";
 const PB_B = "22222222-2222-4222-8222-222222222222";
