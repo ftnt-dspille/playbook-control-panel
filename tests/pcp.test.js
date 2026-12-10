@@ -529,3 +529,33 @@ describe("child runs are always 'Called by playbook'", () => {
     expect(pcp.triggerLabel(r.trigger)).toBe("Called by playbook");
   });
 });
+
+describe("schedule-fired runs are labelled Schedule", () => {
+  const cron = { minute: "*/5", hour: "*", day_of_month: "*", month_of_year: "*", day_of_week: "*", timezone: "UTC" };
+  test("a crontab matches its own ticks only", () => {
+    expect(pcp.firesAt(cron, Date.parse("2025-01-01T16:50:00Z"))).toBe(true);
+    expect(pcp.firesAt(cron, Date.parse("2025-01-01T16:51:00Z"))).toBe(false);
+    expect(pcp.firesAt({ minute: "23", hour: "*", day_of_month: "*", month_of_year: "*", day_of_week: "*" }, Date.parse("2025-01-01T16:23:00Z"))).toBe(true);
+    expect(pcp.firesAt({ minute: "0", hour: "9", day_of_month: "*", month_of_year: "*", day_of_week: "*" }, Date.parse("2025-01-01T16:00:00Z"))).toBe(false);
+  });
+  test("a parentless run started on a tick is Schedule; the same run off-tick is not", () => {
+    const onTick = pcp.normalizeRun({ "@id": "/api/wf/api/workflows/2001/", status: "finished", created: "2025-01-01T16:50:00.398Z", modified: "2025-01-01T16:50:14Z" }, { trigger: "manual", crontab: cron });
+    expect(onTick.trigger).toBe("schedule");
+    expect(pcp.triggerLabel(onTick.trigger)).toBe("Schedule");
+    const offTick = pcp.normalizeRun({ "@id": "/api/wf/api/workflows/2002/", status: "finished", created: "2025-01-01T16:51:10Z" }, { trigger: "manual", crontab: cron });
+    expect(offTick.trigger).toBe("manual");
+  });
+  test("a child run stays Called by playbook even on a tick", () => {
+    const r = pcp.normalizeRun({ "@id": "/api/wf/api/workflows/2003/", status: "finished", parent_wf: "/wf/api/workflows/2001/", created: "2025-01-01T16:50:00Z" }, { trigger: "manual", crontab: cron });
+    expect(r.trigger).toBe("referenced");
+  });
+  test("scheduleFor keeps enabled periodic tasks keyed by playbook uuid", () => {
+    const m = pcp.scheduleFor([
+      { enabled: true, task: "workflow.tasks.periodic_task", kwargs: { wf_iri: "/api/3/workflows/abc-1" }, crontab: cron },
+      { enabled: false, task: "workflow.tasks.periodic_task", kwargs: { wf_iri: "/api/3/workflows/abc-2" }, crontab: cron },
+      { enabled: true, task: "celery.backend_cleanup", kwargs: {}, crontab: cron },
+    ]);
+    expect(Object.keys(m)).toEqual(["abc-1"]);
+    expect(m["abc-1"].minute).toBe("*/5");
+  });
+});

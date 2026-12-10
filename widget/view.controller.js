@@ -315,7 +315,14 @@
     };
 
     // -------------------------------------------------------------- run history
-    function runsFor(pb, page, source) {
+    // Enabled periodic tasks by playbook uuid, so a run started by a schedule reads "Schedule".
+    function loadSchedules() {
+      return get("/api/wf/api/scheduled/?format=json&limit=500").then(function (resp) {
+        return pcp.scheduleFor(members(resp));
+      }).catch(function () { return {}; });
+    }
+
+    function runsFor(pb, page, source, crontab) {
       var limit = RUN_PAGE * page;
       var qs = "?format=json&limit=" + limit + "&ordering=-modified&template_iri=" + encodeURIComponent("/api/3/workflows/" + pb.uuid);
       if ($scope.runs.filter.status) qs += "&status=" + encodeURIComponent($scope.runs.filter.status);
@@ -326,7 +333,7 @@
         // narrowed here as well.
         var want = $scope.runs.filter.status;
         return members(resp).map(function (r) {
-          return pcp.normalizeRun(r, { playbookUuid: pb.uuid, playbookName: pb.name, source: source, trigger: pb.kind });
+          return pcp.normalizeRun(r, { playbookUuid: pb.uuid, playbookName: pb.name, source: source, trigger: pb.kind, crontab: crontab || null });
         }).filter(function (r) { return !want || r.status === want; });
       }).catch(function () { return []; });
     }
@@ -335,9 +342,12 @@
       var targets = $scope.runs.filter.playbook === "all" ? $scope.playbooks : $scope.playbooks.filter(function (p) { return p.uuid === $scope.runs.filter.playbook; });
       $scope.runs.busy = true;
       var page = $scope.runs.page;
-      return mapLimit(targets, function (pb) {
-        return $q.all([runsFor(pb, page, "live"), runsFor(pb, page, "historical")]).then(function (both) {
-          return both[0].concat(both[1]);
+      return loadSchedules().then(function (sched) {
+        return mapLimit(targets, function (pb) {
+          var cron = sched[pb.uuid];
+          return $q.all([runsFor(pb, page, "live", cron), runsFor(pb, page, "historical", cron)]).then(function (both) {
+            return both[0].concat(both[1]);
+          });
         });
       }).then(function (lists) {
         var all = [];

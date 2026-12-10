@@ -352,6 +352,46 @@
     return { start: new Date(start).toISOString(), end: new Date(end).toISOString(), ms: end - start };
   }
 
+  // Does one crontab field accept value n? Supports *, */k, a, a,b and a-b.
+  function fieldMatches(field, n) {
+    if (field === undefined || field === null || field === "*") return true;
+    return String(field).split(",").some(function (part) {
+      var step = /^\*\/(\d+)$/.exec(part);
+      if (step) return Number(step[1]) > 0 && n % Number(step[1]) === 0;
+      var range = /^(\d+)-(\d+)$/.exec(part);
+      if (range) return n >= Number(range[1]) && n <= Number(range[2]);
+      return Number(part) === n;
+    });
+  }
+
+  // True when the crontab fires at the minute containing `ms` (UTC).
+  function firesAt(cron, ms) {
+    var d = new Date(ms);
+    return fieldMatches(cron.minute, d.getUTCMinutes()) && fieldMatches(cron.hour, d.getUTCHours()) &&
+      fieldMatches(cron.day_of_month, d.getUTCDate()) && fieldMatches(cron.month_of_year, d.getUTCMonth() + 1) &&
+      fieldMatches(cron.day_of_week, d.getUTCDay());
+  }
+
+  // A run created within two minutes after a tick of the crontab counts as schedule-fired.
+  // Heuristic: a button press on the same minute looks identical on the box.
+  function firesWithin(cron, created) {
+    var t = Date.parse(created);
+    if (isNaN(t)) return false;
+    var minuteStart = Math.floor(t / 60000) * 60000;
+    return t - minuteStart < 120000 && firesAt(cron, minuteStart);
+  }
+
+  // Enabled periodic tasks that run a playbook, keyed by the playbook uuid.
+  function scheduleFor(entries) {
+    var out = {};
+    (entries || []).forEach(function (e) {
+      if (!e || !e.enabled || e.task !== "workflow.tasks.periodic_task" || !e.crontab) return;
+      var uuid = uuidOfIri(e.kwargs && e.kwargs.wf_iri);
+      if (uuid) out[uuid] = e.crontab;
+    });
+    return out;
+  }
+
   function triggerKind(stepTypeName, parentWf) {
     if (parentWf && parentWf !== "None") return "referenced";
     return TRIGGER_KIND[stepTypeName] || stepTypeName || "unknown";
@@ -389,7 +429,7 @@
       durationMs: durationMs,
       parentPk: parent,
       source: c.source || (at.indexOf("historical") >= 0 ? "historical" : "live"),
-      trigger: parent ? "referenced" : (c.trigger || "unknown")
+      trigger: parent ? "referenced" : (c.crontab && firesWithin(c.crontab, created) ? "schedule" : (c.trigger || "unknown"))
     };
   }
 
@@ -751,6 +791,8 @@
     dedupeRuns: dedupeRuns,
     sortRunsNewestFirst: sortRunsNewestFirst,
     summarizeSteps: summarizeSteps,
+    firesAt: firesAt,
+    scheduleFor: scheduleFor,
     triggerLabel: triggerLabel,
     formatDuration: formatDuration,
     spanFromSteps: spanFromSteps,
