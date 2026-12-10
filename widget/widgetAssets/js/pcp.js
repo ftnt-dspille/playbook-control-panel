@@ -498,6 +498,31 @@
   // One row per record: a record created and later updated by runs is one row
   // whose `actions` lists every way the runs touched it. Keyed by IRI so the
   // row's test id and selection stay unique.
+  // One colour per state across every panel: ok, warn, bad, info (running),
+  // or "" for neutral. The word on screen is the status as the platform names it.
+  function statusTone(status) {
+    var s = String(status || "").toLowerCase();
+    if (s === "finished" || s === "complete" || s === "completed" || s === "approved") return "ok";
+    if (s === "failed" || s === "error" || s === "terminated" || s === "denied") return "bad";
+    if (s === "awaiting" || s === "waiting" || s === "paused") return "warn";
+    if (s === "running" || s === "in progress" || s === "started") return "info";
+    return "";
+  }
+
+  // "just now", "12m ago", "3h ago", "2d ago". Takes an ISO string or epoch
+  // seconds (or milliseconds, when the number is large). Absolute time goes in
+  // a title attribute in the view.
+  function relativeTime(value, nowMs) {
+    if (value === null || value === undefined || value === "") return "";
+    var ms = typeof value === "number" ? (value > 1e11 ? value : value * 1000) : Date.parse(String(value));
+    if (isNaN(ms)) return "";
+    var secs = Math.max(0, Math.floor(((nowMs || Date.now()) - ms) / 1000));
+    if (secs < 10) return "just now";
+    if (secs < 3600) return Math.floor(secs / 60) + "m ago";
+    if (secs < 86400) return Math.floor(secs / 3600) + "h ago";
+    return Math.floor(secs / 86400) + "d ago";
+  }
+
   // Human labels for the modules a playbook touches; anything else is the
   // module's own name with the first letter capitalised.
   var MODULE_LABELS = {
@@ -673,6 +698,8 @@
     sortRunsNewestFirst: sortRunsNewestFirst,
     summarizeSteps: summarizeSteps,
     moduleLabel: moduleLabel,
+    statusTone: statusTone,
+    relativeTime: relativeTime,
     displayNameOf: displayNameOf,
     NAME_FIELDS: NAME_FIELDS,
     hasStepData: hasStepData,

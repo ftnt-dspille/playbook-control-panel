@@ -465,3 +465,22 @@ describe("archived run rows keep their pk", () => {
     expect(live.pk).toBe("5516");
   });
 });
+
+describe("status tones and relative times", () => {
+  test("each state maps to one tone", () => {
+    expect(pcp.statusTone("finished")).toBe("ok");
+    expect(pcp.statusTone("failed")).toBe("bad");
+    expect(pcp.statusTone("awaiting")).toBe("warn");
+    expect(pcp.statusTone("Running")).toBe("info");
+    expect(pcp.statusTone("unknown")).toBe("");
+  });
+  test("relative times read ISO, epoch seconds and milliseconds", () => {
+    const now = Date.parse("2026-12-10T12:00:00Z");
+    expect(pcp.relativeTime("2026-12-10T11:58:00Z", now)).toBe("2m ago");
+    expect(pcp.relativeTime(now / 1000 - 3 * 3600, now)).toBe("3h ago");
+    expect(pcp.relativeTime(now - 5000, now)).toBe("just now");
+    expect(pcp.relativeTime(now - 2 * 86400e3, now)).toBe("2d ago");
+    expect(pcp.relativeTime("", now)).toBe("");
+    expect(pcp.relativeTime("not a date", now)).toBe("");
+  });
+});

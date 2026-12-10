@@ -365,6 +365,10 @@
     // time). Sampling per playbook keeps a frequently scheduled playbook from
     // pushing the others' records out of the sample. It does not depend on the
     // Runs panel's filters.
+    // Template helpers: a relative time (absolute goes in the title) and the tone of a status.
+    $scope.ago = function (value) { return pcp.relativeTime(value); };
+    $scope.tone = function (status) { return pcp.statusTone(status); };
+
     $scope.loadRecords = function () {
       $scope.records.busy = true;
       return loadRunSample().then(function (sample) {
