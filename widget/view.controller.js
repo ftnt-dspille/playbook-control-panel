@@ -44,11 +44,11 @@
     var CONFIRM_TEMPLATE = '<div class="pcp-widget pcp-confirm" data-testid="pcp-confirm">' +
       '<div class="modal-header"><h3 class="modal-title">{{ title }}</h3></div>' +
       '<div class="modal-body"><p class="pcp-section-note">{{ note }}</p>' +
-      '<table class="pcp-table" data-testid="pcp-confirm-table"><thead><tr><th>Setting</th><th>Current</th><th>New</th></tr></thead><tbody>' +
+      '<table class="pcp-table" data-testid="pcp-confirm-table"><thead><tr><th>{{ headName }}</th><th>{{ headFrom }}</th><th>{{ headTo }}</th></tr></thead><tbody>' +
       '<tr data-ng-repeat="r in rows" data-testid="pcp-confirm-row-{{ r.name }}"><td><strong>{{ r.label }}</strong></td><td class="pcp-small" data-testid="pcp-confirm-from-{{ r.name }}">{{ r.from }}</td><td data-testid="pcp-confirm-to-{{ r.name }}">{{ r.to }}</td></tr>' +
       '</tbody></table></div>' +
       '<div class="modal-footer"><button type="button" class="pcp-btn" data-testid="pcp-confirm-cancel" data-ng-click="cancel()">Cancel</button>' +
-      ' <button type="button" class="pcp-btn primary" data-testid="pcp-confirm-save" data-ng-click="save()">Save</button></div></div>';
+      ' <button type="button" class="pcp-btn primary" data-testid="pcp-confirm-save" data-ng-click="save()">{{ okLabel }}</button></div></div>';
 
     $scope.cfg = angular.extend({ collection: null, panels: PANELS.slice() }, config || {});
     $scope.panels = PANELS.filter(function (p) { return $scope.cfg.panels.indexOf(p) >= 0; });
@@ -317,6 +317,10 @@
         controller: ["$scope", "$uibModalInstance", "rows", function (s, inst, list) {
           s.rows = list;
           s.title = copy.title || "Save these changes?";
+          s.okLabel = copy.okLabel || "Save";
+          s.headName = copy.headName || "Setting";
+          s.headFrom = copy.headFrom === undefined ? "Current" : copy.headFrom;
+          s.headTo = copy.headTo || "New";
           s.note = copy.note || "Each value is written to the Configuration step of every playbook that holds it, then read back.";
           s.save = function () { inst.close(true); };
           s.cancel = function () { inst.dismiss("cancel"); };
@@ -493,7 +497,8 @@
         g.specs.forEach(function (s) { rows.push({ name: g.key + "-" + s.name, label: (s.label || s.name) + " (" + g.count + " record(s))", from: "", to: show(values.groups[g.key][s.name]) }); });
       });
       if (plan.skipped.length) rows.push({ name: "skipped", label: "Skipped (no playbook)", from: "", to: plan.skipped.length + " record(s)" });
-      return confirmChanges(rows, { title: "Run on " + plan.items.length + " record(s)?",
+      return confirmChanges(rows, { title: "Run on " + plan.items.length + " record(s)?", okLabel: "Run",
+        headName: "Item", headFrom: "", headTo: "Value",
         note: "One run starts per record with the values shown. Nothing starts until you confirm." }).then(function () {
         return $scope.runBulk();
       }, function () { return null; });

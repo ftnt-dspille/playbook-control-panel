@@ -408,7 +408,7 @@
       <thead><tr><th></th><th>Module</th><th>Record</th><th>Action</th></tr></thead>
       <tbody>
         <tr data-ng-repeat="r in recordRows()" data-testid="pcp-record-{{ r.uuid }}">
-          <td><input type="checkbox" data-ng-model="records.selected[r.iri]" data-ng-disabled="r.action === 'input'"
+          <td><input type="checkbox" data-ng-model="records.selected[r.iri]"
                      data-testid="pcp-record-pick-{{ r.uuid }}" /></td>
           <td>{{ r.label }}</td>
           <td><a data-ng-href="#/modules/view-panel/{{ r.module }}/{{ r.uuid }}" target="_blank" rel="noopener"
@@ -447,7 +447,7 @@
              data-ignore-editable="true" data-change-method="bulkValueChanged" data-use-placeholder="false"
              data-form-name="'pcpBulk'" data-testid="pcp-bulk-shared-{{ f.name }}"></div>
       </div>
-      <div class="pcp-bulk-group" data-ng-repeat="g in bulk.groups" data-testid="pcp-bulk-group-{{ $index }}">
+      <div class="pcp-bulk-group" data-ng-repeat="g in bulk.groups" data-ng-if="g.label" data-testid="pcp-bulk-group-{{ $index }}">
         <div class="pcp-small" data-testid="pcp-bulk-group-label-{{ $index }}">{{ g.count }} {{ g.count === 1 ? 'record also needs' : 'records also need' }}: {{ g.label }}</div>
         <div class="pcp-field-control" data-ng-repeat="f in g.fields" data-cs-field="f" data-ng-model="f.value"
              data-ignore-editable="true" data-change-method="bulkValueChanged" data-use-placeholder="false"
