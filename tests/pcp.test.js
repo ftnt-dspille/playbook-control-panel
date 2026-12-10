@@ -460,9 +460,9 @@ describe("other variables behind the schema", () => {
 describe("archived run rows keep their pk", () => {
   test("a finished (historical) run row yields its pk, like a live one", () => {
     const hist = pcp.normalizeRun({ "@id": "/api/wf/api/historical-workflows/1001/", status: "finished", created: "2025-01-01T11:28:48" }, {});
-    const live = pcp.normalizeRun({ "@id": "/api/wf/api/workflows/5516/", status: "awaiting" }, {});
-    expect(hist.pk).toBe("5329");
-    expect(live.pk).toBe("5516");
+    const live = pcp.normalizeRun({ "@id": "/api/wf/api/workflows/1002/", status: "awaiting" }, {});
+    expect(hist.pk).toBe("1001");
+    expect(live.pk).toBe("1002");
   });
 });
 
@@ -501,8 +501,8 @@ describe("polish: durations, trigger labels, comment names, child spans", () => 
     expect(pcp.triggerLabel("schedule")).toBe("Schedule");
   });
   test("a child run's parent pk is a number, not a path", () => {
-    const r = pcp.normalizeRun({ "@id": "/api/wf/api/historical-workflows/5520/", status: "finished", parent_wf: "/wf/api/workflows/5516/" }, {});
-    expect(r.parentPk).toBe("5516");
+    const r = pcp.normalizeRun({ "@id": "/api/wf/api/historical-workflows/1003/", status: "finished", parent_wf: "/wf/api/workflows/1002/" }, {});
+    expect(r.parentPk).toBe("1002");
     expect(r.trigger).toBe("referenced");
   });
   test("comment rows are named by a short text snippet, HTML stripped", () => {
