@@ -428,6 +428,16 @@
     $scope.actionFieldChanged = function () {
       $scope.actions.rows.forEach(function (r) { r.errors = pcp.actionErrors(r.fields, actionValues(r)); });
     };
+    // The platform's text controls do not call the change method while typing, so a card whose fields are all text
+    // would keep a stale "Required." line: re-check whenever any start-form value changes.
+    $scope.$watch(function () {
+      return ($scope.actions.rows || []).map(function (r) { return (r.fields || []).map(function (f) { return f.value; }); });
+    }, function (now, before) { if (now !== before) $scope.actionFieldChanged(); }, true);
+    $scope.$watch(function () {
+      if (!$scope.bulk || !$scope.bulk.shared) return null;
+      return [($scope.bulk.shared || []).map(function (f) { return f.value; }),
+        ($scope.bulk.groups || []).map(function (g) { return g.fields.map(function (f) { return f.value; }); })];
+    }, function (now, before) { if (now !== before && now && $scope.bulkValueChanged) $scope.bulkValueChanged(); }, true);
     $scope.actionBlocked = function (row) {
       return !!$scope.actions.busy[row.uuid] || Object.keys(pcp.actionErrors(row.fields, actionValues(row))).length > 0;
     };
@@ -441,7 +451,7 @@
       var inputs = pcp.actionInputs(row.fields, actionValues(row));
       $scope.actions.busy[row.uuid] = true;
       return post("/api/triggers/1/notrigger/" + row.uuid, pcp.runBody(inputs)).then(function (r) {
-        $scope.actions.last[row.uuid] = { ok: true, message: "Started. Task " + (r && r.task_id ? r.task_id : "(no id)") + "." };
+        $scope.actions.last[row.uuid] = { ok: true, message: "Started. Follow it on the Runs tab." };
         $scope.runs.filter.playbook = "all";
         return null;
       }).catch(function (e) {

@@ -472,4 +472,14 @@ describe("start-form fields gate Run", () => {
     const call = p.calls.find((c) => c.method === "POST" && c.url === "/api/triggers/1/notrigger/" + PB_A);
     expect(call.body).toEqual({ scenario: "brute", attacker_ip: "192.0.2.10" });
   });
+  test("a typed start-form value clears the card's Required line without the change method", () => {
+    const p = makePlatform({ triggerArgsA });
+    const ctx = setup(p, true);
+    settle(ctx);
+    const row = ctx.$scope.actions.rows[0];
+    expect(row.errors.attacker_ip).toBe("Required.");
+    row.fields.find((f) => f.name === "attacker_ip").value = "198.51.100.7";   // typed: no change method call
+    settle(ctx);
+    expect(row.errors.attacker_ip).toBeFalsy();
+  });
 });
