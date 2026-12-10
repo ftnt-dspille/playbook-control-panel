@@ -394,8 +394,25 @@
       }
       return picklistCache[name];
     }
+    // Lookup parameters: list the target module's records (newest first) by a readable name.
+    var lookupCache = {};
+    function lookupRecords(model) {
+      if (!lookupCache[model]) {
+        lookupCache[model] = $http.get("/api/3/" + encodeURIComponent(model), { params: { "$limit": 500, "$orderby": "-modifyDate" } }).then(function (r) {
+          return ((r.data && r.data["hydra:member"]) || []).map(function (rec) {
+            return { iri: rec["@id"], label: pcp.recordLabel(rec) || rec["@id"] };
+          }).filter(function (o) { return o.iri; }).sort(function (a, b) { return a.label.localeCompare(b.label); });
+        }).catch(function () { delete lookupCache[model]; return []; });
+      }
+      return lookupCache[model];
+    }
     function fillPicklists(fields) {
       (fields || []).forEach(function (f) {
+        if (f.lookupModel) {
+          f.lookupLoading = true;
+          lookupRecords(f.lookupModel).then(function (opts) { f.lookupOptions = opts; }).finally(function () { f.lookupLoading = false; });
+          return;
+        }
         if (!f.picklistName) return;
         picklistValues(f.picklistName).then(function (values) { f.options = values; });
       });

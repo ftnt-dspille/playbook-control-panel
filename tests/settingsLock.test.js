@@ -99,6 +99,20 @@ describe("start-form fields come from the playbook's parameter definitions", () 
     expect(sev.label).toBe("Sev");
   });
 
+  test("a lookup parameter names its module and starts empty", () => {
+    const [owner] = pcp.actionFieldSpecs([{ name: "owner", formType: "lookup", dataType: "lookup", required: false,
+      dataSource: { model: "people" } }]);
+    expect(owner.lookupModel).toBe("people");
+    expect(pcp.actionDefault(owner)).toBeNull();
+    expect(pcp.recordLabel({ firstname: "Ada", lastname: "Lovelace" })).toBe("Ada Lovelace");
+  });
+
+  test("a select with no default starts as no value, so no extra blank row", () => {
+    const [sel] = pcp.actionFieldSpecs([{ name: "sev", formType: "picklist",
+      dataSource: { model: "picklists", query: { filters: [{ field: "listName__name", value: "Severity" }] } } }]);
+    expect(pcp.actionDefault(sel)).toBeNull();
+  });
+
   test("a parameter with no label gets a readable one", () => {
     const [a, b, c, d] = pcp.actionFieldSpecs(["attacker_ip", { name: "sev" }, { name: "x", label: "Kept as given" },
       { name: "attacker_ip", label: "attacker_ip" }]);

@@ -113,6 +113,7 @@
 .pcp-widget .pcp-bk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 16px; }
 .pcp-widget .pcp-bk-grid .pcp-field { min-width: 0; }
 .pcp-widget .pcp-bk-grid .pcp-input, .pcp-widget .pcp-bk-grid select.pcp-input { width: 100%; }
+.pcp-widget select.pcp-lookup { width: 100%; }
 .pcp-widget .pcp-bk-section { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
 .pcp-widget .pcp-bk-group { background: var(--bg-1, transparent); border: 1px solid var(--border); border-radius: 7px; padding: 12px 14px; }
 .pcp-widget .pcp-bk-section .pcp-field-control .cs-select, .pcp-widget .pcp-bk-group .pcp-field-control .cs-select { width: 100%; }
@@ -332,7 +333,10 @@
       <div class="pcp-fields" data-ng-if="a.fields.length">
         <div class="pcp-field pcp-field-cell" data-ng-repeat="f in a.fields">
           <label class="pcp-small">{{ f.label }}<span class="pcp-help" data-ng-if="f.required"> (required)</span></label>
-          <div class="pcp-field-control" data-cs-field="f" data-ng-model="f.value"
+          <select class="pcp-input pcp-lookup" data-ng-if="f.lookupModel" data-ng-model="f.value" data-ng-change="actionFieldChanged()"
+                    data-ng-options="o.iri as o.label for o in f.lookupOptions" aria-label="{{ f.label }}"
+                    data-testid="pcp-start-{{ a.uuid }}-{{ f.name }}-lookup"><option value="">{{ f.lookupLoading ? 'Loading...' : 'Select a record' }}</option></select>
+          <div class="pcp-field-control" data-ng-if="!f.lookupModel" data-cs-field="f" data-ng-model="f.value"
                data-ignore-editable="true" data-change-method="actionFieldChanged"
                data-use-placeholder="false" data-form-name="'pcpStart'"
                data-testid="pcp-start-{{ a.uuid }}-{{ f.name }}"></div>
@@ -472,7 +476,10 @@
         <div class="pcp-bk-grid">
           <div class="pcp-field" data-ng-repeat="f in bulk.shared">
             <label>{{ f.label || f.name }}<span class="pcp-bk-req" data-ng-if="f.required"> *</span></label>
-            <div class="pcp-field-control" data-cs-field="f" data-ng-model="f.value"
+            <select class="pcp-input pcp-lookup" data-ng-if="f.lookupModel" data-ng-model="f.value" data-ng-change="bulkValueChanged()"
+                    data-ng-options="o.iri as o.label for o in f.lookupOptions" aria-label="{{ f.label }}"
+                    data-testid="pcp-bulk-shared-{{ f.name }}-lookup"><option value="">{{ f.lookupLoading ? 'Loading...' : 'Select a record' }}</option></select>
+            <div class="pcp-field-control" data-ng-if="!f.lookupModel" data-cs-field="f" data-ng-model="f.value"
                  data-ignore-editable="true" data-change-method="bulkValueChanged" data-use-placeholder="false"
                  data-form-name="'pcpBulk'" data-testid="pcp-bulk-shared-{{ f.name }}"></div>
           </div>
@@ -485,7 +492,10 @@
         <div class="pcp-bk-grid">
           <div class="pcp-field" data-ng-repeat="f in g.fields">
             <label>{{ f.label || f.name }}<span class="pcp-bk-req" data-ng-if="f.required"> *</span></label>
-            <div class="pcp-field-control" data-cs-field="f" data-ng-model="f.value"
+            <select class="pcp-input pcp-lookup" data-ng-if="f.lookupModel" data-ng-model="f.value" data-ng-change="bulkValueChanged()"
+                    data-ng-options="o.iri as o.label for o in f.lookupOptions" aria-label="{{ f.label }}"
+                    data-testid="pcp-bulk-group-{{ $parent.$index }}-{{ f.name }}-lookup"><option value="">{{ f.lookupLoading ? 'Loading...' : 'Select a record' }}</option></select>
+            <div class="pcp-field-control" data-ng-if="!f.lookupModel" data-cs-field="f" data-ng-model="f.value"
                  data-ignore-editable="true" data-change-method="bulkValueChanged" data-use-placeholder="false"
                  data-form-name="'pcpBulk'" data-testid="pcp-bulk-group-{{ $parent.$index }}-{{ f.name }}"></div>
             <div class="pcp-error-text" data-ng-if="bulk.errors[g.key][f.name]">{{ bulk.errors[g.key][f.name] }}</div>

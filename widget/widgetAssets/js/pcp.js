@@ -891,6 +891,13 @@
     }).join(" ");
   }
 
+  // A readable name for a record in a lookup list.
+  function recordLabel(r) {
+    if (!r) return "";
+    var full = [r.firstname, r.lastname].filter(Boolean).join(" ");
+    return String(r.name || full || r.title || r.email || r.username || r.id || "").trim();
+  }
+
   function picklistNameOf(v) {
     var ds = v && v.dataSource;
     var filters = (ds && ds.model === "picklists" && ds.query && ds.query.filters) || [];
@@ -913,6 +920,10 @@
       // grows an expression box: draw it as a plain select filled from that list instead.
       var listName = typed ? "" : picklistNameOf(v);
       if (listName) form = "select";
+      // A lookup parameter points at a module (dataSource.model); the widget lists that
+      // module's records in a select and sends the chosen record's IRI.
+      var lookupModel = !typed && !listName && (raw === "lookup" || (v.dataType === "lookup")) && v.dataSource && v.dataSource.model ? String(v.dataSource.model) : "";
+      if (lookupModel) form = "text";
       if (choices.length && (form === "text" || form === "picklist")) form = "select";
       var given = typed ? "" : (v.label || v.title || "");
       // A label that is just the variable name ("attacker_ip") reads like code: humanise it too.
@@ -924,6 +935,7 @@
       return {
         name: name, label: label, title: label, tooltip: typed ? "" : (v.tooltip || ""),
         picklistName: listName || "",
+        lookupModel: lookupModel || "",
         type: shown, formType: shown, writeable: true,
         options: form === "select" ? choices.map(optionLabel) : [],
         required: required, validation: { required: required },
@@ -937,7 +949,12 @@
   // The starting value of a start-form field: its default, typed by its form.
   function actionDefault(spec) {
     var d = spec.defaultValue;
-    if (d === null || d === undefined) return spec.formType === "checkbox" ? false : "";
+    // No default: a select or lookup starts with no value (null), not "", or the select
+    // grows an extra blank "unknown value" row above its placeholder.
+    if (d === null || d === undefined) {
+      if (spec.formType === "checkbox") return false;
+      return spec.formType === "select" || spec.lookupModel ? null : "";
+    }
     if (spec.formType === "checkbox") return d === true || /^true$/i.test(String(d).trim());
     if (spec.formType === "integer" && /^-?\d+$/.test(String(d).trim())) return parseInt(String(d).trim(), 10);
     return String(d);
@@ -1134,6 +1151,7 @@
     changeRows: changeRows,
     actionFieldSpecs: actionFieldSpecs,
     picklistNameOf: picklistNameOf,
+    recordLabel: recordLabel,
     actionDefault: actionDefault,
     actionFieldError: actionFieldError,
     actionErrors: actionErrors,
