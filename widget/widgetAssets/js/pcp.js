@@ -389,7 +389,7 @@
       durationMs: durationMs,
       parentPk: parent,
       source: c.source || (at.indexOf("historical") >= 0 ? "historical" : "live"),
-      trigger: c.trigger || (parent ? "referenced" : "unknown")
+      trigger: parent ? "referenced" : (c.trigger || "unknown")
     };
   }
 

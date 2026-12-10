@@ -520,3 +520,12 @@ describe("polish: durations, trigger labels, comment names, child spans", () => 
     expect(pcp.spanFromSteps({ steps: [] })).toBeNull();
   });
 });
+
+describe("child runs are always 'Called by playbook'", () => {
+  test("a child run with a parent is referenced even when the playbook has a Button trigger", () => {
+    const r = pcp.normalizeRun({ "@id": "/api/wf/api/workflows/1004/", status: "finished", parent_wf: "/wf/api/workflows/1002/" },
+      { trigger: "manual" });
+    expect(r.trigger).toBe("referenced");
+    expect(pcp.triggerLabel(r.trigger)).toBe("Called by playbook");
+  });
+});
