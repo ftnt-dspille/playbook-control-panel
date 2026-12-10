@@ -239,8 +239,15 @@
             <div data-ng-if="!f.readOnly">
               <!-- The platform's own field for each kind (see settingFieldSpec in pcp.js). Locked
                    until the pencil: data-ignore-editable keeps the platform's edit rules out. -->
-              <div class="pcp-field-control" data-cs-field="settings.ui[f.name]" data-ng-model="settings.drafts[f.name]"
-                   data-ignore-editable="true" data-disabled="!settings.editing || !canSave"
+              <!-- Two renderings, one per lock state: the platform's select and checkbox templates bind
+                   disabled ONE-TIME (::disabled), so a control built locked would stay disabled after the
+                   pencil. Each state builds its own control, so the directive links with the right value. -->
+              <div class="pcp-field-control" data-ng-if="settings.editing && canSave" data-cs-field="settings.ui[f.name]"
+                   data-ng-model="settings.drafts[f.name]" data-ignore-editable="true" data-disabled="false"
+                   data-change-method="settingChanged" data-use-placeholder="f.kind === 'boolean' ? false : (f.conflict ? '(differs)' : true)"
+                   data-form-name="'pcpSettings'" data-testid="pcp-input-{{ f.name }}"></div>
+              <div class="pcp-field-control" data-ng-if="!(settings.editing && canSave)" data-cs-field="settings.ui[f.name]"
+                   data-ng-model="settings.drafts[f.name]" data-ignore-editable="true" data-disabled="true"
                    data-change-method="settingChanged" data-use-placeholder="f.kind === 'boolean' ? false : (f.conflict ? '(differs)' : true)"
                    data-form-name="'pcpSettings'" data-testid="pcp-input-{{ f.name }}"></div>
               <div class="pcp-error-text" data-ng-if="settings.errors[f.name]" data-testid="pcp-error-{{ f.name }}">{{ settings.errors[f.name] }}</div>
