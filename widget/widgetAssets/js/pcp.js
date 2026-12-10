@@ -323,7 +323,8 @@
     var c = ctx || {};
     var pk = null;
     var at = row["@id"] || "";
-    var m = /\/workflows\/(\d+)\/?$/.exec(at);
+    // Live runs are .../workflows/<pk>/, archived ones .../historical-workflows/<pk>/.
+    var m = /\/(\d+)\/?$/.exec(at);
     if (m) pk = m[1];
     if (!pk && row.pk !== undefined) pk = String(row.pk);
     var created = row.created || null;

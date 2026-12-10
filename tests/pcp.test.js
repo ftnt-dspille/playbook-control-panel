@@ -456,3 +456,12 @@ describe("other variables behind the schema", () => {
     expect(m.find((f) => f.name === "a").readOnly).toBe(false);
   });
 });
+
+describe("archived run rows keep their pk", () => {
+  test("a finished (historical) run row yields its pk, like a live one", () => {
+    const hist = pcp.normalizeRun({ "@id": "/api/wf/api/historical-workflows/5329/", status: "finished", created: "2026-12-10T11:28:48" }, {});
+    const live = pcp.normalizeRun({ "@id": "/api/wf/api/workflows/5516/", status: "awaiting" }, {});
+    expect(hist.pk).toBe("5329");
+    expect(live.pk).toBe("5516");
+  });
+});
