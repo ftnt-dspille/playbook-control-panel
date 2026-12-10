@@ -328,7 +328,7 @@ describe("final settings-schema shape", () => {
     const write = pcp.planSettingsSave(m, { b: "2" })[0];
     const next = pcp.argumentsWithChanges({ _settings_schema: JSON.stringify(schema), b: "1" }, write);
     expect(next._settings_schema).toBe(JSON.stringify(schema));
-    expect(next.b).toBe("2");
+    expect(next.b).toBe(2); // integer settings are written as JSON numbers
   });
 
   test("visibleFields hides a setting whose visible_when does not match", () => {
@@ -408,5 +408,51 @@ describe("email_list settings", () => {
     const back = cfgStep({ soc_admin_emails: ["a@x.com", "b@y.org"], _settings_schema: EMAIL_SCHEMA });
     expect(pcp.verifyReadBack(w, back)).toEqual([]);
     expect(pcp.verifyReadBack(w, cfgStep({ soc_admin_emails: ["a@x.com"], _settings_schema: EMAIL_SCHEMA }))).toEqual(["soc_admin_emails"]);
+  });
+});
+
+describe("typed saves and read-back", () => {
+  test("storedValue writes each kind as its JSON type", () => {
+    expect(pcp.storedValue({ kind: "integer" }, "3")).toBe(3);
+    expect(pcp.storedValue({ kind: "duration" }, " 30 ")).toBe(30);
+    expect(pcp.storedValue({ kind: "boolean" }, "true")).toBe(true);
+    expect(pcp.storedValue({ kind: "boolean" }, "false")).toBe(false);
+    expect(pcp.storedValue({ kind: "email_list" }, "a@x.com\nb@y.org")).toEqual(["a@x.com", "b@y.org"]);
+    expect(pcp.storedValue({ kind: "text" }, "3")).toBe("3");
+    expect(pcp.storedValue({ kind: "select" }, "x")).toBe("x");
+  });
+
+  test("sameValue treats '2' and 2 as the same integer or duration", () => {
+    expect(pcp.sameValue({ kind: "integer" }, "2", "2")).toBe(true);
+    expect(pcp.sameValue({ kind: "duration" }, "3", "2")).toBe(false);
+    expect(pcp.sameValue({ kind: "boolean" }, "true", "false")).toBe(false);
+  });
+
+  test("verifyReadBack compares by type: a string where a number was written is a mismatch", () => {
+    const model = pcp.buildSettingsModel([{ uuid: UUID_A, name: "Alpha", stepUuid: STEP_A,
+      config: pcp.readConfiguration(cfgStep({ initial_block_hours: 2, _settings_schema: { v: 1, settings: [{ name: "initial_block_hours", kind: "duration" }] } })) }]);
+    const [w] = pcp.planSettingsSave(model, { initial_block_hours: "3" });
+    expect(w.set.initial_block_hours).toBe(3);
+    expect(pcp.verifyReadBack(w, cfgStep({ initial_block_hours: 3 }))).toEqual([]);
+    expect(pcp.verifyReadBack(w, cfgStep({ initial_block_hours: "3" }))).toEqual(["initial_block_hours"]);
+  });
+});
+
+describe("other variables behind the schema", () => {
+  test("with a schema, a variable outside it is other and read-only", () => {
+    const cfg = pcp.readConfiguration(cfgStep({ _settings_schema: JSON.stringify({ v: 1, settings: [{ name: "b", kind: "integer" }] }), b: 1, ip: "{{ x }}", extra: "e" }));
+    const m = pcp.buildSettingsModel([{ uuid: UUID_A, name: "A", stepUuid: STEP_A, config: cfg }]);
+    expect(m.find((f) => f.name === "b").other).toBe(false);
+    expect(m.find((f) => f.name === "b").readOnly).toBe(false);
+    expect(m.find((f) => f.name === "extra").other).toBe(true);
+    expect(m.find((f) => f.name === "extra").readOnly).toBe(true);
+    expect(pcp.planSettingsSave(m, { extra: "changed" })).toEqual([]);
+  });
+
+  test("without any schema nothing is other", () => {
+    const cfg = pcp.readConfiguration(cfgStep({ a: "1", b: "2" }));
+    const m = pcp.buildSettingsModel([{ uuid: UUID_A, name: "A", stepUuid: STEP_A, config: cfg }]);
+    expect(m.every((f) => f.other === false)).toBe(true);
+    expect(m.find((f) => f.name === "a").readOnly).toBe(false);
   });
 });

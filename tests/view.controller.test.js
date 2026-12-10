@@ -249,3 +249,41 @@ describe("playbook control panel records sample", () => {
     expect(JSON.stringify(ctx.$scope.records.rows)).toContain(ALERT);
   });
 });
+
+describe("playbook control panel schema split", () => {
+  test("with a schema, only schema settings are editable rows; the rest are other, read-only", () => {
+    const schema = { v: 1, settings: [{ name: "threshold", kind: "integer" }] };
+    const p = makePlatform({ stepArgsA: { threshold: 5, sase_group: "G1", _settings_schema: schema }, stepArgsB: { threshold: 7 } });
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    expect(s.schemaSettings().map((f) => f.name)).toEqual(["threshold"]);
+    expect(s.otherSettings().map((f) => f.name)).toEqual(["sase_group"]);
+    expect(s.otherSettings()[0].readOnly).toBe(true);
+  });
+});
+
+describe("playbook control panel finished-run records", () => {
+  test("a finished run with an empty live detail shows its records from the archived detail", () => {
+    const p = makePlatform();
+    const ALERT = "f0f0f0f0-0000-4000-8000-0000000000b2";
+    const runRow = { pk: 900, name: "Beta", template_iri: "/api/3/workflows/" + PB_B, status: "finished",
+      created: new Date(Date.now() - 3600e3).toISOString(), modified: new Date(Date.now() - 3600e3 + 1000).toISOString() };
+    const origFake = p.fake;
+    p.fake = (method, url, body) => {
+      const path = url.split("?")[0];
+      if (method === "POST" && path === "/api/wf/api/workflows/log_list/") return { data: { "hydra:member": [runRow] } };
+      if (method === "GET" && path === "/api/wf/api/historical-workflows/") return { data: { "hydra:member": [] } };
+      if (method === "GET" && path === "/api/wf/api/workflows/900/") return { data: { steps: [], env: {} } };
+      if (method === "GET" && path === "/api/wf/api/historical-workflows/900/") {
+        return { data: { steps: [{ name: "Block", result: { "@id": "/api/3/alerts/" + ALERT } }], env: { input: { records: ["/api/3/alerts/" + ALERT] } } } };
+      }
+      return origFake(method, url, body);
+    };
+    const ctx = setup(p, true);
+    settle(ctx);
+    ctx.$scope.loadRecords();
+    settle(ctx);
+    expect(JSON.stringify(ctx.$scope.records.rows)).toContain(ALERT);
+  });
+});

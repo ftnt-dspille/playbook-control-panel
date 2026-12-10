@@ -104,6 +104,9 @@
       return oa - ob;
     });
     order.forEach(function (n) { if (names.indexOf(n) < 0) names.push(n); });
+    // With any schema present, only schema settings are editable; every other
+    // variable is "other" and read-only (shown behind a collapsed toggle).
+    var hasSchema = schemaOrder.length > 0;
     var fields = names.map(function (name) {
       var holder = byName[name] || { name: name, holders: [] };
       var spec = schemaByName[name] || { name: name, kind: "text" };
@@ -112,6 +115,7 @@
       var distinct = {};
       holders.forEach(function (h) { distinct[h.value] = true; });
       var values = Object.keys(distinct);
+      var other = hasSchema && !schemaByName[name];
       return {
         name: name,
         label: spec.label || name,
@@ -120,7 +124,8 @@
         spec: spec,
         holders: holders,
         missing: holders.length === 0,
-        readOnly: jinjaAny || !!spec.read_only,
+        other: other,
+        readOnly: jinjaAny || !!spec.read_only || other,
         visibleWhen: spec.visible_when || null,
         conflict: values.length > 1,
         shared: holders.length > 1,
@@ -199,23 +204,34 @@
 
   function emailListText(value) { return emailListItems(value).join("\n"); }
 
-  // The value a draft is saved as: email lists become a list, everything else a string.
+  // The JSON value a draft is saved as, by the setting's kind: integer and
+  // duration are numbers, boolean is true/false, email_list is a list, the rest
+  // are strings. The playbook receives the same type the YAML declares.
   function storedValue(spec, draft) {
-    if (spec && spec.kind === "email_list") return emailListItems(draft);
+    var kind = spec && spec.kind;
+    if (kind === "email_list") return emailListItems(draft);
+    if (kind === "integer" || kind === "duration") {
+      var t = String(draft === null || draft === undefined ? "" : draft).trim();
+      return /^-?\d+$/.test(t) ? parseInt(t, 10) : t;
+    }
+    if (kind === "boolean") {
+      var b = String(draft).trim().toLowerCase();
+      return b === "true" ? true : b === "false" ? false : String(draft);
+    }
     return String(draft);
   }
 
-  // Is the draft the same as the saved value? Email lists compare as lists.
+  // Is the draft the same as the saved value? Compared by the stored type:
+  // "2" and 2 are the same integer; email lists compare as lists.
   function sameValue(spec, draft, saved) {
-    if (spec && spec.kind === "email_list") {
+    var kind = spec && spec.kind;
+    if (kind === "email_list") {
       return JSON.stringify(emailListItems(draft)) === JSON.stringify(emailListItems(saved));
     }
+    if (kind === "integer" || kind === "duration") {
+      return String(storedValue(spec, draft)) === String(storedValue(spec, saved));
+    }
     return String(draft) === String(saved);
-  }
-
-  // What readConfiguration shows for a stored value (lists are shown as JSON).
-  function wireString(v) {
-    return Array.isArray(v) || isPlainObject(v) ? JSON.stringify(v) : String(v);
   }
 
   // ------------------------------------------------------------- save plan
@@ -256,11 +272,21 @@
 
   // Compare what the box holds after a save with what was written.
   // Returns the list of names whose read-back value differs (empty = verified).
+  // Compared on the RAW stored values, by type: a number must read back as a
+  // number, a boolean as a boolean, a list as a list (a "2" string is not 2).
   function verifyReadBack(write, readBackStep) {
-    var cfg = readConfiguration(readBackStep);
-    var got = {};
-    cfg.vars.forEach(function (v) { got[v.name] = v.value; });
-    return Object.keys(write.set).filter(function (k) { return got[k] !== wireString(write.set[k]); });
+    var args = (readBackStep && readBackStep.arguments) || {};
+    var container = isPlainObject(args.variables) ? args.variables : args;
+    return Object.keys(write.set).filter(function (k) {
+      return !sameStoredType(write.set[k], container[k]);
+    });
+  }
+
+  // Exact comparison of a written value with what the box returned.
+  function sameStoredType(expected, actual) {
+    if (Array.isArray(expected)) return Array.isArray(actual) && JSON.stringify(expected) === JSON.stringify(actual);
+    if (isPlainObject(expected)) return isPlainObject(actual) && JSON.stringify(expected) === JSON.stringify(actual);
+    return typeof expected === typeof actual && expected === actual;
   }
 
   // ----------------------------------------------------------- step helpers
@@ -345,6 +371,17 @@
   }
 
   // Run detail -> step list with the first failed step and its error.
+  // True when a run's step detail carries data (step results or the run's
+  // input records). A finished run's detail can come back empty.
+  function hasStepData(runDetail) {
+    if (!runDetail) return false;
+    var env = runDetail.env || {};
+    if (env.input && env.input.records && (!Array.isArray(env.input.records) || env.input.records.length)) return true;
+    return (runDetail.steps || []).some(function (s) {
+      return s && s.result && typeof s.result === "object" && Object.keys(s.result).length > 0;
+    });
+  }
+
   function summarizeSteps(runDetail) {
     var steps = (runDetail && runDetail.steps) || [];
     var out = steps.map(function (s) {
@@ -609,6 +646,7 @@
     dedupeRuns: dedupeRuns,
     sortRunsNewestFirst: sortRunsNewestFirst,
     summarizeSteps: summarizeSteps,
+    hasStepData: hasStepData,
     inputRecordRefs: inputRecordRefs,
     outputRecordRefs: outputRecordRefs,
     stepKindsFromDefinitions: stepKindsFromDefinitions,

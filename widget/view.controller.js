@@ -200,6 +200,16 @@
       });
     };
 
+    // Schema settings are the editable table; other variables (only present when
+    // a schema exists) sit behind a collapsed, read-only toggle.
+    $scope.other = { open: false };
+    $scope.schemaSettings = function () {
+      return $scope.visibleSettings().filter(function (f) { return !f.other; });
+    };
+    $scope.otherSettings = function () {
+      return $scope.visibleSettings().filter(function (f) { return f.other; });
+    };
+
     // A setting counts as changed only when the user has a draft that differs
     // from the saved value (an untouched field has no draft at all).
     $scope.changed = function (field) {
@@ -329,10 +339,7 @@
       $scope.runs.open = { run: run, loading: true, steps: [], failedStep: null, failedError: null, inputRecords: [], outputRecords: [] };
       var pk = run.pk;
       var pbDef = $scope.playbooks.filter(function (p) { return p.uuid === run.playbookUuid; })[0];
-      var detailUrl = "/api/wf/api/workflows/" + pk + "/?format=json&step_detail=true";
-      return get(detailUrl).catch(function () {
-        return get("/api/wf/api/historical-workflows/" + pk + "/?format=json&step_detail=true");
-      }).then(function (d) {
+      return runDetail(pk).then(function (d) {
         var sum = pcp.summarizeSteps(d);
         var kinds = pbDef ? pcp.stepKindsFromDefinitions(pbDef.steps) : {};
         $scope.runs.open = angular.extend($scope.runs.open, {
@@ -391,9 +398,24 @@
     }
 
     function openRunDetail(run) {
-      return get("/api/wf/api/workflows/" + run.pk + "/?format=json&step_detail=true").catch(function () {
-        return get("/api/wf/api/historical-workflows/" + run.pk + "/?format=json&step_detail=true");
-      }).catch(function (e) { return { error: e }; });
+      return runDetail(run.pk).catch(function (e) { return { error: e }; });
+    }
+
+    // One run's step detail. A finished run's LIVE detail can come back with no
+    // step results (the platform keeps them on the archived run), so when the
+    // live detail has no step data the archived (historical) detail is read.
+    // Falls back to whichever detail answered.
+    function runDetail(pk) {
+      var live = "/api/wf/api/workflows/" + pk + "/?format=json&step_detail=true";
+      var hist = "/api/wf/api/historical-workflows/" + pk + "/?format=json&step_detail=true";
+      return get(live).catch(function () { return null; }).then(function (liveDetail) {
+        if (liveDetail && pcp.hasStepData(liveDetail)) return liveDetail;
+        return get(hist).catch(function () { return null; }).then(function (histDetail) {
+          if (histDetail && pcp.hasStepData(histDetail)) return histDetail;
+          if (liveDetail || histDetail) return liveDetail || histDetail;
+          throw new Error("run " + pk + " has no detail");
+        });
+      });
     }
 
     // Bulk field update over the selected record rows, one PUT per module.

@@ -60,7 +60,7 @@
     <table class="table table-condensed pcp-table" data-ng-if="settings.fields.length" data-testid="pcp-settings-table">
       <thead><tr><th>Setting</th><th>Value</th><th>Playbooks</th></tr></thead>
       <tbody>
-        <tr data-ng-repeat="f in visibleSettings() track by f.name" data-testid="pcp-setting-{{ f.name }}">
+        <tr data-ng-repeat="f in schemaSettings() track by f.name" data-testid="pcp-setting-{{ f.name }}">
           <td>
             <strong>{{ f.label }}</strong>
             <div class="pcp-tip" data-ng-if="f.tooltip">{{ f.tooltip }}</div>
@@ -105,6 +105,22 @@
         </tr>
       </tbody>
     </table>
+    <div class="pcp-other" data-ng-if="otherSettings().length" data-testid="pcp-other-settings">
+      <button type="button" class="btn btn-link btn-sm" data-testid="pcp-other-toggle"
+              data-ng-click="other.open = !other.open">
+        {{ other.open ? 'Hide' : 'Show' }} other variables ({{ otherSettings().length }}, read-only)
+      </button>
+      <table class="table table-condensed pcp-table" data-ng-if="other.open" data-testid="pcp-other-table">
+        <thead><tr><th>Variable</th><th>Value</th><th>Playbooks</th></tr></thead>
+        <tbody>
+          <tr data-ng-repeat="f in otherSettings() track by f.name" data-testid="pcp-other-{{ f.name }}">
+            <td>{{ f.name }}</td>
+            <td><span class="pcp-readonly" title="Not a setting in the playbook's schema, read-only here">{{ f.value }}</span></td>
+            <td class="pcp-small"><span data-ng-repeat="h in f.holders">{{ h.playbookName }}<span data-ng-if="!$last">, </span></span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <div class="pcp-footer">
       <button type="button" class="btn btn-primary btn-sm" data-testid="pcp-save"
               data-ng-click="saveSettings()"
