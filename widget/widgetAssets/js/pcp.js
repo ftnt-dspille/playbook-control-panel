@@ -320,6 +320,7 @@
     "on-create": "Record created",
     "on-update": "Record updated",
     "schedule": "Schedule",
+    "system": "System",
     "api": "API"
   };
   function triggerLabel(kind) {
@@ -354,6 +355,38 @@
     return { start: new Date(start).toISOString(), end: new Date(end).toISOString(), ms: end - start };
   }
 
+  // Who started a run, from its `user` field: a person (/api/3/people/<uuid>), a
+  // system appliance (/api/3/appliances/<uuid>), or nothing (a child, an approval
+  // resume, or the scheduler).
+  function userKindOf(iri) {
+    var s = String(iri || "");
+    var m = /\/api\/3\/(people|appliances)\/([^\/?#]+)/.exec(s);
+    if (!m) return { kind: "none", uuid: null };
+    return { kind: m[1] === "people" ? "people" : "appliance", uuid: m[2] };
+  }
+
+  // The trigger of one run. A child run is always "referenced". A person press is
+  // a Button. A system user keeps the playbook's record trigger. With no user, a
+  // record trigger keeps its label (approval resumes); otherwise a run that starts
+  // within 10s of a matching schedule tick is the scheduler; anything else is System.
+  function resolveTrigger(a) {
+    if (a.parent) return "referenced";
+    if (a.user === "people") return "manual";
+    if (a.user === "appliance") {
+      return a.kind && a.kind !== "manual" && a.kind !== "unknown" ? a.kind : "system";
+    }
+    if (a.kind === "on-create" || a.kind === "on-update") return a.kind;
+    if (a.crontab && firesWithin(a.crontab, a.created)) return "schedule";
+    return "system";
+  }
+
+  // The label shown in the Trigger column: the kind, then the person's name if known.
+  function runTriggerLabel(run) {
+    var label = triggerLabel(run && run.trigger);
+    if (run && run.triggerUser && run.triggerName) label += " · " + run.triggerName;
+    return label;
+  }
+
   // Does one crontab field accept value n? Supports *, */k, a, a,b and a-b.
   function fieldMatches(field, n) {
     if (field === undefined || field === null || field === "*") return true;
@@ -374,13 +407,12 @@
       fieldMatches(cron.day_of_week, d.getUTCDay());
   }
 
-  // A run created within two minutes after a tick of the crontab counts as schedule-fired.
-  // Heuristic: a button press on the same minute looks identical on the box.
+  // A run created within 10 seconds after a tick of the crontab is the scheduler.
   function firesWithin(cron, created) {
     var t = Date.parse(created);
     if (isNaN(t)) return false;
     var minuteStart = Math.floor(t / 60000) * 60000;
-    return t - minuteStart < 120000 && firesAt(cron, minuteStart);
+    return t - minuteStart <= 10000 && firesAt(cron, minuteStart);
   }
 
   // Enabled periodic tasks that run a playbook, keyed by the playbook uuid.
@@ -417,6 +449,7 @@
       var d = Date.parse(modified) - Date.parse(created);
       if (!isNaN(d) && d >= 0) durationMs = d;
     }
+    var userKind = userKindOf(row.user);
     var parentRaw = row.parent_wf && row.parent_wf !== "None" ? String(row.parent_wf) : null;
     var pm = parentRaw ? /(\d+)\/?$/.exec(parentRaw) : null;
     var parent = pm ? pm[1] : null;
@@ -431,7 +464,8 @@
       durationMs: durationMs,
       parentPk: parent,
       source: c.source || (at.indexOf("historical") >= 0 ? "historical" : "live"),
-      trigger: parent ? "referenced" : (c.crontab && firesWithin(c.crontab, created) ? "schedule" : (c.trigger || "unknown"))
+      triggerUser: userKind.kind === "people" ? userKind.uuid : null,
+      trigger: resolveTrigger({ parent: parent, user: userKind.kind, kind: c.trigger, crontab: c.crontab, created: created }),
     };
   }
 
@@ -945,6 +979,9 @@
     sortRunsNewestFirst: sortRunsNewestFirst,
     summarizeSteps: summarizeSteps,
     firesAt: firesAt,
+    userKindOf: userKindOf,
+    resolveTrigger: resolveTrigger,
+    runTriggerLabel: runTriggerLabel,
     scheduleFor: scheduleFor,
     triggerLabel: triggerLabel,
     formatDuration: formatDuration,

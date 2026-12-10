@@ -538,12 +538,12 @@ describe("schedule-fired runs are labelled Schedule", () => {
     expect(pcp.firesAt({ minute: "23", hour: "*", day_of_month: "*", month_of_year: "*", day_of_week: "*" }, Date.parse("2025-01-01T16:23:00Z"))).toBe(true);
     expect(pcp.firesAt({ minute: "0", hour: "9", day_of_month: "*", month_of_year: "*", day_of_week: "*" }, Date.parse("2025-01-01T16:00:00Z"))).toBe(false);
   });
-  test("a parentless run started on a tick is Schedule; the same run off-tick is not", () => {
+  test("a parentless run started on a tick is Schedule; the same run off-tick is System", () => {
     const onTick = pcp.normalizeRun({ "@id": "/api/wf/api/workflows/2001/", status: "finished", created: "2025-01-01T16:50:00.398Z", modified: "2025-01-01T16:50:14Z" }, { trigger: "manual", crontab: cron });
     expect(onTick.trigger).toBe("schedule");
     expect(pcp.triggerLabel(onTick.trigger)).toBe("Schedule");
     const offTick = pcp.normalizeRun({ "@id": "/api/wf/api/workflows/2002/", status: "finished", created: "2025-01-01T16:51:10Z" }, { trigger: "manual", crontab: cron });
-    expect(offTick.trigger).toBe("manual");
+    expect(offTick.trigger).toBe("system");
   });
   test("a child run stays Called by playbook even on a tick", () => {
     const r = pcp.normalizeRun({ "@id": "/api/wf/api/workflows/2003/", status: "finished", parent_wf: "/wf/api/workflows/2001/", created: "2025-01-01T16:50:00Z" }, { trigger: "manual", crontab: cron });
@@ -557,5 +557,50 @@ describe("schedule-fired runs are labelled Schedule", () => {
     ]);
     expect(Object.keys(m)).toEqual(["abc-1"]);
     expect(m["abc-1"].minute).toBe("*/5");
+  });
+});
+
+describe("trigger comes from the run's user field", () => {
+  const cron = { minute: "*/5", hour: "*", day_of_month: "*", month_of_year: "*", day_of_week: "*" };
+  const row = (extra) => Object.assign({ "@id": "/api/wf/api/workflows/3001/", status: "finished", created: "2025-01-01T16:50:00.4Z", modified: "2025-01-01T16:50:10Z" }, extra);
+  test("a person pressed it: Button, and the person is recorded", () => {
+    const r = pcp.normalizeRun(row({ user: "/api/3/people/aaaa-1111" }), { trigger: "manual", crontab: cron });
+    expect(r.trigger).toBe("manual");
+    expect(r.triggerUser).toBe("aaaa-1111");
+  });
+  test("a Button run shows the person's name after it is resolved", () => {
+    expect(pcp.runTriggerLabel({ trigger: "manual", triggerUser: "aaaa-1111", triggerName: "Dylan Spille" })).toBe("Button · Dylan Spille");
+    expect(pcp.runTriggerLabel({ trigger: "manual", triggerUser: "aaaa-1111" })).toBe("Button");
+  });
+  test("a system (appliance) user keeps the playbook's trigger label", () => {
+    const r = pcp.normalizeRun(row({ user: "/api/3/appliances/bbbb-2222" }), { trigger: "on-create" });
+    expect(r.trigger).toBe("on-create");
+    expect(pcp.runTriggerLabel(r)).toBe("Record created");
+  });
+  test("an appliance user with no record trigger is System, not Button", () => {
+    const r = pcp.normalizeRun(row({ user: "/api/3/appliances/bbbb-2222" }), { trigger: "manual" });
+    expect(r.trigger).toBe("system");
+    expect(pcp.runTriggerLabel(r)).toBe("System");
+  });
+  test("empty user with a parent is Called by playbook", () => {
+    const r = pcp.normalizeRun(row({ user: "", parent_wf: "/wf/api/workflows/3000/" }), { trigger: "manual", crontab: cron });
+    expect(r.trigger).toBe("referenced");
+  });
+  test("empty user, no parent, record trigger: an approval-resumed run keeps its label", () => {
+    const r = pcp.normalizeRun(row({ user: "" }), { trigger: "on-create", crontab: cron });
+    expect(r.trigger).toBe("on-create");
+  });
+  test("empty user, no parent, matching tick within 10s: Schedule", () => {
+    const r = pcp.normalizeRun(row({ user: "", created: "2025-01-01T16:50:00.37Z" }), { trigger: "manual", crontab: cron });
+    expect(r.trigger).toBe("schedule");
+    expect(pcp.runTriggerLabel(r)).toBe("Schedule");
+  });
+  test("empty user, no parent, 30s after a tick: System, not Schedule", () => {
+    const r = pcp.normalizeRun(row({ user: "", created: "2025-01-01T16:50:30Z" }), { trigger: "manual", crontab: cron });
+    expect(r.trigger).toBe("system");
+  });
+  test("empty user, no parent, no schedule known: System", () => {
+    const r = pcp.normalizeRun(row({ user: "" }), { trigger: "manual" });
+    expect(r.trigger).toBe("system");
   });
 });

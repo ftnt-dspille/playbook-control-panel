@@ -457,7 +457,6 @@
     function enrichRuns(rows) {
       var parentNames = {};
       rows.forEach(function (r) { if (r.parentPk) parentNames[r.parentPk] = null; });
-      rows.forEach(function (r) { r.triggerLabel = pcp.triggerLabel(r.trigger); });
       var children = rows.filter(function (r) { return r.parentPk; });
       return mapLimit(children, function (r) {
         return runDetail(r.pk).then(function (d) {
@@ -474,6 +473,23 @@
         });
       }).then(function () {
         rows.forEach(function (r) { if (r.parentPk) r.parentName = parentNames[r.parentPk]; });
+      }).then(function () {
+        return resolvePeople(rows);
+      }).then(function () {
+        rows.forEach(function (r) { r.triggerLabel = pcp.runTriggerLabel(r); });
+      });
+    }
+
+    // A run started by a person shows "Button · <name>": look each person up once.
+    function resolvePeople(rows) {
+      var names = {};
+      rows.forEach(function (r) { if (r.triggerUser) names[r.triggerUser] = null; });
+      return mapLimit(Object.keys(names), function (id) {
+        return get("/api/3/people/" + encodeURIComponent(id)).then(function (p) {
+          names[id] = [p && p.firstname, p && p.lastname].filter(Boolean).join(" ") || (p && p.username) || "";
+        }).catch(function () { names[id] = ""; });
+      }).then(function () {
+        rows.forEach(function (r) { if (r.triggerUser) r.triggerName = names[r.triggerUser] || null; });
       });
     }
 
