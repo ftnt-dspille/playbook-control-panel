@@ -23,19 +23,19 @@ const TRG_B = "b1b1b1b1-0000-4000-8000-000000000002";
 
 // Scripted platform. Each route: [method, path-prefix-or-exact] -> handler(url, body) -> data.
 function makePlatform(opts) {
-  const o = Object.assign({ stepArgsA: { sase_group: "G1", threshold: "5", now: "{{ x }}" }, stepArgsB: { threshold: "7" } }, opts || {});
+  const o = Object.assign({ stepArgsA: { sase_group: "G1", threshold: "5", now: "{{ x }}" }, stepArgsB: { threshold: "7" }, triggerArgsA: {} }, opts || {});
   const state = { stepA: { "@id": "/api/3/workflow_steps/" + STEP_A, uuid: STEP_A, name: "Configuration", arguments: Object.assign({}, o.stepArgsA) },
     stepB: { "@id": "/api/3/workflow_steps/" + STEP_B, uuid: STEP_B, name: "Configuration", arguments: Object.assign({}, o.stepArgsB) } };
   const calls = [];
   const audit = [];
   state.audit = audit;
-  const trig = (kind) => ({ stepType: { name: kind, displayName: "x" }, arguments: {} });
+  const trig = (kind, args) => ({ stepType: { name: kind, displayName: "x" }, arguments: args || {} });
   const routes = [
     ["GET", "/api/3/actors/current", () => ({ "@id": "/api/3/people/p1", username: "tester" })],
     ["GET", "/api/3/workflows", () => ({ "hydra:member": [
       { uuid: PB_A, name: "Alpha", isActive: true, triggerStep: "/api/3/workflow_steps/" + TRG_A },
       { uuid: PB_B, name: "Beta", isActive: true, triggerStep: "/api/3/workflow_steps/" + TRG_B }] })],
-    ["GET", "/api/3/workflow_steps/" + TRG_A, () => trig("cybersponse.action")],
+    ["GET", "/api/3/workflow_steps/" + TRG_A, () => trig("cybersponse.action", o.triggerArgsA)],
     ["GET", "/api/3/workflow_steps/" + TRG_B, () => trig("cybersponse.post_create")],
     ["GET", "/api/3/workflows/" + PB_A, () => ({ steps: ["/api/3/workflow_steps/" + STEP_A] })],
     ["GET", "/api/3/workflows/" + PB_B, () => ({ steps: ["/api/3/workflow_steps/" + STEP_B] })],
@@ -60,10 +60,19 @@ function makePlatform(opts) {
 function setup(platform, permission) {
   let $controller, $rootScope, $q, $timeout, $qRef;
   const perms = { availablePermission: () => permission !== false };
+  // $uibModal stub: each open() is recorded, and its result follows modal.answer
+  // ("save" resolves the confirm box, "cancel" dismisses it). Defaults to save.
+  const modal = { answer: "save", opened: [] };
   window.pcp = window.pcp || require("../widget/widgetAssets/js/pcp.js");
   angular.mock.module("cybersponse");
   angular.mock.module(($provide) => {
     $provide.value("currentPermissionsService", perms);
+    $provide.factory("$uibModal", ["$q", ($qq) => ({
+      open: (opts) => {
+        modal.opened.push(opts);
+        return { result: modal.answer === "save" ? $qq.resolve(true) : $qq.reject("cancel") };
+      }
+    })]);
     const wrap = (m, u, b) => {
       try { return $qRef.when(platform.fake(m, u, b)); } catch (e) { return $qRef.reject(e); }
     };
@@ -79,7 +88,7 @@ function setup(platform, permission) {
   const $scope = $rootScope.$new();
   $controller(CTRL, { $scope, config: { collection: { uuid: CID, name: "Demo" }, panels: ["settings", "actions"] } });
   const pump = () => { for (let i = 0; i < 20; i++) { $rootScope.$digest(); } };
-  return { $scope, flush: () => { pump(); try { $timeout.flush(); } catch (e) { /* nothing deferred */ } pump(); } };
+  return { $scope, modal, flush: () => { pump(); try { $timeout.flush(); } catch (e) { /* nothing deferred */ } pump(); } };
 }
 
 // Resolve the promise chain the controller builds.
@@ -190,14 +199,15 @@ describe("playbook control panel controller", () => {
 });
 
 describe("playbook control panel email_list save", () => {
-  test("an email list is prefilled one per line, and saving it writes a list to every holder", () => {
+  test("an email list is prefilled as a list, and saving it writes a list to every holder", () => {
     const p = makePlatform({ stepArgsA: { soc_admin_emails: ["a@x.com"], _settings_schema: EMAIL_SCHEMA }, stepArgsB: { soc_admin_emails: ["a@x.com"], _settings_schema: EMAIL_SCHEMA } });
     const ctx = setup(p, true);
     settle(ctx);
     const s = ctx.$scope;
-    expect(s.settings.drafts.soc_admin_emails).toBe("a@x.com");
+    expect(s.settings.drafts.soc_admin_emails).toEqual(["a@x.com"]);
     expect(s.changed(s.settings.fields.find((f) => f.name === "soc_admin_emails"))).toBe(false);
-    s.settings.drafts.soc_admin_emails = "a@x.com\nb@y.org";
+    s.settings.drafts.soc_admin_emails = ["a@x.com", "b@y.org"];
+    s.startEdit();
     s.saveSettings();
     settle(ctx);
     const puts = p.calls.filter((c) => c.method === "PUT");
@@ -336,5 +346,130 @@ describe("playbook control panel records filter", () => {
     s.records.filter.module = "indicators";
     expect(s.recordRows().map((r) => r.uuid)).toEqual(["i1"]);
     expect(s.recordModules().map((m) => m.value)).toEqual(["alerts", "indicators"]);
+  });
+});
+
+describe("settings are locked behind the pencil", () => {
+  test("locked by default: no draft can be saved until Edit is pressed", () => {
+    const p = makePlatform();
+    const ctx = setup(p, true);
+    settle(ctx);
+    expect(ctx.$scope.settings.editing).toBe(false);
+    expect(ctx.$scope.settings.ui.sase_group.formType).toBe("text");
+  });
+
+  test("the pencil unlocks the settings", () => {
+    const p = makePlatform();
+    const ctx = setup(p, true);
+    settle(ctx);
+    ctx.$scope.startEdit();
+    expect(ctx.$scope.settings.editing).toBe(true);
+  });
+
+  test("the pencil is refused without playbook update permission", () => {
+    const ctx = setup(makePlatform(), false);
+    settle(ctx);
+    ctx.$scope.startEdit();
+    expect(ctx.$scope.settings.editing).toBe(false);
+  });
+
+  test("cancel restores the values held when editing began and writes nothing", () => {
+    const p = makePlatform();
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    s.startEdit();
+    s.settings.drafts.sase_group = "G9";
+    s.settings.drafts.sase_group = "G8";
+    s.cancelEdit();
+    settle(ctx);
+    expect(s.settings.drafts.sase_group).toBe("G1");
+    expect(s.settings.editing).toBe(false);
+    expect(ctx.modal.opened).toHaveLength(0);
+    expect(p.calls.filter((c) => c.method === "PUT")).toHaveLength(0);
+  });
+});
+
+describe("save asks first and lists the changes", () => {
+  test("the confirm box lists field: old -> new before anything is written", () => {
+    const p = makePlatform();
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    s.startEdit();
+    s.settings.drafts.sase_group = "G2";
+    s.saveSettings();
+    settle(ctx);
+    expect(ctx.modal.opened).toHaveLength(1);
+    const rows = ctx.modal.opened[0].resolve.rows();
+    expect(rows).toEqual([{ name: "sase_group", label: "sase_group", from: "G1", to: "G2" }]);
+    expect(p.calls.filter((c) => c.method === "PUT")).toHaveLength(1);
+  });
+
+  test("confirm-cancel writes nothing and leaves the panel unlocked for editing", () => {
+    const p = makePlatform();
+    const ctx = setup(p, true);
+    settle(ctx);
+    ctx.modal.answer = "cancel";
+    const s = ctx.$scope;
+    s.startEdit();
+    s.settings.drafts.sase_group = "G2";
+    s.saveSettings();
+    settle(ctx);
+    expect(ctx.modal.opened).toHaveLength(1);
+    expect(p.calls.filter((c) => c.method === "PUT")).toHaveLength(0);
+    expect(s.settings.editing).toBe(true);
+    expect(s.settings.drafts.sase_group).toBe("G2");
+  });
+
+  test("with no change, Save opens no confirm box", () => {
+    const p = makePlatform();
+    const ctx = setup(p, true);
+    settle(ctx);
+    ctx.$scope.startEdit();
+    ctx.$scope.saveSettings();
+    settle(ctx);
+    expect(ctx.modal.opened).toHaveLength(0);
+    expect(p.calls.filter((c) => c.method === "PUT")).toHaveLength(0);
+  });
+});
+
+describe("start-form fields gate Run", () => {
+  const triggerArgsA = { inputVariables: [
+    { name: "scenario", label: "Scenario", formType: "text", options: ["phish", "brute"], defaultValue: "brute" },
+    { name: "attacker_ip", label: "Attacker IP", formType: "ipv4", required: true }
+  ] };
+
+  test("choices render as a select with the default prefilled; required and IP block Run", () => {
+    const p = makePlatform({ triggerArgsA });
+    const ctx = setup(p, true);
+    settle(ctx);
+    const row = ctx.$scope.actions.rows[0];
+    const scenario = row.fields.find((f) => f.name === "scenario");
+    expect(scenario.formType).toBe("select");
+    expect(scenario.options).toEqual(["phish", "brute"]);
+    expect(scenario.value).toBe("brute");
+    expect(ctx.$scope.actionBlocked(row)).toBe(true);
+    ctx.$scope.runAction(row);
+    settle(ctx);
+    expect(p.calls.filter((c) => c.url.indexOf("/api/triggers/1/notrigger/") === 0)).toHaveLength(0);
+    expect(row.errors.attacker_ip).toBe("Required.");
+  });
+
+  test("a bad IP still blocks Run; a valid one posts the parameters", () => {
+    const p = makePlatform({ triggerArgsA });
+    const ctx = setup(p, true);
+    settle(ctx);
+    const row = ctx.$scope.actions.rows[0];
+    row.fields.find((f) => f.name === "attacker_ip").value = "999.1.1.1";
+    ctx.$scope.actionFieldChanged();
+    expect(ctx.$scope.actionBlocked(row)).toBe(true);
+    row.fields.find((f) => f.name === "attacker_ip").value = "192.0.2.10";
+    ctx.$scope.actionFieldChanged();
+    expect(ctx.$scope.actionBlocked(row)).toBe(false);
+    ctx.$scope.runAction(row);
+    settle(ctx);
+    const call = p.calls.find((c) => c.method === "POST" && c.url === "/api/triggers/1/notrigger/" + PB_A);
+    expect(call.body).toEqual({ inputs: { scenario: "brute", attacker_ip: "192.0.2.10" } });
   });
 });

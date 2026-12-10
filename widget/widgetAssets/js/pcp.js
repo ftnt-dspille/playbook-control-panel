@@ -172,6 +172,8 @@
         return /^(true|false)$/i.test(v.trim()) ? null : "Enter true or false.";
       case "ipv4":
         return IPV4_RE.test(v.trim()) ? null : "Enter an IPv4 address.";
+      case "email":
+        return EMAIL_RE.test(v.trim()) ? null : "Enter an email address.";
       case "email_list": {
         var bad = emailListItems(v).filter(function (p) { return !EMAIL_RE.test(p); });
         return bad.length ? "Not an email address: " + bad[0] + "." : null;
@@ -759,6 +761,157 @@
     return out.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
   }
 
+  // ------------------------------------------------- platform field mapping
+  // Each panel control is the platform's own field (data-cs-field), built from
+  // the same formType the manual-input form uses (the moduleAttribute registry).
+  // Settings kinds -> formType. ipv4/email_list are rendered with the platform's
+  // ipv4 and tags fields; the pure rules (validateValue) still gate every save.
+  var SETTING_FORM = {
+    text: "text", textarea: "textarea", boolean: "checkbox", select: "select",
+    integer: "integer", duration: "integer", ipv4: "ipv4", email_list: "tags"
+  };
+  function noop() {}
+
+  // The Field-like object csField renders for one setting. The value is bound by
+  // the caller (ng-model); the methods are the Field API csField may call.
+  function settingFieldSpec(f) {
+    var form = SETTING_FORM[f.kind] || "text";
+    var spec = f.spec || {};
+    return {
+      name: f.name, title: f.label, label: f.label, tooltip: f.tooltip || "",
+      type: form, formType: form, writeable: true,
+      options: form === "select" ? (spec.options || []).map(String) : [],
+      required: !!spec.required, validation: { required: !!spec.required },
+      evaluateRequired: noop, evaluateVisible: noop
+    };
+  }
+
+  // The typed draft a control holds for a saved value: a checkbox a boolean, an
+  // integer a number, an email list an array, the rest strings. A conflicting
+  // field gets no draft (the control stays empty until the user picks a value).
+  function draftOf(f) {
+    var v = f.value;
+    if (f.kind === "boolean") return /^true$/i.test(String(v).trim());
+    if (f.kind === "email_list") return emailListItems(v);
+    if (f.kind === "integer" || f.kind === "duration") {
+      var t = String(v === null || v === undefined ? "" : v).trim();
+      return /^-?\d+$/.test(t) ? parseInt(t, 10) : t;
+    }
+    return v === null || v === undefined ? "" : String(v);
+  }
+
+  // Text for a value in the confirm box.
+  function displayValue(spec, v) {
+    if (v === null || v === undefined || v === "") return "(empty)";
+    if (spec && spec.kind === "email_list") {
+      var items = emailListItems(v);
+      return items.length ? items.join(", ") : "(empty)";
+    }
+    if (Array.isArray(v)) return v.length ? v.join(", ") : "(empty)";
+    return String(v);
+  }
+
+  // The rows the confirm box lists: each editable field whose draft differs
+  // from what the playbooks hold. from/to are display text. A conflicting
+  // field shows "(differs)" as its current value.
+  function changeRows(model, drafts) {
+    var rows = [];
+    (model || []).forEach(function (f) {
+      if (f.readOnly || !f.holders.length) return;
+      if (!Object.prototype.hasOwnProperty.call(drafts, f.name)) return;
+      var d = drafts[f.name];
+      if (sameValue(f.spec, d, f.value)) return;
+      rows.push({
+        name: f.name, label: f.label,
+        from: f.conflict ? "(differs)" : displayValue(f.spec, f.value),
+        to: displayValue(f.spec, d)
+      });
+    });
+    return rows;
+  }
+
+  // ------------------------------------------------ action (start-form) inputs
+  // A manual trigger's inputVariables are the playbook's own parameter
+  // definitions (name, label, formType, defaultValue, required, options). The
+  // platform's Execute dialog builds one Field per definition the same way.
+  var ACTION_FORM = {
+    text: "text", string: "text", textarea: "textarea", richtext: "textarea",
+    email: "email", url: "url", domain: "domain", ipv4: "ipv4", ipv6: "ipv6",
+    integer: "integer", decimal: "decimal", checkbox: "checkbox", boolean: "checkbox",
+    select: "select", picklist: "picklist", multiselectpicklist: "picklist"
+  };
+  var ACTION_VALIDATE = { ipv4: "ipv4", integer: "integer", email: "email" };
+
+  function optionLabel(o) {
+    if (o !== null && typeof o === "object") return String(o.value !== undefined ? o.value : (o.name !== undefined ? o.name : o.label));
+    return String(o);
+  }
+
+  // One start-form field per parameter definition, in definition order.
+  // required follows the platform: a parameter is required unless it says so.
+  function actionFieldSpecs(inputVariables) {
+    return (inputVariables || []).map(function (v) {
+      var typed = typeof v === "string";
+      var name = typed ? v : (v.name || v.variable);
+      var raw = typed ? "text" : String(v.formType || v.type || "text");
+      var choices = typed ? [] : (v.options || v.choices || []);
+      var form = ACTION_FORM[raw] || "text";
+      if (choices.length && (form === "text" || form === "picklist")) form = "select";
+      var label = typed ? v : (v.label || v.title || name);
+      var required = typed ? true : (v.required === undefined ? true : !!v.required);
+      return {
+        name: name, label: label, title: label, tooltip: typed ? "" : (v.tooltip || ""),
+        type: form, formType: form, writeable: true,
+        options: form === "select" ? choices.map(optionLabel) : [],
+        required: required, validation: { required: required },
+        defaultValue: typed || v.defaultValue === undefined ? null : v.defaultValue,
+        validateAs: ACTION_VALIDATE[form] || "",
+        evaluateRequired: noop, evaluateVisible: noop
+      };
+    }).filter(function (s) { return s.name; });
+  }
+
+  // The starting value of a start-form field: its default, typed by its form.
+  function actionDefault(spec) {
+    var d = spec.defaultValue;
+    if (d === null || d === undefined) return spec.formType === "checkbox" ? false : "";
+    if (spec.formType === "checkbox") return d === true || /^true$/i.test(String(d).trim());
+    if (spec.formType === "integer" && /^-?\d+$/.test(String(d).trim())) return parseInt(String(d).trim(), 10);
+    return String(d);
+  }
+
+  // Error text for one start-form field, or null. A required field that is
+  // empty blocks Run; the typed checks (IP, email, whole number) run on the
+  // value that will be sent.
+  function actionFieldError(spec, value) {
+    var empty = value === null || value === undefined || (typeof value === "string" && value.trim() === "");
+    if (empty) return spec.required && spec.formType !== "checkbox" ? "Required." : null;
+    if (spec.validateAs) return validateValue({ kind: spec.validateAs }, value);
+    return null;
+  }
+
+  // Map of name -> error for the fields that fail; empty when Run may go.
+  function actionErrors(specs, values) {
+    var out = {};
+    (specs || []).forEach(function (s) {
+      var e = actionFieldError(s, values[s.name]);
+      if (e) out[s.name] = e;
+    });
+    return out;
+  }
+
+  // The inputs posted to the notrigger route: every field with a value.
+  function actionInputs(specs, values) {
+    var out = {};
+    (specs || []).forEach(function (s) {
+      var v = values[s.name];
+      if (v === null || v === undefined) return;
+      if (typeof v === "string" && v === "") return;
+      out[s.name] = v;
+    });
+    return out;
+  }
+
   // ------------------------------------------------------------ paging
   function pageOf(items, page, size) {
     var s = Math.max(1, size || 25);
@@ -814,7 +967,17 @@
     inputTitle: inputTitle,
     inputVariablesOf: inputVariablesOf,
     historyFromAudit: historyFromAudit,
-    pageOf: pageOf
+    pageOf: pageOf,
+    SETTING_FORM: SETTING_FORM,
+    settingFieldSpec: settingFieldSpec,
+    draftOf: draftOf,
+    displayValue: displayValue,
+    changeRows: changeRows,
+    actionFieldSpecs: actionFieldSpecs,
+    actionDefault: actionDefault,
+    actionFieldError: actionFieldError,
+    actionErrors: actionErrors,
+    actionInputs: actionInputs
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

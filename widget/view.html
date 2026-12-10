@@ -161,6 +161,22 @@
 .pcp-widget.pcp-edit .pcp-check label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); font-weight: 400; margin: 0; }
 .pcp-widget.pcp-edit .pcp-check input { margin: 0; accent-color: var(--accent); }
 .pcp-widget.pcp-edit .modal-footer { display: flex; justify-content: flex-end; gap: 8px; }
+/* Settings card: locked until the pencil is clicked */
+.pcp-widget .pcp-ic-edit { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 20h9%22/%3E%3Cpath d=%22M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z%22/%3E%3C/svg%3E"); }
+.pcp-widget .pcp-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 14px; }
+.pcp-widget .pcp-card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.pcp-widget .pcp-card-title { font-size: 13px; font-weight: 600; margin: 0; }
+.pcp-widget .pcp-card-state { font-size: 11.5px; color: var(--text-faint); }
+.pcp-widget .pcp-card .pcp-table-wrap { background: none; border: none; border-radius: 0; margin: 0; }
+.pcp-widget .pcp-card-foot { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--border); }
+.pcp-widget .pcp-card-foot .pcp-result { margin-top: 0; }
+.pcp-widget .pcp-error-text { color: var(--bad-text); font-size: 11.5px; margin-top: 4px; }
+.pcp-widget .pcp-field-cell .pcp-field-control { min-width: 220px; }
+
+/* Confirm box (a $uibModal: the root class in its template carries these styles) */
+.pcp-confirm .modal-body { padding: 16px 18px; }
+.pcp-confirm .modal-footer { display: flex; justify-content: flex-end; gap: 8px; }
+.pcp-confirm .modal-title { font-size: 15px; font-weight: 600; margin: 0; color: var(--text); }
 @media (max-width: 760px) {
   .pcp-widget { padding: 16px 14px; }
 }
@@ -196,6 +212,18 @@
     <div class="pcp-note" data-ng-if="settings.fields.length === 0 && !loading" data-testid="pcp-no-settings">
       No Configuration step with variables was found in this collection.
     </div>
+    <div class="pcp-card" data-ng-if="settings.fields.length" data-testid="pcp-settings-card">
+    <div class="pcp-card-head">
+      <div>
+        <p class="pcp-card-title">Settings</p>
+        <span class="pcp-card-state" data-testid="pcp-settings-state">{{ settings.editing ? 'Editing. Save writes after you confirm the changes.' : 'Locked. Click the pencil to change a value.' }}</span>
+      </div>
+      <button type="button" class="pcp-btn" data-testid="pcp-edit-settings" data-ng-if="!settings.editing"
+              data-ng-click="startEdit()" data-ng-disabled="!canSave || settings.saving"
+              aria-label="Edit settings" title="{{ canSave ? 'Edit settings' : 'Saving needs permission to update playbooks' }}">
+        <i class="pcp-ic pcp-ic-edit" aria-hidden="true"></i>Edit
+      </button>
+    </div>
     <div class="pcp-table-wrap"><table class="pcp-table" data-ng-if="settings.fields.length" data-testid="pcp-settings-table">
       <thead><tr><th>Setting</th><th>Value</th><th>Playbooks</th></tr></thead>
       <tbody>
@@ -209,28 +237,12 @@
             <span data-ng-if="f.readOnly" class="pcp-readonly" data-testid="pcp-readonly-{{ f.name }}"
                   title="Jinja expression, read-only here">{{ f.value }}</span>
             <div data-ng-if="!f.readOnly">
-              <textarea class="pcp-input" data-ng-if="f.kind === 'textarea' || f.kind === 'email_list'"
-                     rows="{{ f.kind === 'email_list' ? 3 : 4 }}"
-                     data-testid="pcp-input-{{ f.name }}" data-ng-model="settings.drafts[f.name]"
-                     data-ng-change="validateField(f)" placeholder="{{ f.conflict ? '(differs)' : (f.kind === 'email_list' ? 'one address per line' : '') }}"
-                     data-ng-disabled="!canSave"></textarea>
-              <input type="text" class="pcp-input" data-ng-if="f.kind !== 'boolean' && f.kind !== 'select' && f.kind !== 'textarea' && f.kind !== 'email_list'"
-                     data-testid="pcp-input-{{ f.name }}" data-ng-model="settings.drafts[f.name]"
-                     data-ng-change="validateField(f)" placeholder="{{ f.conflict ? '(differs)' : '' }}"
-                     data-ng-disabled="!canSave" />
-              <select class="pcp-input" data-ng-if="f.kind === 'boolean'"
-                      data-testid="pcp-input-{{ f.name }}" data-ng-model="settings.drafts[f.name]"
-                      data-ng-disabled="!canSave">
-                <option value="" disabled data-ng-if="f.conflict">(differs)</option>
-                <option value="true">true</option>
-                <option value="false">false</option>
-              </select>
-              <select class="pcp-input" data-ng-if="f.kind === 'select'"
-                      data-testid="pcp-input-{{ f.name }}" data-ng-model="settings.drafts[f.name]"
-                      data-ng-disabled="!canSave">
-                <option value="" disabled data-ng-if="f.conflict">(differs)</option>
-                <option data-ng-repeat="o in f.spec.options" value="{{ o }}">{{ o }}</option>
-              </select>
+              <!-- The platform's own field for each kind (see settingFieldSpec in pcp.js). Locked
+                   until the pencil: data-ignore-editable keeps the platform's edit rules out. -->
+              <div class="pcp-field-control" data-cs-field="settings.ui[f.name]" data-ng-model="settings.drafts[f.name]"
+                   data-ignore-editable="true" data-disabled="!settings.editing || !canSave"
+                   data-change-method="settingChanged" data-use-placeholder="f.kind === 'boolean' ? false : (f.conflict ? '(differs)' : true)"
+                   data-form-name="'pcpSettings'" data-testid="pcp-input-{{ f.name }}"></div>
               <div class="pcp-error-text" data-ng-if="settings.errors[f.name]" data-testid="pcp-error-{{ f.name }}">{{ settings.errors[f.name] }}</div>
               <div class="pcp-help" data-ng-if="f.conflict" data-testid="pcp-conflict-{{ f.name }}">
                 The playbooks disagree on this value. Saving sets one value everywhere.
@@ -260,14 +272,14 @@
         </tbody>
       </table></div>
     </div>
-    <div class="pcp-footer">
-      <button type="button" class="pcp-btn primary" data-testid="pcp-save"
+    <div class="pcp-card-foot" data-ng-if="settings.editing || settings.result" data-testid="pcp-settings-foot">
+      <button type="button" class="pcp-btn primary" data-testid="pcp-save" data-ng-if="settings.editing"
               data-ng-click="saveSettings()"
               data-ng-disabled="!canSave || settings.saving || !dirtyCount()">
         Save {{ dirtyCount() ? '(' + dirtyCount() + ')' : '' }}
       </button>
-      <button type="button" class="pcp-btn" data-ng-click="reloadSettings()"
-              data-ng-disabled="settings.saving">Discard</button>
+      <button type="button" class="pcp-btn" data-testid="pcp-cancel" data-ng-if="settings.editing"
+              data-ng-click="cancelEdit()" data-ng-disabled="settings.saving">Cancel</button>
       <div class="pcp-result" data-ng-if="settings.result" data-testid="pcp-save-result"
            data-ng-class="settings.result.ok ? 'pcp-ok' : 'pcp-bad'">
         {{ settings.result.message }}
@@ -277,6 +289,7 @@
           </li>
         </ul>
       </div>
+    </div>
     </div>
   </div>
 
@@ -289,13 +302,18 @@
       <div class="pcp-action-head">
         <strong>{{ a.name }}</strong>
         <button type="button" class="pcp-btn primary" data-ng-click="runAction(a)"
-                data-ng-disabled="actions.busy[a.uuid]" data-testid="pcp-run-{{ a.uuid }}">Run</button>
+                data-ng-disabled="actionBlocked(a)" data-testid="pcp-run-{{ a.uuid }}">Run</button>
       </div>
+      <!-- Start-form fields: the playbook's own parameter definitions, rendered by the platform's
+           field (choices -> select, ipv4 -> IP field, defaults prefilled). Required ones block Run. -->
       <div class="pcp-fields" data-ng-if="a.fields.length">
-        <div class="pcp-field" data-ng-repeat="f in a.fields">
-          <label class="pcp-small">{{ f.label }}</label>
-          <input type="text" class="pcp-input" data-ng-model="f.value"
-                 data-testid="pcp-start-{{ a.uuid }}-{{ f.name }}" />
+        <div class="pcp-field pcp-field-cell" data-ng-repeat="f in a.fields">
+          <label class="pcp-small">{{ f.label }}<span class="pcp-help" data-ng-if="f.required"> (required)</span></label>
+          <div class="pcp-field-control" data-cs-field="f" data-ng-model="f.value"
+               data-ignore-editable="true" data-change-method="actionFieldChanged"
+               data-use-placeholder="false" data-form-name="'pcpStart'"
+               data-testid="pcp-start-{{ a.uuid }}-{{ f.name }}"></div>
+          <div class="pcp-error-text" data-ng-if="a.errors[f.name]" data-testid="pcp-start-error-{{ a.uuid }}-{{ f.name }}">{{ a.errors[f.name] }}</div>
         </div>
       </div>
       <div class="pcp-result" data-ng-if="actions.last[a.uuid]" data-ng-class="actions.last[a.uuid].ok ? 'pcp-ok' : 'pcp-bad'"

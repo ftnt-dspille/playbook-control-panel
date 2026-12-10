@@ -29,9 +29,9 @@
     .module("cybersponse")
     .controller("playbookControlPanel100DevCtrl", playbookControlPanel100DevCtrl);
 
-  playbookControlPanel100DevCtrl.$inject = ["$scope", "config", "$http", "$q", "$timeout", "$window", "$injector"];
+  playbookControlPanel100DevCtrl.$inject = ["$scope", "config", "$http", "$q", "$timeout", "$window", "$injector", "$uibModal"];
 
-  function playbookControlPanel100DevCtrl($scope, config, $http, $q, $timeout, $window, $injector) {
+  function playbookControlPanel100DevCtrl($scope, config, $http, $q, $timeout, $window, $injector, $uibModal) {
     var pcp = $window.pcp;
     var PANELS = ["settings", "actions", "runs", "records", "inputs", "history"];
     var RUN_PAGE = 25;
@@ -39,6 +39,16 @@
     var CONCURRENCY = 4;
     var HISTORY_PER_STEP = 50;
     var PLAYBOOK_PERMISSION_MODULE = "workflows";
+    // The save confirm box. A $uibModal sits outside the widget root, so the
+    // template carries the root class to pick up the panel styles.
+    var CONFIRM_TEMPLATE = '<div class="pcp-widget pcp-confirm" data-testid="pcp-confirm">' +
+      '<div class="modal-header"><h3 class="modal-title">Save these changes?</h3></div>' +
+      '<div class="modal-body"><p class="pcp-section-note">Each value is written to the Configuration step of every playbook that holds it, then read back.</p>' +
+      '<table class="pcp-table" data-testid="pcp-confirm-table"><thead><tr><th>Setting</th><th>Current</th><th>New</th></tr></thead><tbody>' +
+      '<tr data-ng-repeat="r in rows" data-testid="pcp-confirm-row-{{ r.name }}"><td><strong>{{ r.label }}</strong></td><td class="pcp-small" data-testid="pcp-confirm-from-{{ r.name }}">{{ r.from }}</td><td data-testid="pcp-confirm-to-{{ r.name }}">{{ r.to }}</td></tr>' +
+      '</tbody></table></div>' +
+      '<div class="modal-footer"><button type="button" class="pcp-btn" data-testid="pcp-confirm-cancel" data-ng-click="cancel()">Cancel</button>' +
+      ' <button type="button" class="pcp-btn primary" data-testid="pcp-confirm-save" data-ng-click="save()">Save</button></div></div>';
 
     $scope.cfg = angular.extend({ collection: null, panels: PANELS.slice() }, config || {});
     $scope.panels = PANELS.filter(function (p) { return $scope.cfg.panels.indexOf(p) >= 0; });
@@ -48,7 +58,9 @@
     $scope.error = null;
     $scope.playbooks = [];
     $scope.canSave = canUpdatePlaybooks();
-    $scope.settings = { fields: [], drafts: {}, errors: {}, writes: [], result: null, saving: false };
+    // Settings are locked: `editing` is false until the pencil is clicked. `drafts`
+    // holds typed values for the platform controls; `snapshot` is what Cancel restores.
+    $scope.settings = { fields: [], drafts: {}, ui: {}, errors: {}, writes: [], result: null, saving: false, editing: false, snapshot: null };
     $scope.actions = { rows: [], busy: {}, last: {} };
     // days is the select's model: its options are strings ("0", "1", ...), so the
     // default must be a string too or the select shows blank.
@@ -195,17 +207,43 @@
         $scope.settings.playbooksWithConfig = configs.length;
         $scope.settings.fields = pcp.buildSettingsModel(configs);
         $scope.settings.drafts = {};
+        $scope.settings.ui = {};
         $scope.settings.errors = {};
-        // Each editable field shows its saved value in the input. An email list is
-        // edited one address per line. A conflicting field stays empty (placeholder
-        // "(differs)") and a field with no value shows its placeholder.
+        $scope.settings.editing = false;
+        $scope.settings.snapshot = null;
+        // Each editable control holds its saved value, typed for its platform field.
+        // A conflicting field gets no draft and shows "(differs)" until the user picks
+        // a value. A field with no value shows its placeholder.
         $scope.settings.fields.forEach(function (f) {
-          if (f.readOnly || !f.holders.length || f.conflict || f.value === undefined || f.value === null || f.value === "") return;
-          $scope.settings.drafts[f.name] = f.kind === "email_list" ? pcp.emailListText(f.value) : String(f.value);
+          $scope.settings.ui[f.name] = pcp.settingFieldSpec(f);
+          if (f.readOnly || !f.holders.length || f.conflict) return;
+          $scope.settings.drafts[f.name] = pcp.draftOf(f);
         });
       });
     }
-    $scope.reloadSettings = function () { return loadSettings(); };
+
+    // The pencil: unlock the settings. Cancel restores the values the panel held
+    // when editing began, so nothing typed since is kept.
+    $scope.startEdit = function () {
+      if (!$scope.canSave || $scope.settings.saving) return;
+      $scope.settings.snapshot = angular.copy($scope.settings.drafts);
+      $scope.settings.errors = {};
+      $scope.settings.result = null;
+      $scope.settings.editing = true;
+    };
+    $scope.cancelEdit = function () {
+      if ($scope.settings.snapshot) $scope.settings.drafts = angular.copy($scope.settings.snapshot);
+      $scope.settings.snapshot = null;
+      $scope.settings.errors = {};
+      $scope.settings.editing = false;
+    };
+    // A platform control changed: validate that one value as it is typed.
+    $scope.settingChanged = function (value, field) {
+      var f = $scope.settings.fields.filter(function (x) { return x.name === field.name; })[0];
+      if (!f) return;
+      $scope.settings.drafts[f.name] = value;
+      $scope.validateField(f);
+    };
 
     $scope.visibleSettings = function () {
       return pcp.visibleFields($scope.settings.fields, function (name) {
@@ -249,16 +287,49 @@
     // Save: validate, plan, PUT only the changed Configuration steps, read each
     // back, then write one change-log comment. Refuses without playbook update
     // permission.
+    // Save is two steps: the confirm box lists each change (field: old -> new), and
+    // only its Save button reaches commitSettings. Cancel in the box writes nothing.
     $scope.saveSettings = function () {
       if (!$scope.canSave) { $scope.settings.result = { ok: false, message: "You do not have permission to update playbooks." }; return $q.when(); }
-      var changes = {};
       var ok = true;
       $scope.settings.fields.forEach(function (f) {
         if (f.readOnly || !$scope.changed(f)) return;
-        if (!$scope.validateField(f)) { ok = false; return; }
-        changes[f.name] = $scope.settings.drafts[f.name];
+        if (!$scope.validateField(f)) ok = false;
       });
       if (!ok) { $scope.settings.result = { ok: false, message: "Fix the highlighted values, then save." }; return $q.when(); }
+      var rows = pcp.changeRows($scope.settings.fields, $scope.settings.drafts);
+      if (!rows.length) { $scope.settings.result = { ok: true, message: "Nothing to save." }; return $q.when(); }
+      return confirmChanges(rows).then(function () {
+        return $scope.commitSettings();
+      }, function () {
+        // Cancelled in the box: nothing is written and the panel stays unlocked.
+        return null;
+      });
+    };
+
+    // The confirm box: a $uibModal in the panel's own style. Resolves on Save only.
+    function confirmChanges(rows) {
+      return $uibModal.open({
+        template: CONFIRM_TEMPLATE,
+        controller: ["$scope", "$uibModalInstance", "rows", function (s, inst, list) {
+          s.rows = list;
+          s.save = function () { inst.close(true); };
+          s.cancel = function () { inst.dismiss("cancel"); };
+        }],
+        windowClass: "pcp-confirm-window",
+        backdrop: "static",
+        resolve: { rows: function () { return rows; } }
+      }).result;
+    }
+
+    // Writes the confirmed changes: PUT each Configuration step, read it back, then
+    // the change-log comment. Called only after the confirm box's Save.
+    $scope.commitSettings = function () {
+      var changes = {};
+      $scope.settings.fields.forEach(function (f) {
+        if (f.readOnly || !$scope.changed(f)) return;
+        changes[f.name] = $scope.settings.drafts[f.name];
+      });
       if (!Object.keys(changes).length) return $q.when();
       var writes = pcp.planSettingsSave($scope.settings.fields, changes);
       $scope.settings.saving = true;
@@ -290,20 +361,39 @@
     };
 
     // ---------------------------------------------------------------- actions
+    // Each start-form field is the playbook's own parameter definition rendered as
+    // the platform's field (choices -> select, ipv4 -> ipv4, required, default).
     function loadActions() {
       $scope.actions.rows = $scope.playbooks.filter(function (p) { return p.active && p.kind === "manual"; }).map(function (p) {
-        return {
-          uuid: p.uuid, name: p.name,
-          fields: ((p.triggerArgs && p.triggerArgs.inputVariables) || []).map(function (v) {
-            return { name: typeof v === "string" ? v : (v.name || v.variable), label: typeof v === "string" ? v : (v.label || v.name || v.variable), value: "" };
-          }).filter(function (f) { return f.name; })
-        };
+        var fields = pcp.actionFieldSpecs((p.triggerArgs && p.triggerArgs.inputVariables) || []);
+        fields.forEach(function (f) { f.value = pcp.actionDefault(f); });
+        var row = { uuid: p.uuid, name: p.name, fields: fields, errors: {} };
+        row.errors = pcp.actionErrors(fields, actionValues(row));
+        return row;
       });
     }
+    function actionValues(row) {
+      var out = {};
+      (row.fields || []).forEach(function (f) { out[f.name] = f.value; });
+      return out;
+    }
+    // A platform control changed (csField calls this with value and field): recompute
+    // every row's errors, so Run stays blocked until each required parameter is filled
+    // and each typed one is valid.
+    $scope.actionFieldChanged = function () {
+      $scope.actions.rows.forEach(function (r) { r.errors = pcp.actionErrors(r.fields, actionValues(r)); });
+    };
+    $scope.actionBlocked = function (row) {
+      return !!$scope.actions.busy[row.uuid] || Object.keys(pcp.actionErrors(row.fields, actionValues(row))).length > 0;
+    };
 
     $scope.runAction = function (row) {
-      var inputs = {};
-      (row.fields || []).forEach(function (f) { if (f.value !== "") inputs[f.name] = f.value; });
+      row.errors = pcp.actionErrors(row.fields, actionValues(row));
+      if (Object.keys(row.errors).length) {
+        $scope.actions.last[row.uuid] = { ok: false, message: "Fill in the highlighted parameters, then run." };
+        return $q.when();
+      }
+      var inputs = pcp.actionInputs(row.fields, actionValues(row));
       $scope.actions.busy[row.uuid] = true;
       return post("/api/triggers/1/notrigger/" + row.uuid, { inputs: inputs }).then(function (r) {
         $scope.actions.last[row.uuid] = { ok: true, message: "Started. Task " + (r && r.task_id ? r.task_id : "(no id)") + "." };

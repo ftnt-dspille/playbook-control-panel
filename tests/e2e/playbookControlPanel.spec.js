@@ -85,11 +85,17 @@ test.describe('playbookControlPanel', () => {
     await expect(row).toBeVisible();
     await expect(page.getByTestId('pcp-conflict-threshold')).toBeVisible();
     await expect(page.getByTestId('pcp-readonly-now')).toBeVisible();
-    await expect(page.getByTestId('pcp-save')).toBeDisabled();
+    // Locked until the pencil is clicked: the platform control is disabled.
+    await expect(page.getByTestId('pcp-save')).toHaveCount(0);
+    await expect(page.getByTestId('pcp-input-threshold').locator('input')).toBeDisabled();
+    await page.getByTestId('pcp-edit-settings').click();
 
-    await page.getByTestId('pcp-input-threshold').fill('9');
+    await page.getByTestId('pcp-input-threshold').locator('input').fill('9');
     await expect(page.getByTestId('pcp-save')).toBeEnabled();
     await page.getByTestId('pcp-save').click();
+    // The confirm box lists the change before anything is written.
+    await expect(page.getByTestId('pcp-confirm-to-threshold')).toContainText('9');
+    await page.getByTestId('pcp-confirm-save').click();
     await expect(page.getByTestId('pcp-save-result')).toContainText('read back');
 
     expect(puts.map((x) => x.u).sort()).toEqual([STEP_A, STEP_B].sort());
