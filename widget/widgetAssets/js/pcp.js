@@ -802,7 +802,7 @@
   // ipv4 and tags fields; the pure rules (validateValue) still gate every save.
   var SETTING_FORM = {
     text: "text", textarea: "textarea", boolean: "checkbox", select: "select",
-    integer: "integer", duration: "integer", ipv4: "ipv4", email_list: "tags"
+    integer: "integer", duration: "integer", ipv4: "text", email_list: "tags"
   };
   function noop() {}
 
@@ -882,6 +882,15 @@
   }
 
   // One start-form field per parameter definition, in definition order.
+  // "attacker_ip" -> "Attacker IP": a readable label when the playbook gives none.
+  function humanLabel(name) {
+    return String(name || "").replace(/[_-]+/g, " ").trim().split(/\s+/).map(function (w) {
+      var l = w.toLowerCase();
+      if (["ip", "id", "url", "dns", "uuid", "ioc", "ssh", "rdp"].indexOf(l) >= 0) return l.toUpperCase();
+      return l.charAt(0).toUpperCase() + l.slice(1);
+    }).join(" ");
+  }
+
   // required follows the platform: a parameter is required unless it says so.
   function actionFieldSpecs(inputVariables) {
     return (inputVariables || []).map(function (v) {
@@ -891,11 +900,14 @@
       var choices = typed ? [] : (v.options || v.choices || []);
       var form = ACTION_FORM[raw] || "text";
       if (choices.length && (form === "text" || form === "picklist")) form = "select";
-      var label = typed ? v : (v.label || v.title || name);
+      var label = typed ? humanLabel(v) : (v.label || v.title || humanLabel(name));
       var required = typed ? true : (v.required === undefined ? true : !!v.required);
+      // The platform ipv4 control does not draw in every host (blank cell); a text field
+      // plus validateAs gives the same check and always renders.
+      var shown = form === "ipv4" ? "text" : form;
       return {
         name: name, label: label, title: label, tooltip: typed ? "" : (v.tooltip || ""),
-        type: form, formType: form, writeable: true,
+        type: shown, formType: shown, writeable: true,
         options: form === "select" ? choices.map(optionLabel) : [],
         required: required, validation: { required: required },
         defaultValue: typed || v.defaultValue === undefined ? null : v.defaultValue,

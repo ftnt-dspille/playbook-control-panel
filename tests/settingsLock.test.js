@@ -13,7 +13,7 @@ describe("settings map to the platform field types", () => {
     expect(form("select")).toBe("select");
     expect(form("integer")).toBe("integer");
     expect(form("duration")).toBe("integer");
-    expect(form("ipv4")).toBe("ipv4");
+    expect(form("ipv4")).toBe("text");   // drawn as text (the platform ipv4 control is blank in some hosts); validateValue still checks it
     expect(form("email_list")).toBe("tags");
     expect(form("something-new")).toBe("text");
   });
@@ -82,12 +82,20 @@ describe("start-form fields come from the playbook's parameter definitions", () 
     expect(pcp.actionDefault(scenario)).toBe("brute");
   });
 
-  test("an ipv4 parameter validates as an IP and is a platform ipv4 field", () => {
+  test("an ipv4 parameter is drawn as a text field and validates as an IP", () => {
     const [ip] = pcp.actionFieldSpecs([{ name: "attacker_ip", label: "Attacker IP", formType: "ipv4", required: true }]);
-    expect(ip.formType).toBe("ipv4");
+    expect(ip.formType).toBe("text");
+    expect(ip.validateAs).toBe("ipv4");
     expect(pcp.actionFieldError(ip, "192.0.2.10")).toBeNull();
     expect(pcp.actionFieldError(ip, "999.1.1.1")).toBe("Enter an IPv4 address.");
     expect(pcp.actionFieldError(ip, "")).toBe("Required.");
+  });
+
+  test("a parameter with no label gets a readable one", () => {
+    const [a, b, c] = pcp.actionFieldSpecs(["attacker_ip", { name: "sev" }, { name: "x", label: "Kept as given" }]);
+    expect(a.label).toBe("Attacker IP");
+    expect(b.label).toBe("Sev");
+    expect(c.label).toBe("Kept as given");
   });
 
   test("required follows the platform: unset means required, required false means optional", () => {
