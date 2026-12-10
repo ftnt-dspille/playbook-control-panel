@@ -14,7 +14,7 @@
 //   playbook steps           GET /api/3/workflows/<uuid>?$relationships=true,
 //                            then POST /api/query/workflow_steps (uuid in [...])
 //   settings write           PUT /api/3/workflow_steps/<uuid> (arguments only)
-//   manual actions           POST /api/triggers/1/notrigger/<uuid>
+//   manual actions           POST /api/triggers/1/notrigger/<uuid> (inputs as top-level keys)
 //   run history              POST /api/wf/api/workflows/log_list/ (live) and
 //                            GET /api/wf/api/historical-workflows/ (archive)
 //   run detail               GET /api/wf/api/workflows/<pk>/?step_detail=true
@@ -395,7 +395,7 @@
       }
       var inputs = pcp.actionInputs(row.fields, actionValues(row));
       $scope.actions.busy[row.uuid] = true;
-      return post("/api/triggers/1/notrigger/" + row.uuid, { inputs: inputs }).then(function (r) {
+      return post("/api/triggers/1/notrigger/" + row.uuid, pcp.runBody(inputs)).then(function (r) {
         $scope.actions.last[row.uuid] = { ok: true, message: "Started. Task " + (r && r.task_id ? r.task_id : "(no id)") + "." };
         $scope.runs.filter.playbook = "all";
         return null;

@@ -179,7 +179,7 @@ describe("playbook control panel controller", () => {
     settle(ctx);
     const call = p.calls.find((c) => c.method === "POST" && c.url === "/api/triggers/1/notrigger/" + PB_A);
     expect(call).toBeTruthy();
-    expect(call.body).toEqual({ inputs: { reason: "test" } });
+    expect(call.body).toEqual({ reason: "test" });
   });
 
   test("history reads the audit log for each Configuration step and shows from -> to", () => {
@@ -470,6 +470,6 @@ describe("start-form fields gate Run", () => {
     ctx.$scope.runAction(row);
     settle(ctx);
     const call = p.calls.find((c) => c.method === "POST" && c.url === "/api/triggers/1/notrigger/" + PB_A);
-    expect(call.body).toEqual({ inputs: { scenario: "brute", attacker_ip: "192.0.2.10" } });
+    expect(call.body).toEqual({ scenario: "brute", attacker_ip: "192.0.2.10" });
   });
 });

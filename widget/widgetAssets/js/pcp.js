@@ -946,6 +946,22 @@
     return out;
   }
 
+  // ------------------------------------------------------------ run body
+  // A manual run's body carries the inputs as TOP-LEVEL keys, the shape the platform's
+  // Execute dialog sends. Nested under `inputs` they reach vars.inputs and the start
+  // step reads them as empty (live-verified on a lab box). A record run adds the record
+  // and its module beside the inputs, as the platform does.
+  function runBody(inputs, opts) {
+    var body = {};
+    Object.keys(inputs || {}).forEach(function (k) { body[k] = inputs[k]; });
+    if (opts && opts.record) {
+      body.records = [opts.record];
+      body.__resource = opts.module;
+      body.singleRecordExecution = true;
+    }
+    return body;
+  }
+
   // ------------------------------------------------------------ paging
   function pageOf(items, page, size) {
     var s = Math.max(1, size || 25);
@@ -1014,7 +1030,8 @@
     actionDefault: actionDefault,
     actionFieldError: actionFieldError,
     actionErrors: actionErrors,
-    actionInputs: actionInputs
+    actionInputs: actionInputs,
+    runBody: runBody
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;
