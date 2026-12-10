@@ -459,7 +459,7 @@ describe("other variables behind the schema", () => {
 
 describe("archived run rows keep their pk", () => {
   test("a finished (historical) run row yields its pk, like a live one", () => {
-    const hist = pcp.normalizeRun({ "@id": "/api/wf/api/historical-workflows/5329/", status: "finished", created: "2026-12-10T11:28:48" }, {});
+    const hist = pcp.normalizeRun({ "@id": "/api/wf/api/historical-workflows/1001/", status: "finished", created: "2025-01-01T11:28:48" }, {});
     const live = pcp.normalizeRun({ "@id": "/api/wf/api/workflows/5516/", status: "awaiting" }, {});
     expect(hist.pk).toBe("5329");
     expect(live.pk).toBe("5516");
@@ -475,8 +475,8 @@ describe("status tones and relative times", () => {
     expect(pcp.statusTone("unknown")).toBe("");
   });
   test("relative times read ISO, epoch seconds and milliseconds", () => {
-    const now = Date.parse("2026-12-10T12:00:00Z");
-    expect(pcp.relativeTime("2026-12-10T11:58:00Z", now)).toBe("2m ago");
+    const now = Date.parse("2025-01-01T12:00:00Z");
+    expect(pcp.relativeTime("2025-01-01T11:58:00Z", now)).toBe("2m ago");
     expect(pcp.relativeTime(now / 1000 - 3 * 3600, now)).toBe("3h ago");
     expect(pcp.relativeTime(now - 5000, now)).toBe("just now");
     expect(pcp.relativeTime(now - 2 * 86400e3, now)).toBe("2d ago");
@@ -513,10 +513,10 @@ describe("polish: durations, trigger labels, comment names, child spans", () => 
   });
   test("a child run's span comes from its steps, not the row's later modified", () => {
     const span = pcp.spanFromSteps({ steps: [
-      { created: "2026-12-10T15:08:25.280Z", modified: "2026-12-10T15:08:39.007Z" },
-      { created: "2026-12-10T15:08:25.318Z", modified: "2026-12-10T15:08:26.441Z" },
+      { created: "2025-01-01T15:08:25.280Z", modified: "2025-01-01T15:08:39.007Z" },
+      { created: "2025-01-01T15:08:25.318Z", modified: "2025-01-01T15:08:26.441Z" },
     ] });
-    expect(span.ms).toBe(Date.parse("2026-12-10T15:08:39.007Z") - Date.parse("2026-12-10T15:08:25.280Z"));
+    expect(span.ms).toBe(Date.parse("2025-01-01T15:08:39.007Z") - Date.parse("2025-01-01T15:08:25.280Z"));
     expect(pcp.spanFromSteps({ steps: [] })).toBeNull();
   });
 });
