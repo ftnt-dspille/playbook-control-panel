@@ -91,6 +91,14 @@ describe("start-form fields come from the playbook's parameter definitions", () 
     expect(pcp.actionFieldError(ip, "")).toBe("Required.");
   });
 
+  test("a picklist parameter becomes a select that names its list", () => {
+    const [sev] = pcp.actionFieldSpecs([{ name: "sev", formType: "picklist", required: false,
+      dataSource: { model: "picklists", query: { filters: [{ field: "listName__name", value: "Severity", operator: "eq" }] } } }]);
+    expect(sev.formType).toBe("select");
+    expect(sev.picklistName).toBe("Severity");
+    expect(sev.label).toBe("Sev");
+  });
+
   test("a parameter with no label gets a readable one", () => {
     const [a, b, c, d] = pcp.actionFieldSpecs(["attacker_ip", { name: "sev" }, { name: "x", label: "Kept as given" },
       { name: "attacker_ip", label: "attacker_ip" }]);

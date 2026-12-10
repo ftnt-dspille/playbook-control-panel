@@ -891,6 +891,15 @@
     }).join(" ");
   }
 
+  function picklistNameOf(v) {
+    var ds = v && v.dataSource;
+    var filters = (ds && ds.model === "picklists" && ds.query && ds.query.filters) || [];
+    for (var i = 0; i < filters.length; i++) {
+      if (filters[i] && filters[i].field === "listName__name" && filters[i].value) return String(filters[i].value);
+    }
+    return "";
+  }
+
   // required follows the platform: a parameter is required unless it says so.
   function actionFieldSpecs(inputVariables) {
     return (inputVariables || []).map(function (v) {
@@ -899,6 +908,11 @@
       var raw = typed ? "text" : String(v.formType || v.type || "text");
       var choices = typed ? [] : (v.options || v.choices || []);
       var form = ACTION_FORM[raw] || "text";
+      // A picklist parameter names its list in dataSource (listName__name = X). The platform
+      // picklist control needs item objects this widget does not have, and in a run form it
+      // grows an expression box: draw it as a plain select filled from that list instead.
+      var listName = typed ? "" : picklistNameOf(v);
+      if (listName) form = "select";
       if (choices.length && (form === "text" || form === "picklist")) form = "select";
       var given = typed ? "" : (v.label || v.title || "");
       // A label that is just the variable name ("attacker_ip") reads like code: humanise it too.
@@ -909,6 +923,7 @@
       var shown = form === "ipv4" ? "text" : form;
       return {
         name: name, label: label, title: label, tooltip: typed ? "" : (v.tooltip || ""),
+        picklistName: listName || "",
         type: shown, formType: shown, writeable: true,
         options: form === "select" ? choices.map(optionLabel) : [],
         required: required, validation: { required: required },
@@ -1118,6 +1133,7 @@
     displayValue: displayValue,
     changeRows: changeRows,
     actionFieldSpecs: actionFieldSpecs,
+    picklistNameOf: picklistNameOf,
     actionDefault: actionDefault,
     actionFieldError: actionFieldError,
     actionErrors: actionErrors,

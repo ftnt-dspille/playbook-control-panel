@@ -378,7 +378,26 @@
         fields.forEach(function (f) { f.value = pcp.actionDefault(f); });
         var row = { uuid: p.uuid, name: p.name, module: (p.triggerArgs && p.triggerArgs.resources && p.triggerArgs.resources[0]) || null, fields: fields, errors: {} };
         row.errors = pcp.actionErrors(fields, actionValues(row));
+        fillPicklists(fields);
         return row;
+      });
+    }
+    // Picklist parameters: fetch each named list once and show its values as the options.
+    var picklistCache = {};
+    function picklistValues(name) {
+      if (!picklistCache[name]) {
+        picklistCache[name] = $http.get("/api/3/picklist_names", { params: { name: name, "$relationships": true } }).then(function (r) {
+          var list = ((r.data && r.data["hydra:member"]) || [])[0] || {};
+          return (list.picklists || []).slice().sort(function (a, b) { return (a.orderIndex || 0) - (b.orderIndex || 0); })
+            .map(function (i) { return i.itemValue; }).filter(Boolean);
+        }).catch(function () { delete picklistCache[name]; return []; });
+      }
+      return picklistCache[name];
+    }
+    function fillPicklists(fields) {
+      (fields || []).forEach(function (f) {
+        if (!f.picklistName) return;
+        picklistValues(f.picklistName).then(function (values) { f.options = values; });
       });
     }
     function actionValues(row) {
@@ -457,6 +476,8 @@
         return { key: g.key, count: g.count, label: g.label, records: g.records,
           fields: g.specs.map(function (s) { return fieldFor(s, g.key + "|" + s.name); }) };
       });
+      fillPicklists($scope.bulk.shared);
+      $scope.bulk.groups.forEach(function (g) { fillPicklists(g.fields); });
       $scope.bulkValueChanged();
     };
     function noop() { return null; }
