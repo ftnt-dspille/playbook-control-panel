@@ -53,7 +53,23 @@
     // days is the select's model: its options are strings ("0", "1", ...), so the
     // default must be a string too or the select shows blank.
     $scope.runs = { rows: [], page: 1, filter: { playbook: "all", status: "", days: "0" }, busy: false, open: null, children: [] };
-    $scope.records = { rows: [], selected: {}, field: null, value: "", busy: false, sample: 0, result: null, byModule: {} };
+    $scope.records = { rows: [], selected: {}, field: null, value: "", busy: false, sample: 0, result: null, byModule: {},
+      filter: { module: "all", showComments: false } };
+
+    // Rows the Records table shows: the module filter, and comments only when asked for.
+    $scope.recordRows = function () {
+      var f = $scope.records.filter;
+      return $scope.records.rows.filter(function (r) {
+        if (r.module === "comments" && !f.showComments) return false;
+        return f.module === "all" || r.module === f.module;
+      });
+    };
+    $scope.recordModules = function () {
+      var seen = {};
+      $scope.records.rows.forEach(function (r) { if (r.module !== "comments" || $scope.records.filter.showComments) seen[r.module] = pcp.moduleLabel(r.module); });
+      return Object.keys(seen).map(function (m) { return { value: m, label: seen[m] }; })
+        .sort(function (a, b) { return a.label < b.label ? -1 : 1; });
+    };
     $scope.inputs = { rows: [], selected: {}, options: [], optionStep: null, values: {}, fields: [], busy: false, result: null, scope: "" };
     $scope.history = { entries: [], busy: false, error: null };
 
@@ -180,12 +196,12 @@
         $scope.settings.fields = pcp.buildSettingsModel(configs);
         $scope.settings.drafts = {};
         $scope.settings.errors = {};
-        // An email list is edited as text (one address per line): prefill it with
-        // the saved list. A conflicting field stays empty so it shows "(differs)".
+        // Each editable field shows its saved value in the input. An email list is
+        // edited one address per line. A conflicting field stays empty (placeholder
+        // "(differs)") and a field with no value shows its placeholder.
         $scope.settings.fields.forEach(function (f) {
-          if (f.kind === "email_list" && !f.readOnly && f.holders.length && !f.conflict) {
-            $scope.settings.drafts[f.name] = pcp.emailListText(f.value);
-          }
+          if (f.readOnly || !f.holders.length || f.conflict || f.value === undefined || f.value === null || f.value === "") return;
+          $scope.settings.drafts[f.name] = f.kind === "email_list" ? pcp.emailListText(f.value) : String(f.value);
         });
       });
     }
@@ -329,7 +345,38 @@
         if (cutoff) all = all.filter(function (r) { return Date.parse(r.modified || r.created || 0) >= cutoff; });
         $scope.runs.rows = all.slice(0, RUN_PAGE * page);
         $scope.runs.hasMore = all.length > RUN_PAGE * page;
+        return enrichRuns($scope.runs.rows);
       }).finally(function () { $scope.runs.busy = false; });
+    };
+
+    // Child runs: time them from their own steps (the row's modified can be touched
+    // later by the parent), and name the parent run instead of showing its path.
+    function enrichRuns(rows) {
+      var parentNames = {};
+      rows.forEach(function (r) { if (r.parentPk) parentNames[r.parentPk] = null; });
+      rows.forEach(function (r) { r.triggerLabel = pcp.triggerLabel(r.trigger); });
+      var children = rows.filter(function (r) { return r.parentPk; });
+      return mapLimit(children, function (r) {
+        return runDetail(r.pk).then(function (d) {
+          var span = pcp.spanFromSteps(d);
+          if (span) { r.created = span.start; r.modified = span.end; r.durationMs = span.ms; }
+        }).catch(function () { return null; });
+      }).then(function () {
+        var known = {};
+        rows.forEach(function (r) { known[r.pk] = r.name; });
+        return mapLimit(Object.keys(parentNames), function (pk) {
+          if (known[pk]) { parentNames[pk] = known[pk]; return null; }
+          return runDetail(pk).then(function (d) { parentNames[pk] = (d && d.name) || "a playbook run"; })
+            .catch(function () { parentNames[pk] = "a playbook run"; });
+        });
+      }).then(function () {
+        rows.forEach(function (r) { if (r.parentPk) r.parentName = parentNames[r.parentPk]; });
+      });
+    }
+
+    $scope.openParent = function (r) {
+      var parent = $scope.runs.rows.filter(function (x) { return x.pk === r.parentPk; })[0];
+      return $scope.openRun(parent || { pk: r.parentPk, name: r.parentName || "" });
     };
     $scope.moreRuns = function () { $scope.runs.page += 1; return $scope.loadRuns(); };
     $scope.setRunFilter = function () { $scope.runs.page = 1; return $scope.loadRuns(); };
@@ -367,6 +414,7 @@
     // Runs panel's filters.
     // Template helpers: a relative time (absolute goes in the title) and the tone of a status.
     $scope.ago = function (value) { return pcp.relativeTime(value); };
+    $scope.fmtDuration = function (ms) { return pcp.formatDuration(ms); };
     $scope.tone = function (status) { return pcp.statusTone(status); };
 
     $scope.loadRecords = function () {

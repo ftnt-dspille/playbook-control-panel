@@ -318,3 +318,23 @@ describe("playbook control panel record names", () => {
     expect(row.label).toBe("Alert");
   });
 });
+
+describe("playbook control panel records filter", () => {
+  test("comments are hidden by default; the module filter narrows the rows", () => {
+    const ctx = setup(makePlatform(), true);
+    settle(ctx);
+    const s = ctx.$scope;
+    s.records.rows = [
+      { module: "alerts", uuid: "a1", name: "Phish" },
+      { module: "comments", uuid: "c1", name: "note" },
+      { module: "indicators", uuid: "i1", name: "1.2.3.4" },
+    ];
+    expect(s.recordRows().map((r) => r.uuid)).toEqual(["a1", "i1"]);
+    s.records.filter.showComments = true;
+    expect(s.recordRows().map((r) => r.uuid)).toEqual(["a1", "c1", "i1"]);
+    s.records.filter.showComments = false;
+    s.records.filter.module = "indicators";
+    expect(s.recordRows().map((r) => r.uuid)).toEqual(["i1"]);
+    expect(s.recordModules().map((m) => m.value)).toEqual(["alerts", "indicators"]);
+  });
+});

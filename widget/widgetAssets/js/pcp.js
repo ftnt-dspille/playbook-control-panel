@@ -311,6 +311,47 @@
     "cybersponse.schedule": "schedule",
     "cybersponse.api_call": "api"
   };
+  // Friendly trigger labels for the Runs table. Unknown kinds show as they came.
+  var TRIGGER_LABEL = {
+    "referenced": "Called by playbook",
+    "manual": "Button",
+    "on-create": "Record created",
+    "on-update": "Record updated",
+    "schedule": "Schedule",
+    "api": "API"
+  };
+  function triggerLabel(kind) {
+    if (!kind) return "";
+    return TRIGGER_LABEL[kind] || String(kind);
+  }
+
+  // "1h 17m", "4m 12s", "42s", "2.2s". Under ten seconds keeps one decimal.
+  function formatDuration(ms) {
+    if (ms === null || ms === undefined || isNaN(ms) || ms < 0) return "";
+    var secs = ms / 1000;
+    if (secs < 10) return (Math.round(secs * 10) / 10).toFixed(1).replace(/\.0$/, "") + "s";
+    if (secs < 60) return Math.round(secs) + "s";
+    var total = Math.round(secs);
+    var h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), r = total % 60;
+    if (h) return h + "h " + m + "m";
+    return m + "m" + (r ? " " + r + "s" : "");
+  }
+
+  // A run's own start and end from its steps (earliest step created, latest step
+  // modified). The run row's modified can be touched later, e.g. when a parent
+  // resumes, so a child's span is taken from its steps when they exist.
+  function spanFromSteps(runDetail) {
+    var steps = (runDetail && runDetail.steps) || [];
+    var start = null, end = null;
+    steps.forEach(function (s) {
+      var a = Date.parse(s && s.created), b = Date.parse(s && s.modified);
+      if (!isNaN(a) && (start === null || a < start)) start = a;
+      if (!isNaN(b) && (end === null || b > end)) end = b;
+    });
+    if (start === null || end === null || end < start) return null;
+    return { start: new Date(start).toISOString(), end: new Date(end).toISOString(), ms: end - start };
+  }
+
   function triggerKind(stepTypeName, parentWf) {
     if (parentWf && parentWf !== "None") return "referenced";
     return TRIGGER_KIND[stepTypeName] || stepTypeName || "unknown";
@@ -334,7 +375,9 @@
       var d = Date.parse(modified) - Date.parse(created);
       if (!isNaN(d) && d >= 0) durationMs = d;
     }
-    var parent = row.parent_wf && row.parent_wf !== "None" ? String(row.parent_wf) : null;
+    var parentRaw = row.parent_wf && row.parent_wf !== "None" ? String(row.parent_wf) : null;
+    var pm = parentRaw ? /(\d+)\/?$/.exec(parentRaw) : null;
+    var parent = pm ? pm[1] : null;
     return {
       pk: pk,
       name: row.name || c.playbookName || "",
@@ -541,12 +584,23 @@
     if (!rec) return "";
     var name = rec.name || rec.title || rec.value;
     if (!name && (rec.firstname || rec.lastname)) name = [rec.firstname, rec.lastname].filter(Boolean).join(" ");
+    if (!name && rec.content) name = snippet(rec.content, 60);
     return name ? String(name) : "";
+  }
+
+  // Plain text of an HTML fragment, cut to `max` characters on a word boundary.
+  function snippet(html, max) {
+    var text = String(html || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&")
+      .replace(/\s+/g, " ").trim();
+    if (text.length <= max) return text;
+    var cut = text.slice(0, max);
+    var sp = cut.lastIndexOf(" ");
+    return (sp > max * 0.6 ? cut.slice(0, sp) : cut).replace(/[.,;:\-]+$/, "") + "…";
   }
 
   // Fields asked for in the batched name lookup. A module without one of them
   // simply leaves it out of its row.
-  var NAME_FIELDS = ["uuid", "name", "title", "value", "firstname", "lastname"];
+  var NAME_FIELDS = ["uuid", "name", "title", "value", "firstname", "lastname", "content"];
 
   function aggregateRecords(perRun) {
     var map = {};
@@ -697,6 +751,10 @@
     dedupeRuns: dedupeRuns,
     sortRunsNewestFirst: sortRunsNewestFirst,
     summarizeSteps: summarizeSteps,
+    triggerLabel: triggerLabel,
+    formatDuration: formatDuration,
+    spanFromSteps: spanFromSteps,
+    snippet: snippet,
     moduleLabel: moduleLabel,
     statusTone: statusTone,
     relativeTime: relativeTime,

@@ -484,3 +484,39 @@ describe("status tones and relative times", () => {
     expect(pcp.relativeTime("not a date", now)).toBe("");
   });
 });
+
+describe("polish: durations, trigger labels, comment names, child spans", () => {
+  test("durations read as people say them", () => {
+    expect(pcp.formatDuration(4620200)).toBe("1h 17m");
+    expect(pcp.formatDuration(41900)).toBe("42s");
+    expect(pcp.formatDuration(2200)).toBe("2.2s");
+    expect(pcp.formatDuration(9950)).toBe("10s");
+    expect(pcp.formatDuration(252000)).toBe("4m 12s");
+    expect(pcp.formatDuration(null)).toBe("");
+  });
+  test("trigger kinds have friendly labels", () => {
+    expect(pcp.triggerLabel("referenced")).toBe("Called by playbook");
+    expect(pcp.triggerLabel("manual")).toBe("Button");
+    expect(pcp.triggerLabel("on-create")).toBe("Record created");
+    expect(pcp.triggerLabel("schedule")).toBe("Schedule");
+  });
+  test("a child run's parent pk is a number, not a path", () => {
+    const r = pcp.normalizeRun({ "@id": "/api/wf/api/historical-workflows/5520/", status: "finished", parent_wf: "/wf/api/workflows/5516/" }, {});
+    expect(r.parentPk).toBe("5516");
+    expect(r.trigger).toBe("referenced");
+  });
+  test("comment rows are named by a short text snippet, HTML stripped", () => {
+    const name = pcp.displayNameOf({ uuid: "c1", content: "<p>IOC Auto-Block: SOC admin APPROVED. Block on 185.220.101.79 extended to 30 days.</p>" });
+    expect(name.length).toBeLessThanOrEqual(61);
+    expect(name.startsWith("IOC Auto-Block: SOC admin APPROVED.")).toBe(true);
+    expect(name).not.toMatch(/[<>]/);
+  });
+  test("a child run's span comes from its steps, not the row's later modified", () => {
+    const span = pcp.spanFromSteps({ steps: [
+      { created: "2026-12-10T15:08:25.280Z", modified: "2026-12-10T15:08:39.007Z" },
+      { created: "2026-12-10T15:08:25.318Z", modified: "2026-12-10T15:08:26.441Z" },
+    ] });
+    expect(span.ms).toBe(Date.parse("2026-12-10T15:08:39.007Z") - Date.parse("2026-12-10T15:08:25.280Z"));
+    expect(pcp.spanFromSteps({ steps: [] })).toBeNull();
+  });
+});

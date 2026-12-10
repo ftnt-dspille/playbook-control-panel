@@ -132,6 +132,8 @@
 .pcp-widget .pcp-field > label { font-size: 12px; color: var(--text-dim); margin: 0; }
 .pcp-widget .pcp-fields, .pcp-widget .pcp-filters, .pcp-widget .pcp-footer, .pcp-widget .pcp-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .pcp-widget .pcp-filters { margin-bottom: 14px; }
+.pcp-widget .pcp-check-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-dim); cursor: pointer; }
+.pcp-widget .pcp-check-inline input { margin: 0; accent-color: var(--accent); }
 .pcp-widget .pcp-footer { margin-top: 14px; }
 .pcp-widget .pcp-tools { justify-content: flex-end; }
 
@@ -214,7 +216,7 @@
                      data-ng-disabled="!canSave"></textarea>
               <input type="text" class="pcp-input" data-ng-if="f.kind !== 'boolean' && f.kind !== 'select' && f.kind !== 'textarea' && f.kind !== 'email_list'"
                      data-testid="pcp-input-{{ f.name }}" data-ng-model="settings.drafts[f.name]"
-                     data-ng-change="validateField(f)" placeholder="{{ f.conflict ? '(differs)' : f.value }}"
+                     data-ng-change="validateField(f)" placeholder="{{ f.conflict ? '(differs)' : '' }}"
                      data-ng-disabled="!canSave" />
               <select class="pcp-input" data-ng-if="f.kind === 'boolean'"
                       data-testid="pcp-input-{{ f.name }}" data-ng-model="settings.drafts[f.name]"
@@ -331,13 +333,13 @@
       <tbody>
         <tr data-ng-repeat="r in runs.rows" data-testid="pcp-run-row-{{ r.pk }}"
             data-ng-class="{'pcp-child': r.parentPk}">
-          <td>{{ r.name }}<div class="pcp-help" data-ng-if="r.parentPk">child of #{{ r.parentPk }}</div></td>
+          <td>{{ r.name }}<div class="pcp-help" data-ng-if="r.parentPk">Called by <a href="" data-ng-click="openParent(r)" data-testid="pcp-run-parent-{{ r.pk }}">{{ r.parentName || 'a playbook run' }}</a></div></td>
           <td><span class="pcp-badge" data-ng-class="'pcp-badge-' + tone(r.status)">{{ r.status }}</span></td>
           <td class="pcp-small" title="{{ r.created | date:'medium' }}">{{ ago(r.created) }}</td>
           <td class="pcp-small" title="{{ r.modified | date:'medium' }}">{{ ago(r.modified) }}</td>
-          <td class="pcp-small">{{ r.durationMs !== null ? (r.durationMs / 1000 | number:1) + 's' : '' }}</td>
-          <td class="pcp-small">{{ r.trigger }}</td>
-          <td class="pcp-small pcp-bad">{{ r.error }}</td>
+          <td class="pcp-small">{{ fmtDuration(r.durationMs) }}</td>
+          <td class="pcp-small">{{ r.triggerLabel }}</td>
+          <td class="pcp-small" data-ng-class="{'pcp-bad': r.error}">{{ r.error }}</td>
           <td><button type="button" class="pcp-btn ghost" data-ng-click="openRun(r)"
                       data-testid="pcp-run-open-{{ r.pk }}">Open</button>
               <a class="pcp-btn ghost" data-ng-href="{{ nativeLogUrl(r) }}" target="_blank" rel="noopener">Log</a></td>
@@ -370,10 +372,17 @@
   <!-- 4. RECORDS -->
   <div data-ng-if="isPanel('records')" data-testid="pcp-panel-records">
     <div class="pcp-note">Records the newest runs of each playbook in this collection ({{ records.sample }} run(s) sampled, up to 10 per playbook) took as input or touched.</div>
+    <div class="pcp-filters" data-ng-if="records.rows.length">
+      <select class="pcp-input" data-testid="pcp-records-module" data-ng-model="records.filter.module" aria-label="Module">
+        <option value="all">All modules</option>
+        <option data-ng-repeat="m in recordModules()" value="{{ m.value }}">{{ m.label }}</option>
+      </select>
+      <label class="pcp-check-inline"><input type="checkbox" data-testid="pcp-records-show-comments" data-ng-model="records.filter.showComments" /> Show comments</label>
+    </div>
     <div class="pcp-table-wrap"><table class="pcp-table" data-testid="pcp-records-table">
       <thead><tr><th></th><th>Module</th><th>Record</th><th>Action</th></tr></thead>
       <tbody>
-        <tr data-ng-repeat="r in records.rows" data-testid="pcp-record-{{ r.uuid }}">
+        <tr data-ng-repeat="r in recordRows()" data-testid="pcp-record-{{ r.uuid }}">
           <td><input type="checkbox" data-ng-model="records.selected[r.iri]" data-ng-disabled="r.action === 'input'"
                      data-testid="pcp-record-pick-{{ r.uuid }}" /></td>
           <td>{{ r.label }}</td>
