@@ -1,0 +1,369 @@
+"use strict";
+// Pure-core tests for widgetAssets/js/pcp.js (settings adapter, save plan,
+// run / record / inbox / history rules). No Angular, no DOM.
+
+const pcp = require("../widget/widgetAssets/js/pcp.js");
+
+const UUID_A = "11111111-1111-4111-8111-111111111111";
+const UUID_B = "22222222-2222-4222-8222-222222222222";
+const STEP_A = "aaaaaaaa-0000-4000-8000-000000000001";
+const STEP_B = "bbbbbbbb-0000-4000-8000-000000000002";
+
+function cfgStep(args) {
+  return { uuid: "s", name: "Configuration", arguments: args };
+}
+
+describe("readConfiguration (settings adapter)", () => {
+  test("flat arguments: every non-system, non-underscore key is a setting", () => {
+    const cfg = pcp.readConfiguration(cfgStep({
+      sase_group: "SOAR-Blocklist", block_source: "SOAR Auto-Block",
+      now: "{{ arrow.utcnow().int_timestamp }}", for_each: { condition: "" },
+      _tmp: "x", task_id: "t", name: "Configuration"
+    }));
+    expect(cfg.shape).toBe("flat");
+    const names = cfg.vars.map((v) => v.name).sort();
+    expect(names).toEqual(["block_source", "now", "sase_group"]);
+    const now = cfg.vars.find((v) => v.name === "now");
+    expect(now.jinja).toBe(true);
+    expect(cfg.vars.find((v) => v.name === "sase_group").jinja).toBe(false);
+  });
+
+  test("nested arguments.variables is recognised and preferred", () => {
+    const cfg = pcp.readConfiguration(cfgStep({ variables: { threshold: "70", _settings_schema: "[]" }, name: "x" }));
+    expect(cfg.shape).toBe("variables");
+    expect(cfg.vars.map((v) => v.name)).toEqual(["threshold"]);
+  });
+
+  test("a _settings_schema JSON string is parsed; a bad one is ignored", () => {
+    const schema = [{ name: "fg_critical", kind: "integer", min: 0, max: 100, label: "FG critical" }];
+    const ok = pcp.readConfiguration(cfgStep({ fg_critical: "80", _settings_schema: JSON.stringify(schema) }));
+    expect(ok.schema).toEqual(schema);
+    const bad = pcp.readConfiguration(cfgStep({ fg_critical: "80", _settings_schema: "{not json" }));
+    expect(bad.schema).toBeNull();
+    expect(bad.vars.map((v) => v.name)).toEqual(["fg_critical"]);
+  });
+
+  test("a schema wrapped in {settings: [...]} is accepted", () => {
+    const cfg = pcp.readConfiguration(cfgStep({ _settings_schema: { settings: [{ name: "a", kind: "boolean" }] } }));
+    expect(cfg.schema.map((s) => s.name)).toEqual(["a"]);
+  });
+
+  test("a missing step yields no vars", () => {
+    expect(pcp.readConfiguration(null).vars).toEqual([]);
+  });
+});
+
+describe("buildSettingsModel", () => {
+  const playbooks = [
+    { uuid: UUID_A, name: "Alpha", stepUuid: STEP_A,
+      config: pcp.readConfiguration(cfgStep({ sase_group: "G1", threshold: "5", now: "{{ x }}" })) },
+    { uuid: UUID_B, name: "Beta", stepUuid: STEP_B,
+      config: pcp.readConfiguration(cfgStep({ sase_group: "G2", extra: "y" })) }
+  ];
+
+  test("a setting held by several playbooks is one field with every holder", () => {
+    const f = pcp.buildSettingsModel(playbooks).find((x) => x.name === "sase_group");
+    expect(f.holders.map((h) => h.playbookUuid)).toEqual([UUID_A, UUID_B]);
+    expect(f.shared).toBe(true);
+    expect(f.conflict).toBe(true);
+  });
+
+  test("a Jinja value is read-only", () => {
+    const f = pcp.buildSettingsModel(playbooks).find((x) => x.name === "now");
+    expect(f.readOnly).toBe(true);
+  });
+
+  test("schema-declared settings come first and are missing when no playbook has them", () => {
+    const withSchema = [{ uuid: UUID_A, name: "A", stepUuid: STEP_A,
+      config: pcp.readConfiguration(cfgStep({ threshold: "5", _settings_schema: JSON.stringify([
+        { name: "fg_critical", kind: "integer", min: 0, max: 100 }, { name: "threshold", kind: "integer" }]) })) }];
+    const model = pcp.buildSettingsModel(withSchema);
+    expect(model.map((f) => f.name)).toEqual(["fg_critical", "threshold"]);
+    expect(model[0].missing).toBe(true);
+    expect(model[1].kind).toBe("integer");
+    expect(model[1].missing).toBe(false);
+  });
+});
+
+describe("validateValue", () => {
+  test.each([
+    [{ kind: "integer", min: 0, max: 100 }, "50", null],
+    [{ kind: "integer", min: 0, max: 100 }, "101", "Must be at most 100."],
+    [{ kind: "integer", min: 0, max: 100 }, "-1", "Must be at least 0."],
+    [{ kind: "integer" }, "4.5", "Enter a whole number."],
+    [{ kind: "duration", unit: "hours" }, "12", null],
+    [{ kind: "duration", unit: "hours" }, "12h", "Enter a whole number of hours."],
+    [{ kind: "boolean" }, "TRUE", null],
+    [{ kind: "boolean" }, "yes", "Enter true or false."],
+    [{ kind: "ipv4" }, "192.0.2.1", null],
+    [{ kind: "ipv4" }, "192.0.2.256", "Enter an IPv4 address."],
+    [{ kind: "email_list" }, "a@x.com, b@y.org", null],
+    [{ kind: "email_list" }, "a@x.com, nope", "Not an email address: nope."],
+    [{ kind: "select", options: ["Low", "High"] }, "Mid", "Pick one of the listed options."],
+    [{ kind: "text", required: true }, "  ", "A value is required."],
+    [{ kind: "text" }, "anything at all", null],
+    [{ kind: "integer", min: 0 }, "{{ vars.x }}", null]
+  ])("%j with %j", (spec, value, expected) => {
+    expect(pcp.validateValue(spec, value)).toBe(expected);
+  });
+});
+
+describe("planSettingsSave and argumentsWithChanges", () => {
+  const playbooks = [
+    { uuid: UUID_A, name: "Alpha", stepUuid: STEP_A,
+      config: pcp.readConfiguration(cfgStep({ sase_group: "G1", threshold: "5", now: "{{ x }}" })) },
+    { uuid: UUID_B, name: "Beta", stepUuid: STEP_B,
+      config: pcp.readConfiguration(cfgStep({ threshold: "7", untouched: "keep" })) }
+  ];
+  const model = pcp.buildSettingsModel(playbooks);
+
+  test("a shared setting writes every Configuration step that holds it, and only those", () => {
+    const writes = pcp.planSettingsSave(model, { sase_group: "G9" });
+    expect(writes.map((w) => w.stepUuid)).toEqual([STEP_A]);
+    const plan = pcp.planSettingsSave(model, { threshold: "9" });
+    expect(plan.map((w) => w.stepUuid).sort()).toEqual([STEP_A, STEP_B].sort());
+  });
+
+  test("a Jinja-valued setting is never written", () => {
+    expect(pcp.planSettingsSave(model, { now: "1" })).toEqual([]);
+  });
+
+  test("PUT arguments keep every other key byte-for-byte", () => {
+    const current = { sase_group: "G1", threshold: "5", now: "{{ x }}", _settings_schema: "[]", for_each: { a: 1 } };
+    const write = pcp.planSettingsSave(model, { threshold: "9" }).find((w) => w.stepUuid === STEP_A);
+    const next = pcp.argumentsWithChanges(current, write);
+    expect(next).toEqual(Object.assign({}, current, { threshold: "9" }));
+    expect(current.threshold).toBe("5");
+  });
+
+  test("the nested variables shape is updated in place", () => {
+    const nestedModel = pcp.buildSettingsModel([{ uuid: UUID_A, name: "A", stepUuid: STEP_A,
+      config: pcp.readConfiguration(cfgStep({ variables: { threshold: "5" } })) }]);
+    const write = pcp.planSettingsSave(nestedModel, { threshold: "8" })[0];
+    expect(write.shape).toBe("variables");
+    const next = pcp.argumentsWithChanges({ variables: { threshold: "5" }, keep: 1 }, write);
+    expect(next).toEqual({ variables: { threshold: "8" }, keep: 1 });
+  });
+
+  test("verifyReadBack reports names that did not stick", () => {
+    const write = pcp.planSettingsSave(model, { threshold: "9" })[0];
+    expect(pcp.verifyReadBack(write, cfgStep({ threshold: "9" }))).toEqual([]);
+    expect(pcp.verifyReadBack(write, cfgStep({ threshold: "5" }))).toEqual(["threshold"]);
+  });
+});
+
+describe("triggers and runs", () => {
+  test("triggerKind maps the stock trigger step types and falls back to the raw name", () => {
+    expect(pcp.triggerKind("cybersponse.action", null)).toBe("manual");
+    expect(pcp.triggerKind("cybersponse.post_create", null)).toBe("on-create");
+    expect(pcp.triggerKind("cybersponse.schedule", null)).toBe("schedule");
+    expect(pcp.triggerKind("something.else", null)).toBe("something.else");
+    expect(pcp.triggerKind("cybersponse.action", "/wf/api/workflows/9/")).toBe("referenced");
+  });
+
+  test("normalizeRun reads the pk from @id, computes duration and flags children", () => {
+    const r = pcp.normalizeRun({
+      "@id": "/wf/api/workflows/5370/", name: "P", status: "finished", parent_wf: "None",
+      created: "2024-01-02T12:40:00.000Z", modified: "2024-01-02T12:40:17.500Z"
+    }, { playbookUuid: UUID_A, trigger: "manual" });
+    expect(r.pk).toBe("5370");
+    expect(r.durationMs).toBe(17500);
+    expect(r.parentPk).toBeNull();
+    expect(r.playbookUuid).toBe(UUID_A);
+    const child = pcp.normalizeRun({ "@id": "/wf/api/workflows/5371/", parent_wf: "5370", status: "failed", error_message: "boom" }, {});
+    expect(child.parentPk).toBe("5370");
+    expect(child.error).toBe("boom");
+    expect(child.trigger).toBe("referenced");
+  });
+
+  test("dedupeRuns keeps the first occurrence of a pk (live beats historical)", () => {
+    const runs = pcp.dedupeRuns([{ pk: "1", source: "live" }, { pk: "1", source: "historical" }, { pk: "2" }]);
+    expect(runs.map((r) => r.source || "x")).toEqual(["live", "x"]);
+  });
+
+  test("sortRunsNewestFirst orders by modified, newest first", () => {
+    const sorted = pcp.sortRunsNewestFirst([{ modified: "2026-01-01" }, { modified: "2026-03-01" }, { modified: "2026-02-01" }]);
+    expect(sorted.map((r) => r.modified)).toEqual(["2026-03-01", "2026-02-01", "2026-01-01"]);
+  });
+
+  test("summarizeSteps finds the first failed step and its error", () => {
+    const s = pcp.summarizeSteps({ steps: [
+      { name: "Start", status: "finished" },
+      { name: "Get Hosts", status: "failed", result: { error: "HTTP 503 from FortiSASE" } },
+      { name: "Report", status: "skipped" }
+    ] });
+    expect(s.failedStep).toBe("Get Hosts");
+    expect(s.failedError).toBe("HTTP 503 from FortiSASE");
+    expect(s.steps).toHaveLength(3);
+  });
+
+  test("inputRecordRefs reads env.input.records as IRI strings or objects", () => {
+    const rec = pcp.inputRecordRefs({ env: { input: { records: [
+      "/api/3/alerts/aaaaaaaa-0000-4000-8000-00000000000a",
+      { "@id": "/api/3/incidents/bbbbbbbb-0000-4000-8000-00000000000b" }
+    ] } } });
+    expect(rec.map((r) => [r.module, r.action])).toEqual([["alerts", "input"], ["incidents", "input"]]);
+    expect(pcp.inputRecordRefs({ env: { input: { records: [] } } })).toEqual([]);
+  });
+
+  test("outputRecordRefs reads @id from create/update step results only", () => {
+    const kinds = { "Make alert": "create", "Tag alert": "update", "Lookup": undefined };
+    const refs = pcp.outputRecordRefs({ steps: [
+      { name: "Make alert", status: "finished", result: { "@id": "/api/3/alerts/cccccccc-0000-4000-8000-00000000000c" } },
+      { name: "Tag alert", status: "finished", result: { data: { "@id": "/api/3/alerts/dddddddd-0000-4000-8000-00000000000d" } } },
+      { name: "Lookup", status: "finished", result: { "@id": "/api/3/alerts/eeeeeeee-0000-4000-8000-00000000000e" } },
+      { name: "Make alert", status: "skipped", result: null }
+    ] }, kinds);
+    expect(refs.map((r) => [r.action, r.uuid])).toEqual([
+      ["created", "cccccccc-0000-4000-8000-00000000000c"],
+      ["updated", "dddddddd-0000-4000-8000-00000000000d"]
+    ]);
+  });
+
+  test("a workflow @id is never reported as a record", () => {
+    const refs = pcp.outputRecordRefs({ steps: [
+      { name: "Make", status: "finished", result: { "@id": "/api/3/workflows/" + UUID_A } }
+    ] }, { Make: "create" });
+    expect(refs).toEqual([]);
+  });
+
+  test("stepKindsFromDefinitions maps create/update record step types", () => {
+    const k = pcp.stepKindsFromDefinitions([
+      { name: "A", stepType: { name: "CreateRecord" } },
+      { name: "B", stepType: { displayName: "Update Record" } },
+      { name: "C", stepType: { name: "SetVariables" } }
+    ]);
+    expect(k).toEqual({ A: "create", B: "update" });
+  });
+
+  test("aggregateRecords is one row per record with its actions and runs", () => {
+    const rows = pcp.aggregateRecords([
+      { pk: "1", records: [{ iri: "/api/3/alerts/x", module: "alerts", uuid: "x", action: "input" }] },
+      { pk: "2", records: [{ iri: "/api/3/alerts/x", module: "alerts", uuid: "x", action: "input" }, { iri: "/api/3/alerts/x", module: "alerts", uuid: "x", action: "updated" }] }
+    ]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].runs).toEqual(["1", "2"]);
+    expect(rows[0].actions).toEqual(["input", "updated"]);
+  });
+});
+
+describe("manual inputs inbox", () => {
+  test("mergeInbox dedupes by id and keeps every flag a row was listed under", () => {
+    const merged = pcp.mergeInbox([
+      { unauthenticated: false, rows: [{ id: 13 }, { id: 14 }] },
+      { unauthenticated: true, rows: [{ id: 13 }, { id: 20 }] }
+    ]);
+    expect(merged.map((e) => e.id)).toEqual(["13", "14", "20"]);
+    expect(merged[0].listedUnder).toEqual([false, true]);
+  });
+
+  test("openFlag opens a row with the flag it was listed under first", () => {
+    expect(pcp.openFlag({ listedUnder: [false, true] })).toBe(false);
+    expect(pcp.openFlag({ listedUnder: [true] })).toBe(true);
+  });
+
+  test("inputOptions and sharedInputFields", () => {
+    const full = { response_mapping: { options: [{ label: "Approve", step_iri: "/x/1", primary: true }, { label: "Deny", step_iri: "/x/2" }] },
+      input: { variables: [{ name: "reason", type: "text" }, { name: "score", type: "integer" }] } };
+    expect(pcp.inputOptions(full).map((o) => o.label)).toEqual(["Approve", "Deny"]);
+    const other = { input: { variables: [{ name: "reason", type: "text" }, { name: "score", type: "text" }] } };
+    expect(pcp.sharedInputFields([full, other]).map((f) => f.name)).toEqual(["reason"]);
+  });
+});
+
+describe("history from the audit log", () => {
+  test("historyFromAudit turns Update rows with oldData/newData into from -> to changes", () => {
+    const rows = [{
+      id: 9, entityUuid: STEP_A, user: "CS Admin", transactionDate: Date.parse("2024-01-02T12:00:00Z"),
+      data: { arguments: { oldData: { threshold: "5", sase_group: "G1", now: "x" }, newData: { threshold: "9", sase_group: "G1", now: "x" } } }
+    }, {
+      id: 10, entityUuid: STEP_A, user: "x", transactionDate: Date.parse("2024-01-01T12:00:00Z"),
+      data: { arguments: { oldData: { a: "1" }, newData: { a: "1" } } }
+    }];
+    const h = pcp.historyFromAudit(rows, { [STEP_A]: "Alpha" });
+    expect(h).toHaveLength(1);
+    expect(h[0].user).toBe("CS Admin");
+    expect(h[0].playbook).toBe("Alpha");
+    expect(h[0].changes.map((c) => c.name)).toEqual(["threshold"]);
+    expect(h[0].changes[0]).toEqual({ name: "threshold", from: "5", to: "9" });
+  });
+
+  test("history sorts newest first and ignores system keys", () => {
+    const mk = (id, at, v) => ({ id, entityUuid: STEP_A, user: "u", transactionDate: Date.parse(at),
+      data: { arguments: { oldData: { threshold: "1", _settings_schema: "a" }, newData: { threshold: v, _settings_schema: "b" } } } });
+    const h = pcp.historyFromAudit([mk(1, "2026-01-01T00:00:00Z", "2"), mk(2, "2026-06-01T00:00:00Z", "3")], {});
+    expect(h.map((e) => e.changes[0].to)).toEqual(["3", "2"]);
+    expect(h[0].changes.map((c) => c.name)).toEqual(["threshold"]);
+  });
+});
+
+describe("final settings-schema shape", () => {
+  const schema = { v: 1, settings: [
+    { name: "b", kind: "integer", order: 2, min: 0 },
+    { name: "a", kind: "select", options: ["x", "y"], order: 1, visible_when: { setting: "b", equals: "1" } },
+    { name: "c", kind: "text", read_only: true, order: 3 }
+  ] };
+  const step = (args) => ({ arguments: args });
+
+  test("merges across Configuration steps by name, sorted by order, one field per name", () => {
+    const one = pcp.readConfiguration(step({ _settings_schema: JSON.stringify({ v: 1, settings: [schema.settings[0], schema.settings[1]] }), b: "1", a: "x" }));
+    const two = pcp.readConfiguration(step({ _settings_schema: JSON.stringify({ v: 1, settings: [schema.settings[2], schema.settings[0]] }), b: "2", c: "z" }));
+    const m = pcp.buildSettingsModel([
+      { uuid: UUID_A, name: "A", stepUuid: STEP_A, config: one },
+      { uuid: UUID_B, name: "B", stepUuid: STEP_B, config: two }
+    ]);
+    expect(m.map((f) => f.name)).toEqual(["a", "b", "c"]);
+    const b = m.find((f) => f.name === "b");
+    expect(b.holders).toHaveLength(2);
+    expect(b.conflict).toBe(true);
+    expect(m.find((f) => f.name === "c").readOnly).toBe(true);
+  });
+
+  test("_-prefixed keys are never settings and the schema is never a save target", () => {
+    const cfg = pcp.readConfiguration(step({ _settings_schema: JSON.stringify(schema), b: "1" }));
+    expect(cfg.vars.map((v) => v.name)).toEqual(["b"]);
+    const m = pcp.buildSettingsModel([{ uuid: UUID_A, name: "A", stepUuid: STEP_A, config: cfg }]);
+    expect(m.map((f) => f.name)).not.toContain("_settings_schema");
+    const write = pcp.planSettingsSave(m, { b: "2" })[0];
+    const next = pcp.argumentsWithChanges({ _settings_schema: JSON.stringify(schema), b: "1" }, write);
+    expect(next._settings_schema).toBe(JSON.stringify(schema));
+    expect(next.b).toBe("2");
+  });
+
+  test("visibleFields hides a setting whose visible_when does not match", () => {
+    const cfg = pcp.readConfiguration(step({ _settings_schema: JSON.stringify(schema), b: "1" }));
+    const m = pcp.buildSettingsModel([{ uuid: UUID_A, name: "A", stepUuid: STEP_A, config: cfg }]);
+    expect(pcp.visibleFields(m, () => "1").map((f) => f.name)).toEqual(["a", "b", "c"]);
+    expect(pcp.visibleFields(m, () => "2").map((f) => f.name)).toEqual(["b", "c"]);
+  });
+});
+
+describe("pageOf", () => {
+  test("slices, clamps the page and reports totals", () => {
+    const items = Array.from({ length: 30 }, (_, i) => i);
+    const p = pcp.pageOf(items, 2, 25);
+    expect(p.rows).toHaveLength(5);
+    expect(p.pages).toBe(2);
+    expect(pcp.pageOf(items, 9, 25).page).toBe(2);
+    expect(pcp.pageOf([], 1, 25).pages).toBe(1);
+  });
+});
+
+describe("record references from live runs", () => {
+  test("a create step's nested payload IRIs (picklists, owners) are not records", () => {
+    const d = { steps: [{ name: "Make Alert", status: "finished", result: {
+      "@id": "/api/3/alerts/aaaaaaaa-0000-4000-8000-000000000009",
+      severity: { "@id": "/api/3/picklists/bbbbbbbb-0000-4000-8000-000000000001" },
+      owner: { "@id": "/api/3/people/cccccccc-0000-4000-8000-000000000002" }
+    } }] };
+    const refs = pcp.outputRecordRefs(d, { "Make Alert": "create" });
+    expect(refs.map((r) => r.module)).toEqual(["alerts"]);
+  });
+
+  test("the trigger step's records are the run's input records", () => {
+    const d = { env: {}, steps: [{ name: "Start", result: { records: ["/api/3/alerts/aaaaaaaa-0000-4000-8000-000000000009"] } }] };
+    const refs = pcp.inputRecordRefs(d);
+    expect(refs).toHaveLength(1);
+    expect(refs[0].uuid).toBe("aaaaaaaa-0000-4000-8000-000000000009");
+  });
+});

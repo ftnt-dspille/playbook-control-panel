@@ -1,0 +1,38 @@
+<!-- Copyright start
+   MIT License
+   Copyright (c) 2026 Dylan Spille
+   Copyright end -->
+<!-- EDIT template: widget settings inside the SOAR modal shell. -->
+<form data-ng-submit="save()" name="editPcpForm" class="noMargin" novalidate>
+  <div class="modal-header">
+    <h3 class="modal-title">Playbook Control Panel - Settings</h3>
+    <button type="button" class="close" data-ng-click="cancel()" data-testid="pcp-cfg-close" aria-label="Close">
+      <span aria-hidden="true">&times;</span>
+    </button>
+  </div>
+  <div class="modal-body">
+    <div class="form-group">
+      <label>Playbook collection</label>
+      <div class="pcp-error-text" data-ng-if="loadError" data-testid="pcp-cfg-load-error">{{ loadError }}</div>
+      <select class="form-control" data-testid="pcp-cfg-collection"
+              data-ng-model="config.collection"
+              data-ng-options="c as c.name for c in collections track by c.uuid">
+        <option value="">Choose a collection...</option>
+      </select>
+      <p class="help-block">Every playbook in this collection is shown. Settings are read from each playbook's Configuration step.</p>
+    </div>
+    <div class="form-group">
+      <label>Panels to show</label>
+      <div class="checkbox" data-ng-repeat="p in panelOptions">
+        <label>
+          <input type="checkbox" data-testid="pcp-cfg-panel-{{ p.id }}"
+                 data-ng-checked="isOn(p.id)" data-ng-click="toggle(p.id)" /> {{ p.label }}
+        </label>
+      </div>
+    </div>
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn btn-default" data-ng-click="cancel()" data-testid="pcp-cfg-cancel">Cancel</button>
+    <button type="submit" class="btn btn-primary" data-ng-disabled="!canSave()" data-testid="pcp-cfg-save">Save</button>
+  </div>
+</form>

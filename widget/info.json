@@ -1,0 +1,21 @@
+{
+  "name": "playbookControlPanel",
+  "title": "Playbook Control Panel",
+  "subTitle": "Change a playbook collection's settings, run its actions and watch its runs without the designer.",
+  "version": "1.0.0",
+  "published_date": 1765324800,
+  "releaseNotes": "Initial release: settings, actions, runs, records, manual inputs, change history.",
+  "development": true,
+  "metadata": {
+    "description": "One dashboard panel for any playbook collection. Settings are the vars of each playbook's Configuration step (read and written in place). Actions run the collection's manual playbooks. Runs, records and manual inputs come from the playbook execution log. Save changes only the Configuration step's variables and records a change-log comment.",
+    "publisher": "Dylan Spille",
+    "certified": "No",
+    "compatibility": ["8.0.1"],
+    "snapshots": [],
+    "category": ["Utilities"],
+    "pages": ["Dashboard"],
+    "standalone": false,
+    "windowClass": "Full Width",
+    "size": "lg"
+  }
+}

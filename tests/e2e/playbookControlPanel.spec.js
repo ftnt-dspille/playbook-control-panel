@@ -1,0 +1,98 @@
+'use strict';
+// DOM test for the Playbook Control Panel view, rendered in the harness.
+// Every platform REST call the view makes is page.route-fulfilled from the
+// inline fixtures below (hermetic: nothing reaches a box). Run with:
+//
+//   make test-e2e-spec WIDGET=playbookControlPanel   # from the dev-kit root
+
+const { test, expect } = require('@playwright/test');
+const { waitForRender } = require('../../../../fortisoar-widget-harness/tests/e2e/_render');
+
+const HARNESS = `http://localhost:${Number(process.env.E2E_BASE_PORT) || 14401}`;
+const CID = 'cccccccc-0000-4000-8000-0000000000c1';
+const PB_A = '11111111-1111-4111-8111-111111111111';
+const PB_B = '22222222-2222-4222-8222-222222222222';
+const STEP_A = 'aaaaaaaa-0000-4000-8000-000000000001';
+const STEP_B = 'bbbbbbbb-0000-4000-8000-000000000002';
+const TRG_A = 'a1a1a1a1-0000-4000-8000-000000000001';
+const TRG_B = 'b1b1b1b1-0000-4000-8000-000000000002';
+
+const hydra = (rows) => ({ '@context': '/api/3/contexts/x', 'hydra:member': rows, 'hydra:totalItems': rows.length });
+
+async function resolveId(request) {
+  const resp = await request.get(`${HARNESS}/_fsr/widgets`);
+  const data = await resp.json();
+  const w = (data.widgets || []).find((x) => x.name === 'playbookControlPanel');
+  if (!w) throw new Error('playbookControlPanel not discovered by the harness');
+  return w.id;
+}
+
+test.describe('playbookControlPanel', () => {
+  let id;
+  test.beforeAll(async ({ request }) => { id = await resolveId(request); });
+
+  test('settings panel renders the collection settings and saves one changed value', async ({ page }) => {
+    const puts = [];
+    const steps = {
+      [STEP_A]: { '@id': `/api/3/workflow_steps/${STEP_A}`, uuid: STEP_A, name: 'Configuration',
+        arguments: { sase_group: 'G1', threshold: '5', now: '{{ arrow.utcnow().int_timestamp }}' } },
+      [STEP_B]: { '@id': `/api/3/workflow_steps/${STEP_B}`, uuid: STEP_B, name: 'Configuration',
+        arguments: { threshold: '7' } }
+    };
+    // Platform locale file the harness requests at boot; not part of this widget.
+    await page.route('**/locales/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+    await page.route('**/api/**', async (route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      const p = url.pathname;
+      const m = req.method();
+      const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+      if (p === '/api/3/actors/current') return json({ '@id': '/api/3/people/p1', username: 'tester' });
+      if (p === '/api/3/workflow_collections') return json(hydra([{ uuid: CID, name: 'Demo Collection' }]));
+      if (p === '/api/3/workflows' && m === 'GET') return json(hydra([
+        { uuid: PB_A, name: 'Alpha', isActive: true, triggerStep: `/api/3/workflow_steps/${TRG_A}` },
+        { uuid: PB_B, name: 'Beta', isActive: true, triggerStep: `/api/3/workflow_steps/${TRG_B}` }]));
+      if (p === `/api/3/workflow_steps/${TRG_A}`) return json({ stepType: { name: 'cybersponse.action', displayName: 'Manual' }, arguments: {} });
+      if (p === `/api/3/workflow_steps/${TRG_B}`) return json({ stepType: { name: 'cybersponse.post_create' }, arguments: {} });
+      if (p === `/api/3/workflows/${PB_A}`) return json({ steps: [`/api/3/workflow_steps/${STEP_A}`] });
+      if (p === `/api/3/workflows/${PB_B}`) return json({ steps: [`/api/3/workflow_steps/${STEP_B}`] });
+      if (p === '/api/query/workflow_steps') {
+        const uuids = JSON.parse(req.postData() || '{}').filters[0].value;
+        return json(hydra(uuids.map((u) => ({ uuid: u, name: steps[u].name, arguments: steps[u].arguments }))));
+      }
+      if (p.startsWith('/api/3/workflow_steps/') && m === 'GET') return json(steps[p.split('/').pop()]);
+      if (p.startsWith('/api/3/workflow_steps/') && m === 'PUT') {
+        const u = p.split('/').pop();
+        const body = JSON.parse(req.postData());
+        puts.push({ u, body });
+        steps[u].arguments = body.arguments;
+        return json(steps[u]);
+      }
+      if (p === '/api/triggers/1/notrigger/' + PB_A) return json({ task_id: 't1' });
+      return json(hydra([]));
+    });
+
+    await page.addInitScript((widgetId) => {
+      localStorage.setItem('harness.widget', widgetId);
+      localStorage.setItem('harness.ctx', 'dashboard');
+      localStorage.setItem('harness:config:' + widgetId, JSON.stringify({
+        collection: { uuid: 'cccccccc-0000-4000-8000-0000000000c1', name: 'Demo Collection' }, panels: ['settings'] }));
+    }, id);
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await waitForRender(page);
+
+    const row = page.getByTestId('pcp-setting-threshold');
+    await expect(row).toBeVisible();
+    await expect(page.getByTestId('pcp-conflict-threshold')).toBeVisible();
+    await expect(page.getByTestId('pcp-readonly-now')).toBeVisible();
+    await expect(page.getByTestId('pcp-save')).toBeDisabled();
+
+    await page.getByTestId('pcp-input-threshold').fill('9');
+    await expect(page.getByTestId('pcp-save')).toBeEnabled();
+    await page.getByTestId('pcp-save').click();
+    await expect(page.getByTestId('pcp-save-result')).toContainText('read back');
+
+    expect(puts.map((x) => x.u).sort()).toEqual([STEP_A, STEP_B].sort());
+    expect(puts.find((x) => x.u === STEP_A).body.arguments).toEqual({ sase_group: 'G1', threshold: '9', now: '{{ arrow.utcnow().int_timestamp }}' });
+  });
+});

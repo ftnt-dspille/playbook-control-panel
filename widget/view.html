@@ -1,0 +1,299 @@
+<!-- Copyright start
+   MIT License
+   Copyright (c) 2026 Dylan Spille
+   Copyright end -->
+<!-- VIEW template. No data-ng-controller on the root: the harness and SOAR wrap
+     the widget with their own controller scope. -->
+<!-- Pure playbook-data module (namespace global window.pcp, no define()).
+     Path prefix is <name>-<version>/widgetAssets/...; bump rewrites the version. -->
+<script src="playbookControlPanel-1.0.0/widgetAssets/js/pcp.js"></script>
+<style>
+/* Inlined: the harness auto-injects only widgetAssets .js. */
+.pcp { font-size: 13px; }
+.pcp-header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.pcp-header h4 { margin: 0; }
+.pcp-meta, .pcp-small, .pcp-tip { font-size: 12px; opacity: .75; }
+.pcp-tip { display: block; }
+.pcp-table td, .pcp-table th { vertical-align: top; }
+.pcp-tabs { margin-bottom: 10px; }
+.pcp-footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.pcp-filters { margin-bottom: 8px; }
+.pcp-filters select, .pcp-footer input.form-control { width: auto; display: inline-block; }
+.pcp-note { padding: 6px 0; opacity: .85; }
+.pcp-result { margin-top: 8px; }
+.pcp-ok { color: #2e7d32; }
+.pcp-bad, .pcp-error-text { color: #c62828; }
+.pcp-readonly { font-family: monospace; font-size: 12px; opacity: .8; }
+.pcp-action { border-bottom: 1px solid rgba(128,128,128,.25); padding: 8px 0; }
+.pcp-action-head { display: flex; justify-content: space-between; align-items: center; }
+.pcp-child td:first-child { padding-left: 18px; }
+.pcp-open { border-top: 1px solid rgba(128,128,128,.25); margin-top: 10px; padding-top: 8px; }
+</style>
+
+<div class="pcp" data-testid="pcp-root">
+  <div class="pcp-header">
+    <h4 data-testid="pcp-title">{{ collection.name || 'Playbook Control Panel' }}</h4>
+    <span class="pcp-meta" data-testid="pcp-count">{{ playbooks.length }} playbook(s)</span>
+    <button type="button" class="btn btn-default btn-sm" data-testid="pcp-reload"
+            data-ng-click="load()" data-ng-disabled="loading">Reload</button>
+  </div>
+
+  <div class="pcp-error alert alert-danger" data-ng-if="error" data-testid="pcp-error">{{ error }}</div>
+  <div class="pcp-empty" data-ng-if="!error && !loading && !collection" data-testid="pcp-unconfigured">
+    Pick a playbook collection in the widget settings.
+  </div>
+
+  <ul class="nav nav-tabs pcp-tabs" data-testid="pcp-tabs">
+    <li data-ng-repeat="p in panels" data-ng-class="{active: isPanel(p)}">
+      <a href="" data-ng-click="setActive(p)" data-testid="pcp-tab-{{ p }}">{{ p | titlecase }}</a>
+    </li>
+  </ul>
+
+  <!-- 1. SETTINGS -->
+  <div data-ng-if="isPanel('settings')" data-testid="pcp-panel-settings">
+    <div class="pcp-note" data-ng-if="!canSave" data-testid="pcp-no-permission">
+      You can view these settings. Saving needs permission to update playbooks.
+    </div>
+    <div class="pcp-note" data-ng-if="settings.fields.length === 0 && !loading" data-testid="pcp-no-settings">
+      No Configuration step with variables was found in this collection.
+    </div>
+    <table class="table table-condensed pcp-table" data-ng-if="settings.fields.length" data-testid="pcp-settings-table">
+      <thead><tr><th>Setting</th><th>Value</th><th>Playbooks</th></tr></thead>
+      <tbody>
+        <tr data-ng-repeat="f in visibleSettings() track by f.name" data-testid="pcp-setting-{{ f.name }}">
+          <td>
+            <strong>{{ f.label }}</strong>
+            <div class="pcp-tip" data-ng-if="f.tooltip">{{ f.tooltip }}</div>
+            <div class="pcp-tip" data-ng-if="f.missing">Not set in any playbook yet.</div>
+          </td>
+          <td>
+            <span data-ng-if="f.readOnly" class="pcp-readonly" data-testid="pcp-readonly-{{ f.name }}"
+                  title="Jinja expression, read-only here">{{ f.value }}</span>
+            <div data-ng-if="!f.readOnly">
+              <textarea class="form-control input-sm" data-ng-if="f.kind === 'textarea'"
+                     data-testid="pcp-input-{{ f.name }}" data-ng-model="settings.drafts[f.name]"
+                     data-ng-change="validateField(f)" data-ng-disabled="!canSave"></textarea>
+              <input type="text" class="form-control input-sm" data-ng-if="f.kind !== 'boolean' && f.kind !== 'select' && f.kind !== 'textarea'"
+                     data-testid="pcp-input-{{ f.name }}" data-ng-model="settings.drafts[f.name]"
+                     data-ng-change="validateField(f)" placeholder="{{ f.value }}"
+                     data-ng-disabled="!canSave" />
+              <select class="form-control input-sm" data-ng-if="f.kind === 'boolean'"
+                      data-testid="pcp-input-{{ f.name }}" data-ng-model="settings.drafts[f.name]"
+                      data-ng-disabled="!canSave">
+                <option value="true">true</option>
+                <option value="false">false</option>
+              </select>
+              <select class="form-control input-sm" data-ng-if="f.kind === 'select'"
+                      data-testid="pcp-input-{{ f.name }}" data-ng-model="settings.drafts[f.name]"
+                      data-ng-disabled="!canSave">
+                <option data-ng-repeat="o in f.spec.options" value="{{ o }}">{{ o }}</option>
+              </select>
+              <div class="pcp-error-text" data-ng-if="settings.errors[f.name]" data-testid="pcp-error-{{ f.name }}">{{ settings.errors[f.name] }}</div>
+              <div class="pcp-tip" data-ng-if="f.conflict" data-testid="pcp-conflict-{{ f.name }}">
+                The playbooks disagree on this value. Saving sets one value everywhere.
+              </div>
+            </div>
+          </td>
+          <td class="pcp-small">
+            <span data-ng-repeat="h in f.holders">{{ h.playbookName }}<span data-ng-if="!$last">, </span></span>
+            <span data-ng-if="f.shared" class="pcp-tip">shared ({{ f.holders.length }})</span>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="pcp-footer">
+      <button type="button" class="btn btn-primary btn-sm" data-testid="pcp-save"
+              data-ng-click="saveSettings()"
+              data-ng-disabled="!canSave || settings.saving || !dirtyCount()">
+        Save {{ dirtyCount() ? '(' + dirtyCount() + ')' : '' }}
+      </button>
+      <button type="button" class="btn btn-default btn-sm" data-ng-click="reloadSettings()"
+              data-ng-disabled="settings.saving">Discard</button>
+      <div class="pcp-result" data-ng-if="settings.result" data-testid="pcp-save-result"
+           data-ng-class="settings.result.ok ? 'pcp-ok' : 'pcp-bad'">
+        {{ settings.result.message }}
+        <ul data-ng-if="settings.result.playbooks">
+          <li data-ng-repeat="l in settings.result.playbooks" data-ng-class="l.ok ? '' : 'pcp-bad'">
+            {{ l.playbook }}: {{ l.ok ? 'read back OK' : 'mismatch on ' + l.missing.join(', ') }}
+          </li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. ACTIONS -->
+  <div data-ng-if="isPanel('actions')" data-testid="pcp-panel-actions">
+    <div class="pcp-note" data-ng-if="!actions.rows.length" data-testid="pcp-no-actions">
+      No active manual playbooks in this collection.
+    </div>
+    <div class="pcp-action" data-ng-repeat="a in actions.rows" data-testid="pcp-action-{{ a.uuid }}">
+      <div class="pcp-action-head">
+        <strong>{{ a.name }}</strong>
+        <button type="button" class="btn btn-primary btn-sm" data-ng-click="runAction(a)"
+                data-ng-disabled="actions.busy[a.uuid]" data-testid="pcp-run-{{ a.uuid }}">Run</button>
+      </div>
+      <div class="form-inline" data-ng-if="a.fields.length">
+        <div class="form-group" data-ng-repeat="f in a.fields">
+          <label class="pcp-small">{{ f.label }}</label>
+          <input type="text" class="form-control input-sm" data-ng-model="f.value"
+                 data-testid="pcp-start-{{ a.uuid }}-{{ f.name }}" />
+        </div>
+      </div>
+      <div class="pcp-result" data-ng-if="actions.last[a.uuid]" data-ng-class="actions.last[a.uuid].ok ? 'pcp-ok' : 'pcp-bad'"
+           data-testid="pcp-run-result-{{ a.uuid }}">{{ actions.last[a.uuid].message }}</div>
+    </div>
+  </div>
+
+  <!-- 3. RUNS -->
+  <div data-ng-if="isPanel('runs')" data-testid="pcp-panel-runs">
+    <div class="pcp-filters form-inline">
+      <select class="form-control input-sm" data-testid="pcp-runs-playbook"
+              data-ng-model="runs.filter.playbook" data-ng-change="setRunFilter()">
+        <option value="all">All playbooks</option>
+        <option data-ng-repeat="p in playbooks" value="{{ p.uuid }}">{{ p.name }}</option>
+      </select>
+      <select class="form-control input-sm" data-testid="pcp-runs-status"
+              data-ng-model="runs.filter.status" data-ng-change="setRunFilter()">
+        <option value="">Any status</option>
+        <option value="finished">finished</option>
+        <option value="failed">failed</option>
+        <option value="Running">running</option>
+        <option value="awaiting">awaiting</option>
+      </select>
+      <select class="form-control input-sm" data-testid="pcp-runs-days"
+              data-ng-model="runs.filter.days" data-ng-change="setRunFilter()">
+        <option value="0">Any time</option>
+        <option value="1">Last 24 hours</option>
+        <option value="7">Last 7 days</option>
+        <option value="30">Last 30 days</option>
+      </select>
+      <button type="button" class="btn btn-default btn-sm" data-ng-click="loadRuns()" data-ng-disabled="runs.busy">Refresh</button>
+    </div>
+    <table class="table table-condensed pcp-table" data-testid="pcp-runs-table">
+      <thead><tr><th>Playbook</th><th>Status</th><th>Started</th><th>Ended</th><th>Duration</th><th>Trigger</th><th>Failed step / error</th><th></th></tr></thead>
+      <tbody>
+        <tr data-ng-repeat="r in runs.rows" data-testid="pcp-run-row-{{ r.pk }}"
+            data-ng-class="{'pcp-child': r.parentPk}">
+          <td>{{ r.name }}<div class="pcp-tip" data-ng-if="r.parentPk">child of #{{ r.parentPk }}</div></td>
+          <td><span class="label" data-ng-class="r.status === 'failed' ? 'label-danger' : 'label-default'">{{ r.status }}</span></td>
+          <td class="pcp-small">{{ r.created | date:'short' }}</td>
+          <td class="pcp-small">{{ r.modified | date:'short' }}</td>
+          <td class="pcp-small">{{ r.durationMs !== null ? (r.durationMs / 1000 | number:1) + 's' : '' }}</td>
+          <td class="pcp-small">{{ r.trigger }}</td>
+          <td class="pcp-small pcp-bad">{{ r.error }}</td>
+          <td><button type="button" class="btn btn-link btn-sm" data-ng-click="openRun(r)"
+                      data-testid="pcp-run-open-{{ r.pk }}">Open</button>
+              <a class="btn btn-link btn-sm" data-ng-href="{{ nativeLogUrl(r) }}" target="_blank" rel="noopener">Log</a></td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="pcp-note" data-ng-if="!runs.rows.length && !runs.busy" data-testid="pcp-runs-empty">No runs match.</div>
+    <button type="button" class="btn btn-default btn-sm" data-ng-if="runs.hasMore" data-ng-click="moreRuns()"
+            data-testid="pcp-runs-more" data-ng-disabled="runs.busy">Load more</button>
+    <div class="pcp-open" data-ng-if="runs.open" data-testid="pcp-run-detail">
+      <h5>Run #{{ runs.open.run.pk }} - {{ runs.open.run.name }}
+        <button type="button" class="btn btn-link btn-sm" data-ng-click="runs.open = null">Close</button></h5>
+      <div data-ng-if="runs.open.loading">Loading steps...</div>
+      <div class="pcp-error-text" data-ng-if="runs.open.error">{{ runs.open.error }}</div>
+      <div class="pcp-note" data-ng-if="runs.open.failedStep" data-testid="pcp-run-failed-step">
+        Failed step: <strong>{{ runs.open.failedStep }}</strong>
+        <div>{{ runs.open.failedError }}</div>
+      </div>
+      <table class="table table-condensed pcp-table" data-ng-if="runs.open.steps.length">
+        <thead><tr><th>Step</th><th>Status</th></tr></thead>
+        <tbody><tr data-ng-repeat="s in runs.open.steps"><td>{{ s.name }}</td><td>{{ s.status }}</td></tr></tbody>
+      </table>
+      <div data-ng-if="runs.open.children.length">
+        <strong>Child runs</strong>
+        <div data-ng-repeat="c in runs.open.children" class="pcp-small">#{{ c.pk }} {{ c.name }} - {{ c.status }}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. RECORDS -->
+  <div data-ng-if="isPanel('records')" data-testid="pcp-panel-records">
+    <div class="pcp-note">Records the newest {{ records.sample }} run(s) of this collection took as input or touched.</div>
+    <table class="table table-condensed pcp-table" data-testid="pcp-records-table">
+      <thead><tr><th></th><th>Module</th><th>Record</th><th>Action</th></tr></thead>
+      <tbody>
+        <tr data-ng-repeat="r in records.rows" data-testid="pcp-record-{{ r.uuid }}">
+          <td><input type="checkbox" data-ng-model="records.selected[r.iri]" data-ng-disabled="r.action === 'input'"
+                     data-testid="pcp-record-pick-{{ r.uuid }}" /></td>
+          <td>{{ r.module }}</td>
+          <td><a data-ng-href="#/modules/{{ r.module }}/{{ r.uuid }}" target="_blank" rel="noopener">{{ r.uuid }}</a></td>
+          <td>{{ r.action }}</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="pcp-footer" data-ng-if="records.rows.length">
+      <input type="text" class="form-control input-sm" placeholder="field" data-ng-model="records.field"
+             data-testid="pcp-bulk-field" />
+      <input type="text" class="form-control input-sm" placeholder="value" data-ng-model="records.value"
+             data-testid="pcp-bulk-value" />
+      <button type="button" class="btn btn-default btn-sm" data-testid="pcp-bulk-update"
+              data-ng-disabled="records.busy || !records.field"
+              data-ng-click="previewBulk()">
+        Update selected
+      </button>
+      <span data-ng-if="records.confirm.needsConfirm" data-testid="pcp-bulk-confirm">
+        Set {{ records.field }} = "{{ records.value }}" on {{ records.confirm.count }} record(s)?
+        <button type="button" class="btn btn-danger btn-sm" data-testid="pcp-bulk-confirm-yes"
+                data-ng-click="records.confirm = null; bulkUpdateRecords(records.field, records.value, true)">Confirm</button>
+        <button type="button" class="btn btn-default btn-sm" data-ng-click="records.confirm = null">Cancel</button>
+      </span>
+    </div>
+    <div class="pcp-result" data-ng-if="records.result" data-testid="pcp-bulk-result">
+      <div data-ng-repeat="r in records.result.rows" data-ng-class="r.ok ? 'pcp-ok' : 'pcp-bad'">
+        {{ r.iri }}: {{ r.ok ? 'updated' : ('failed' + (r.error ? ' - ' + r.error : '')) }}
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. MANUAL INPUTS -->
+  <div data-ng-if="isPanel('inputs')" data-testid="pcp-panel-inputs">
+    <button type="button" class="btn btn-default btn-sm" data-ng-click="loadInputs()" data-ng-disabled="inputs.busy"
+            data-testid="pcp-inputs-refresh">Refresh inbox</button>
+    <div class="pcp-note" data-ng-if="!inputs.rows.length && !inputs.busy" data-testid="pcp-inputs-empty">No pending inputs for this collection.</div>
+    <table class="table table-condensed pcp-table" data-ng-if="inputs.rows.length" data-testid="pcp-inputs-table">
+      <thead><tr><th></th><th>#</th><th>Playbook</th><th>Prompt</th><th>Record</th><th>Listed as</th></tr></thead>
+      <tbody>
+        <tr data-ng-repeat="r in inputs.rows" data-testid="pcp-input-{{ r.id }}">
+          <td><input type="checkbox" data-ng-model="inputs.selected[r.id]" data-testid="pcp-input-pick-{{ r.id }}" /></td>
+          <td>{{ r.id }}</td><td>{{ r.playbook }}</td><td>{{ r.title }}</td>
+          <td class="pcp-small">{{ r.record }}</td>
+          <td class="pcp-small">{{ r.flag ? 'unauthenticated' : 'authenticated' }}</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="pcp-footer" data-ng-if="selectedInputs().length" data-testid="pcp-answer-bar">
+      <span class="pcp-small">{{ selectedInputs().length }} selected</span>
+      <button type="button" class="btn btn-primary btn-sm" data-ng-repeat="o in inputs.options"
+              data-testid="pcp-answer-{{ o }}" data-ng-click="bulkAnswer(o)" data-ng-disabled="inputs.busy">{{ o }}</button>
+      <div class="pcp-note" data-ng-if="inputs.fields.length">
+        <div data-ng-repeat="f in inputs.fields" class="form-group">
+          <label class="pcp-small">{{ f.label }}</label>
+          <input type="text" class="form-control input-sm" data-ng-model="inputs.values[f.name]" data-testid="pcp-answer-field-{{ f.name }}" />
+        </div>
+      </div>
+    </div>
+    <div class="pcp-result" data-ng-if="inputs.result" data-testid="pcp-answer-result">
+      <div data-ng-repeat="r in inputs.result" data-ng-class="r.ok ? 'pcp-ok' : 'pcp-bad'">#{{ r.id }}: {{ r.ok ? 'answered' : r.message }}</div>
+    </div>
+  </div>
+
+  <!-- 6. HISTORY -->
+  <div data-ng-if="isPanel('history')" data-testid="pcp-panel-history">
+    <div class="pcp-error alert alert-danger" data-ng-if="history.error" data-testid="pcp-history-error">{{ history.error }}</div>
+    <div class="pcp-note" data-ng-if="!history.entries.length && !history.busy" data-testid="pcp-history-empty">No settings changes recorded yet.</div>
+    <table class="table table-condensed pcp-table" data-ng-if="history.entries.length" data-testid="pcp-history-table">
+      <thead><tr><th>When</th><th>Who</th><th>Changes</th></tr></thead>
+      <tbody>
+        <tr data-ng-repeat="e in history.entries" data-testid="pcp-history-row">
+          <td class="pcp-small">{{ e.at | date:'short' }}</td>
+          <td class="pcp-small">{{ e.user }}</td>
+          <td class="pcp-small"><div data-ng-repeat="c in e.changes">{{ c.name }}: {{ c.from }} -> {{ c.to }}</div></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>

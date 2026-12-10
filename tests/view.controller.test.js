@@ -1,0 +1,189 @@
+"use strict";
+// Controller tests: the view controller with a scripted $http. Every request is
+// recorded so the save path's exact wire calls can be asserted. The pure rules
+// are covered in pcp.test.js.
+
+global.jasmine = global.jasmine || {};
+require("angular");
+require("angular-mocks");
+
+angular.module("cybersponse", []); // eslint-disable-line no-undef
+require("../widget/widgetAssets/js/pcp.js");
+require("../widget/view.controller.js");
+
+const CTRL = "playbookControlPanel100DevCtrl";
+const CID = "cccccccc-0000-4000-8000-0000000000c1";
+const PB_A = "11111111-1111-4111-8111-111111111111";
+const PB_B = "22222222-2222-4222-8222-222222222222";
+const STEP_A = "aaaaaaaa-0000-4000-8000-000000000001";
+const STEP_B = "bbbbbbbb-0000-4000-8000-000000000002";
+const TRG_A = "a1a1a1a1-0000-4000-8000-000000000001";
+const TRG_B = "b1b1b1b1-0000-4000-8000-000000000002";
+
+// Scripted platform. Each route: [method, path-prefix-or-exact] -> handler(url, body) -> data.
+function makePlatform(opts) {
+  const o = Object.assign({ stepArgsA: { sase_group: "G1", threshold: "5", now: "{{ x }}" }, stepArgsB: { threshold: "7" } }, opts || {});
+  const state = { stepA: { "@id": "/api/3/workflow_steps/" + STEP_A, uuid: STEP_A, name: "Configuration", arguments: Object.assign({}, o.stepArgsA) },
+    stepB: { "@id": "/api/3/workflow_steps/" + STEP_B, uuid: STEP_B, name: "Configuration", arguments: Object.assign({}, o.stepArgsB) } };
+  const calls = [];
+  const audit = [];
+  state.audit = audit;
+  const trig = (kind) => ({ stepType: { name: kind, displayName: "x" }, arguments: {} });
+  const routes = [
+    ["GET", "/api/3/actors/current", () => ({ "@id": "/api/3/people/p1", username: "tester" })],
+    ["GET", "/api/3/workflows", () => ({ "hydra:member": [
+      { uuid: PB_A, name: "Alpha", isActive: true, triggerStep: "/api/3/workflow_steps/" + TRG_A },
+      { uuid: PB_B, name: "Beta", isActive: true, triggerStep: "/api/3/workflow_steps/" + TRG_B }] })],
+    ["GET", "/api/3/workflow_steps/" + TRG_A, () => trig("cybersponse.action")],
+    ["GET", "/api/3/workflow_steps/" + TRG_B, () => trig("cybersponse.post_create")],
+    ["GET", "/api/3/workflows/" + PB_A, () => ({ steps: ["/api/3/workflow_steps/" + STEP_A] })],
+    ["GET", "/api/3/workflows/" + PB_B, () => ({ steps: ["/api/3/workflow_steps/" + STEP_B] })],
+    ["POST", "/api/query/workflow_steps", (url, body) => ({ "hydra:member": body.filters[0].value.map((u) => {
+      const s = u === STEP_A ? state.stepA : state.stepB; return { uuid: s.uuid, name: s.name, arguments: s.arguments }; }) })],
+    ["GET", "/api/3/workflow_steps/" + STEP_A, () => state.stepA],
+    ["GET", "/api/3/workflow_steps/" + STEP_B, () => state.stepB],
+    ["PUT", "/api/3/workflow_steps/" + STEP_A, (url, body) => { state.stepA.arguments = body.arguments; return state.stepA; }],
+    ["PUT", "/api/3/workflow_steps/" + STEP_B, (url, body) => { state.stepB.arguments = body.arguments; return state.stepB; }],
+    ["POST", "/api/gateway/audit/activities", (url, body) => ({ content: state.audit.filter((a) => a.entityUuid === body.entityUuid) })]
+  ];
+  function fake(method, url, body) {
+    calls.push({ method, url, body: body === undefined ? null : JSON.parse(JSON.stringify(body)) });
+    const path = url.split("?")[0];
+    const route = routes.find((r) => r[0] === method && r[1] === path);
+    if (!route) throw new Error("unscripted " + method + " " + url);
+    return { data: route[2](url, body) };
+  }
+  return { calls, state, fake, audit };
+}
+
+function setup(platform, permission) {
+  let $controller, $rootScope, $q, $timeout, $qRef;
+  const perms = { availablePermission: () => permission !== false };
+  window.pcp = window.pcp || require("../widget/widgetAssets/js/pcp.js");
+  angular.mock.module("cybersponse");
+  angular.mock.module(($provide) => {
+    $provide.value("currentPermissionsService", perms);
+    const wrap = (m, u, b) => {
+      try { return $qRef.when(platform.fake(m, u, b)); } catch (e) { return $qRef.reject(e); }
+    };
+    $provide.value("$http", {
+      get: (u) => wrap("GET", u),
+      post: (u, b) => wrap("POST", u, b),
+      put: (u, b) => wrap("PUT", u, b)
+    });
+  });
+  angular.mock.inject((_$controller_, _$rootScope_, _$q_, _$timeout_) => {
+    $controller = _$controller_; $rootScope = _$rootScope_; $q = _$q_; $timeout = _$timeout_; $qRef = _$q_;
+  });
+  const $scope = $rootScope.$new();
+  $controller(CTRL, { $scope, config: { collection: { uuid: CID, name: "Demo" }, panels: ["settings", "actions"] } });
+  const pump = () => { for (let i = 0; i < 20; i++) { $rootScope.$digest(); } };
+  return { $scope, flush: () => { pump(); try { $timeout.flush(); } catch (e) { /* nothing deferred */ } pump(); } };
+}
+
+// Resolve the promise chain the controller builds.
+function settle(ctx) {
+  ctx.flush();
+  ctx.flush();
+}
+
+describe("playbook control panel controller", () => {
+  test("loads playbooks, reads settings and marks shared/conflicting vars", () => {
+    const p = makePlatform();
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    expect(s.playbooks.map((x) => x.name)).toEqual(["Alpha", "Beta"]);
+    expect(s.playbooks[0].kind).toBe("manual");
+    expect(s.playbooks[1].kind).toBe("on-create");
+    const threshold = s.settings.fields.find((f) => f.name === "threshold");
+    expect(threshold.holders).toHaveLength(2);
+    expect(threshold.conflict).toBe(true);
+    expect(s.settings.fields.find((f) => f.name === "now").readOnly).toBe(true);
+    // Only the manual playbook is an action.
+    expect(s.actions.rows.map((a) => a.name)).toEqual(["Alpha"]);
+  });
+
+  test("save PUTs only arguments on each Configuration step that holds the changed var and reads back", () => {
+    const p = makePlatform();
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    s.settings.drafts.threshold = "9";
+    s.saveSettings();
+    settle(ctx);
+    const puts = p.calls.filter((c) => c.method === "PUT");
+    expect(puts.map((c) => c.url).sort()).toEqual(["/api/3/workflow_steps/" + STEP_A, "/api/3/workflow_steps/" + STEP_B].sort());
+    puts.forEach((c) => expect(Object.keys(c.body)).toEqual(["arguments"]));
+    const putA = puts.find((c) => c.url.endsWith(STEP_A)).body.arguments;
+    expect(putA).toEqual({ sase_group: "G1", threshold: "9", now: "{{ x }}" });
+    // Read-back: a GET of each written step after its PUT.
+    const idxPut = p.calls.findIndex((c) => c.method === "PUT");
+    expect(p.calls.slice(idxPut + 1).some((c) => c.method === "GET" && c.url.endsWith(STEP_A))).toBe(true);
+    expect(p.calls.filter((c) => c.method === "POST" && c.url === "/api/3/comments")).toHaveLength(0);
+    expect(s.settings.result.ok).toBe(true);
+  });
+
+  test("save is refused without playbook update permission and writes nothing", () => {
+    const p = makePlatform();
+    const ctx = setup(p, false);
+    settle(ctx);
+    const s = ctx.$scope;
+    expect(s.canSave).toBe(false);
+    s.settings.drafts.threshold = "9";
+    s.saveSettings();
+    settle(ctx);
+    expect(p.calls.filter((c) => c.method === "PUT")).toHaveLength(0);
+    expect(s.settings.result.ok).toBe(false);
+  });
+
+  test("an out-of-range value is rejected before any write", () => {
+    const schemaArgs = { threshold: "5", _settings_schema: JSON.stringify([{ name: "threshold", kind: "integer", min: 0, max: 10 }]) };
+    const p = makePlatform({ stepArgsA: schemaArgs, stepArgsB: { threshold: "7", _settings_schema: schemaArgs._settings_schema } });
+    const ctx = setup(p, true);
+    settle(ctx);
+    ctx.$scope.settings.drafts.threshold = "99";
+    ctx.$scope.saveSettings();
+    settle(ctx);
+    expect(p.calls.filter((c) => c.method === "PUT")).toHaveLength(0);
+    expect(ctx.$scope.settings.result.ok).toBe(false);
+  });
+
+  test("a Jinja-valued setting is never written even when edited", () => {
+    const p = makePlatform();
+    const ctx = setup(p, true);
+    settle(ctx);
+    ctx.$scope.settings.drafts.now = "123";
+    ctx.$scope.saveSettings();
+    settle(ctx);
+    expect(p.calls.filter((c) => c.method === "PUT")).toHaveLength(0);
+  });
+
+  test("manual action posts the start-form inputs to the notrigger route", () => {
+    const p = makePlatform();
+    const ctx = setup(p, true);
+    settle(ctx);
+    const row = ctx.$scope.actions.rows[0];
+    row.fields = [{ name: "reason", label: "Reason", value: "test" }];
+    ctx.$scope.runAction(row);
+    settle(ctx);
+    const call = p.calls.find((c) => c.method === "POST" && c.url === "/api/triggers/1/notrigger/" + PB_A);
+    expect(call).toBeTruthy();
+    expect(call.body).toEqual({ inputs: { reason: "test" } });
+  });
+
+  test("history reads the audit log for each Configuration step and shows from -> to", () => {
+    const p = makePlatform();
+    p.audit.push({ id: 1, entityUuid: STEP_A, user: "CS Admin", transactionDate: Date.parse("2024-01-02T12:00:00Z"),
+      data: { arguments: { oldData: { threshold: "5" }, newData: { threshold: "9" } } } });
+    const ctx = setup(p, true);
+    settle(ctx);
+    ctx.$scope.loadHistory();
+    settle(ctx);
+    const audits = p.calls.filter((c) => c.url === "/api/gateway/audit/activities");
+    expect(audits.map((c) => c.body.entityUuid).sort()).toEqual([STEP_A, STEP_B].sort());
+    expect(ctx.$scope.history.entries).toHaveLength(1);
+    expect(ctx.$scope.history.entries[0].playbook).toBe("Alpha");
+    expect(ctx.$scope.history.entries[0].changes).toEqual([{ name: "threshold", from: "5", to: "9" }]);
+  });
+});

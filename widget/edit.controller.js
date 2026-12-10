@@ -1,0 +1,61 @@
+/* Copyright start
+   MIT License
+   Copyright (c) 2026 Dylan Spille
+   Copyright end */
+"use strict";
+// EDIT controller: widget settings. Pick the playbook collection and the panels
+// to show. Saved config: { collection: { uuid, name }, panels: [...] }.
+(function () {
+  angular
+    .module("cybersponse")
+    .controller("editPlaybookControlPanel100DevCtrl", editPlaybookControlPanel100DevCtrl);
+
+  editPlaybookControlPanel100DevCtrl.$inject = ["$scope", "$uibModalInstance", "config", "$http"];
+
+  var ALL_PANELS = [
+    { id: "settings", label: "Settings" },
+    { id: "actions", label: "Actions" },
+    { id: "runs", label: "Runs" },
+    { id: "records", label: "Records" },
+    { id: "inputs", label: "Manual inputs" },
+    { id: "history", label: "History" }
+  ];
+
+  function editPlaybookControlPanel100DevCtrl($scope, $uibModalInstance, config, $http) {
+    var cfg = config || {};
+    $scope.panelOptions = ALL_PANELS;
+    $scope.config = {
+      collection: cfg.collection || null,
+      panels: (cfg.panels && cfg.panels.length) ? cfg.panels.slice() : ALL_PANELS.map(function (p) { return p.id; })
+    };
+    $scope.collections = [];
+    $scope.loadError = null;
+    $scope.isOn = function (id) { return $scope.config.panels.indexOf(id) >= 0; };
+    $scope.toggle = function (id) {
+      var i = $scope.config.panels.indexOf(id);
+      if (i >= 0) $scope.config.panels.splice(i, 1); else $scope.config.panels.push(id);
+    };
+    $scope.pickCollection = function (c) {
+      $scope.config.collection = c ? { uuid: c.uuid, name: c.name } : null;
+    };
+    $scope.isPicked = function (c) {
+      return !!($scope.config.collection && $scope.config.collection.uuid === c.uuid);
+    };
+
+    $http.get("/api/3/workflow_collections?$limit=500").then(function (r) {
+      var rows = (r.data && r.data["hydra:member"]) || [];
+      $scope.collections = rows.map(function (c) { return { uuid: c.uuid, name: c.name }; })
+        .sort(function (a, b) { return a.name.localeCompare(b.name); });
+    }).catch(function (e) {
+      $scope.loadError = "Could not list collections (HTTP " + (e.status || "error") + ").";
+    });
+
+    $scope.canSave = function () { return !!($scope.config.collection && $scope.config.panels.length); };
+    $scope.save = function () {
+      if (!$scope.canSave()) return;
+      var panels = ALL_PANELS.map(function (p) { return p.id; }).filter(function (id) { return $scope.isOn(id); });
+      $uibModalInstance.close(angular.extend({}, config, { collection: $scope.config.collection, panels: panels }));
+    };
+    $scope.cancel = function () { $uibModalInstance.dismiss("cancel"); };
+  }
+})();

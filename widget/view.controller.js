@@ -1,0 +1,538 @@
+/* Copyright start
+   MIT License
+   Copyright (c) 2026 Dylan Spille
+   Copyright end */
+"use strict";
+// VIEW controller for the Playbook Control Panel. The harness/SOAR resolves
+// the controller name as `<name><numericVersion>DevCtrl`.
+//
+// Every rule about playbook data lives in widgetAssets/js/pcp.js (window.pcp),
+// so this controller only orchestrates REST calls and holds view state.
+//
+// Sources (all platform REST, no custom backend):
+//   collection + playbooks   GET /api/3/workflows?collection=<iri>
+//   playbook steps           GET /api/3/workflows/<uuid>?$relationships=true,
+//                            then POST /api/query/workflow_steps (uuid in [...])
+//   settings write           PUT /api/3/workflow_steps/<uuid> (arguments only)
+//   manual actions           POST /api/triggers/1/notrigger/<uuid>
+//   run history              POST /api/wf/api/workflows/log_list/ (live) and
+//                            GET /api/wf/api/historical-workflows/ (archive)
+//   run detail               GET /api/wf/api/workflows/<pk>/?step_detail=true
+//   manual inputs            POST /api/wf/api/manual-wf-input/list_wfinput/
+//                            POST .../<id>/retrieve_wfinput/,
+//                            POST /api/wf/api/workflows/<pk>/wfinput_resume/
+//   bulk record update       PUT /api/3/<module>/<uuid> per record (the bulk
+//                            /api/3/update route returns 500 on the lab box)
+//   change log               comments on the collection record
+(function () {
+  angular
+    .module("cybersponse")
+    .controller("playbookControlPanel100DevCtrl", playbookControlPanel100DevCtrl);
+
+  playbookControlPanel100DevCtrl.$inject = ["$scope", "config", "$http", "$q", "$timeout", "$window", "$injector"];
+
+  function playbookControlPanel100DevCtrl($scope, config, $http, $q, $timeout, $window, $injector) {
+    var pcp = $window.pcp;
+    var PANELS = ["settings", "actions", "runs", "records", "inputs", "history"];
+    var RUN_PAGE = 25;
+    var RECORD_RUN_SAMPLE = 25;
+    var CONCURRENCY = 4;
+    var HISTORY_PER_STEP = 50;
+    var PLAYBOOK_PERMISSION_MODULE = "workflows";
+
+    $scope.cfg = angular.extend({ collection: null, panels: PANELS.slice() }, config || {});
+    $scope.panels = PANELS.filter(function (p) { return $scope.cfg.panels.indexOf(p) >= 0; });
+    $scope.active = $scope.panels[0] || null;
+    $scope.collection = $scope.cfg.collection || null;
+    $scope.loading = false;
+    $scope.error = null;
+    $scope.playbooks = [];
+    $scope.canSave = canUpdatePlaybooks();
+    $scope.settings = { fields: [], drafts: {}, errors: {}, writes: [], result: null, saving: false };
+    $scope.actions = { rows: [], busy: {}, last: {} };
+    $scope.runs = { rows: [], page: 1, filter: { playbook: "all", status: "", days: 0 }, busy: false, open: null, children: [] };
+    $scope.records = { rows: [], selected: {}, field: null, value: "", busy: false, sample: 0, result: null, byModule: {} };
+    $scope.inputs = { rows: [], selected: {}, options: [], optionStep: null, values: {}, fields: [], busy: false, result: null, scope: "" };
+    $scope.history = { entries: [], busy: false, error: null };
+
+    $scope.setActive = function (p) { $scope.active = p; };
+    $scope.isPanel = function (p) { return $scope.active === p; };
+
+    // ------------------------------------------------------------ permission
+    // Platform RBAC service (KB section 21). The harness stubs it; SOAR provides it.
+    function canUpdatePlaybooks() {
+      var perms = $injector.has("currentPermissionsService") ? $injector.get("currentPermissionsService") : null;
+      if (!perms || typeof perms.availablePermission !== "function") return false;
+      return !!perms.availablePermission(PLAYBOOK_PERMISSION_MODULE, "update");
+    }
+
+    // ------------------------------------------------------------- transport
+    function get(url) { return $http.get(url).then(function (r) { return r.data; }); }
+    function post(url, body) { return $http.post(url, body || {}).then(function (r) { return r.data; }); }
+    function put(url, body) { return $http.put(url, body).then(function (r) { return r.data; }); }
+    function members(resp) { return (resp && resp["hydra:member"]) || (Array.isArray(resp) ? resp : []); }
+    function actor() {
+      return get("/api/3/actors/current").then(function (me) {
+        return (me && (me["@id"] || me.username)) || "unknown";
+      }, function () { return "unknown"; });
+    }
+
+    // Run fn over items with at most CONCURRENCY in flight.
+    function mapLimit(items, fn) {
+      var results = new Array(items.length);
+      var next = 0;
+      function worker() {
+        if (next >= items.length) return $q.when();
+        var i = next++;
+        return $q.when(fn(items[i], i)).then(function (r) { results[i] = r; }, function (e) { results[i] = { error: e }; })
+          .then(worker);
+      }
+      var ws = [];
+      for (var k = 0; k < Math.min(CONCURRENCY, items.length); k++) ws.push(worker());
+      return $q.all(ws).then(function () { return results; });
+    }
+
+    // ------------------------------------------------------------- playbooks
+    $scope.load = function () {
+      if (!$scope.collection || !$scope.collection.uuid) {
+        $scope.error = "No collection is configured. Open the widget settings and pick one.";
+        return $q.when();
+      }
+      $scope.loading = true;
+      $scope.error = null;
+      var cid = "/api/3/workflow_collections/" + $scope.collection.uuid;
+      return get("/api/3/workflows?collection=" + encodeURIComponent(cid) + "&$limit=500").then(function (resp) {
+        $scope.playbooks = members(resp).map(function (w) {
+          return {
+            uuid: w.uuid || pcp.uuidOfIri(w["@id"]),
+            name: w.name,
+            active: !!w.isActive,
+            triggerStep: w.triggerStep || null,
+            kind: null,
+            steps: null
+          };
+        }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+        return resolveTriggers();
+      }).then(function () {
+        return loadSettings();
+      }).then(function () {
+        return loadActions();
+      }).catch(function (e) {
+        $scope.error = "Could not load the collection: " + describe(e);
+      }).finally(function () { $scope.loading = false; });
+    };
+
+    function describe(e) {
+      if (!e) return "unknown error";
+      var d = e.data && (e.data["hydra:description"] || e.data.message || e.data.detail);
+      return d || e.statusText || ("HTTP " + (e.status || "error"));
+    }
+
+    // Trigger kind per playbook: the trigger step's stepType name.
+    function resolveTriggers() {
+      return mapLimit($scope.playbooks, function (pb) {
+        if (!pb.triggerStep) { pb.kind = "unknown"; return null; }
+        return get(pb.triggerStep).then(function (st) {
+          pb.kind = pcp.triggerKind(st.stepType && st.stepType.name, null);
+          pb.triggerTitle = (st.stepType && st.stepType.displayName) || "";
+          pb.triggerArgs = st.arguments || {};
+        });
+      });
+    }
+
+    // Every step of every playbook, in one batched query for the collection.
+    function loadSteps() {
+      return mapLimit($scope.playbooks, function (pb) {
+        return get("/api/3/workflows/" + pb.uuid + "?$relationships=true").then(function (d) {
+          pb.stepUuids = (d.steps || []).map(function (s) { return pcp.uuidOfIri(typeof s === "string" ? s : s["@id"]); });
+        });
+      }).then(function () {
+        var all = [];
+        $scope.playbooks.forEach(function (pb) { all = all.concat(pb.stepUuids || []); });
+        if (!all.length) return [];
+        return post("/api/query/workflow_steps?$limit=" + Math.max(all.length, 1), {
+          logic: "AND",
+          filters: [{ field: "uuid", operator: "in", value: all }],
+          __selectFields: ["uuid", "name", "arguments", "stepType"]
+        }).then(members);
+      }).then(function (rows) {
+        var byUuid = {};
+        rows.forEach(function (r) { byUuid[r.uuid] = r; });
+        $scope.playbooks.forEach(function (pb) {
+          pb.steps = (pb.stepUuids || []).map(function (u) { return byUuid[u]; }).filter(Boolean);
+        });
+        return $scope.playbooks;
+      });
+    }
+
+    // ------------------------------------------------------------- settings
+    function loadSettings() {
+      return loadSteps().then(function () {
+        var configs = [];
+        $scope.playbooks.forEach(function (pb) {
+          var cfgStep = (pb.steps || []).filter(function (s) { return s.name === "Configuration"; })[0];
+          if (!cfgStep) return;
+          configs.push({ uuid: pb.uuid, name: pb.name, stepUuid: cfgStep.uuid, config: pcp.readConfiguration(cfgStep) });
+        });
+        $scope.settings.playbooksWithConfig = configs.length;
+        $scope.settings.fields = pcp.buildSettingsModel(configs);
+        $scope.settings.drafts = {};
+        $scope.settings.errors = {};
+      });
+    }
+    $scope.reloadSettings = function () { return loadSettings(); };
+
+    $scope.visibleSettings = function () {
+      return pcp.visibleFields($scope.settings.fields, function (name) {
+        var d = $scope.settings.drafts[name];
+        if (d !== undefined) return d;
+        var f = $scope.settings.fields.filter(function (x) { return x.name === name; })[0];
+        return f ? f.value : "";
+      });
+    };
+
+    // A setting counts as changed only when the user has a draft that differs
+    // from the saved value (an untouched field has no draft at all).
+    $scope.changed = function (field) {
+      var d = $scope.settings.drafts[field.name];
+      return !!field.holders.length && d !== undefined && String(d) !== String(field.value);
+    };
+
+    $scope.dirtyCount = function () {
+      return $scope.settings.fields.filter(function (f) {
+        return !f.readOnly && Object.prototype.hasOwnProperty.call($scope.settings.drafts, f.name) && $scope.changed(f);
+      }).length;
+    };
+
+    $scope.validateField = function (field) {
+      var v = $scope.settings.drafts[field.name];
+      if (v === undefined) v = field.value;
+      $scope.settings.errors[field.name] = pcp.validateValue(field.spec, v);
+      return !$scope.settings.errors[field.name];
+    };
+
+    // Save: validate, plan, PUT only the changed Configuration steps, read each
+    // back, then write one change-log comment. Refuses without playbook update
+    // permission.
+    $scope.saveSettings = function () {
+      if (!$scope.canSave) { $scope.settings.result = { ok: false, message: "You do not have permission to update playbooks." }; return $q.when(); }
+      var changes = {};
+      var ok = true;
+      $scope.settings.fields.forEach(function (f) {
+        if (f.readOnly || !$scope.changed(f)) return;
+        if (!$scope.validateField(f)) { ok = false; return; }
+        changes[f.name] = $scope.settings.drafts[f.name];
+      });
+      if (!ok) { $scope.settings.result = { ok: false, message: "Fix the highlighted values, then save." }; return $q.when(); }
+      if (!Object.keys(changes).length) return $q.when();
+      var writes = pcp.planSettingsSave($scope.settings.fields, changes);
+      $scope.settings.saving = true;
+      $scope.settings.result = null;
+      var log = [];
+      return mapLimit(writes, function (w) {
+        return get("/api/3/workflow_steps/" + w.stepUuid).then(function (step) {
+          var args = pcp.argumentsWithChanges(step.arguments, w);
+          return put("/api/3/workflow_steps/" + w.stepUuid, { arguments: args }).then(function () {
+            return get("/api/3/workflow_steps/" + w.stepUuid);
+          }).then(function (back) {
+            var missing = pcp.verifyReadBack(w, back);
+            log.push({ playbook: w.playbookName, ok: missing.length === 0, missing: missing });
+          });
+        });
+      }).then(function () {
+        var failed = log.filter(function (l) { return !l.ok; });
+        $scope.settings.result = {
+          ok: failed.length === 0,
+          message: failed.length ? "Some playbooks did not read back the saved values." : "Saved to " + writes.length + " playbook(s) and read back. Recorded in History.",
+          playbooks: log
+        };
+      }).catch(function (e) {
+        $scope.settings.result = { ok: false, message: "Save failed: " + describe(e) };
+      }).finally(function () {
+        $scope.settings.saving = false;
+        return loadSettings();
+      });
+    };
+
+    // ---------------------------------------------------------------- actions
+    function loadActions() {
+      $scope.actions.rows = $scope.playbooks.filter(function (p) { return p.active && p.kind === "manual"; }).map(function (p) {
+        return {
+          uuid: p.uuid, name: p.name,
+          fields: ((p.triggerArgs && p.triggerArgs.inputVariables) || []).map(function (v) {
+            return { name: typeof v === "string" ? v : (v.name || v.variable), label: typeof v === "string" ? v : (v.label || v.name || v.variable), value: "" };
+          }).filter(function (f) { return f.name; })
+        };
+      });
+    }
+
+    $scope.runAction = function (row) {
+      var inputs = {};
+      (row.fields || []).forEach(function (f) { if (f.value !== "") inputs[f.name] = f.value; });
+      $scope.actions.busy[row.uuid] = true;
+      return post("/api/triggers/1/notrigger/" + row.uuid, { inputs: inputs }).then(function (r) {
+        $scope.actions.last[row.uuid] = { ok: true, message: "Started. Task " + (r && r.task_id ? r.task_id : "(no id)") + "." };
+        $scope.runs.filter.playbook = "all";
+        return null;
+      }).catch(function (e) {
+        $scope.actions.last[row.uuid] = { ok: false, message: "Could not start: " + describe(e) };
+      }).finally(function () { $scope.actions.busy[row.uuid] = false; });
+    };
+
+    // -------------------------------------------------------------- run history
+    function runsFor(pb, page, source) {
+      var limit = RUN_PAGE * page;
+      var qs = "?format=json&limit=" + limit + "&ordering=-modified&template_iri=" + encodeURIComponent("/api/3/workflows/" + pb.uuid);
+      if ($scope.runs.filter.status) qs += "&status=" + encodeURIComponent($scope.runs.filter.status);
+      var base = source === "live" ? "/api/wf/api/workflows/log_list/" : "/api/wf/api/historical-workflows/";
+      var req = source === "live" ? post(base + qs, {}) : get(base + qs);
+      return req.then(function (resp) {
+        return members(resp).map(function (r) {
+          return pcp.normalizeRun(r, { playbookUuid: pb.uuid, playbookName: pb.name, source: source, trigger: pb.kind });
+        });
+      }).catch(function () { return []; });
+    }
+
+    $scope.loadRuns = function () {
+      var targets = $scope.runs.filter.playbook === "all" ? $scope.playbooks : $scope.playbooks.filter(function (p) { return p.uuid === $scope.runs.filter.playbook; });
+      $scope.runs.busy = true;
+      var page = $scope.runs.page;
+      return mapLimit(targets, function (pb) {
+        return $q.all([runsFor(pb, page, "live"), runsFor(pb, page, "historical")]).then(function (both) {
+          return both[0].concat(both[1]);
+        });
+      }).then(function (lists) {
+        var all = [];
+        lists.forEach(function (l) { if (l && !l.error) all = all.concat(l); });
+        all = pcp.sortRunsNewestFirst(pcp.dedupeRuns(all));
+        var cutoff = $scope.runs.filter.days ? Date.now() - $scope.runs.filter.days * 86400000 : 0;
+        if (cutoff) all = all.filter(function (r) { return Date.parse(r.modified || r.created || 0) >= cutoff; });
+        $scope.runs.rows = all.slice(0, RUN_PAGE * page);
+        $scope.runs.hasMore = all.length > RUN_PAGE * page;
+      }).finally(function () { $scope.runs.busy = false; });
+    };
+    $scope.moreRuns = function () { $scope.runs.page += 1; return $scope.loadRuns(); };
+    $scope.setRunFilter = function () { $scope.runs.page = 1; return $scope.loadRuns(); };
+
+    // Open one run: its steps, env input records and output records, plus children.
+    $scope.openRun = function (run) {
+      $scope.runs.open = { run: run, loading: true, steps: [], failedStep: null, failedError: null, inputRecords: [], outputRecords: [] };
+      var pk = run.pk;
+      var pbDef = $scope.playbooks.filter(function (p) { return p.uuid === run.playbookUuid; })[0];
+      var detailUrl = "/api/wf/api/workflows/" + pk + "/?format=json&step_detail=true";
+      return get(detailUrl).catch(function () {
+        return get("/api/wf/api/historical-workflows/" + pk + "/?format=json&step_detail=true");
+      }).then(function (d) {
+        var sum = pcp.summarizeSteps(d);
+        var kinds = pbDef ? pcp.stepKindsFromDefinitions(pbDef.steps) : {};
+        $scope.runs.open = angular.extend($scope.runs.open, {
+          loading: false, steps: sum.steps, failedStep: sum.failedStep, failedError: sum.failedError,
+          inputRecords: pcp.inputRecordRefs(d), outputRecords: pcp.outputRecordRefs(d, kinds)
+        });
+        return get("/api/wf/api/workflows/?format=json&limit=50&parent_wf=" + pk).catch(function () { return { "hydra:member": [] }; });
+      }).then(function (kids) {
+        $scope.runs.open.children = members(kids).map(function (k) { return pcp.normalizeRun(k, { playbookUuid: null, source: "live" }); });
+      }).catch(function (e) {
+        $scope.runs.open = angular.extend($scope.runs.open, { loading: false, error: describe(e) });
+      });
+    };
+    $scope.nativeLogUrl = function (run) {
+      // Dashboard deep link that opens the Executed Playbook Logs panel for one run
+      // (csOpenExecutionLog / ?runningpb in the FortiSOAR shell).
+      return "#/?runningpb=" + encodeURIComponent(run.pk || "");
+    };
+
+    // ------------------------------------------------------------ records
+    // Records the collection's runs touched, from the newest RECORD_RUN_SAMPLE
+    // runs (bounded: each run's detail is one GET, four at a time).
+    $scope.loadRecords = function () {
+      $scope.records.busy = true;
+      // Use the Runs rows only when they cover the whole collection; a filtered
+      // Runs view would otherwise hide the other playbooks' records.
+      var unfiltered = $scope.runs.filter.playbook === "all" && !$scope.runs.filter.status && !$scope.runs.filter.days;
+      var sampleRuns = unfiltered ? $scope.runs.rows.slice(0, RECORD_RUN_SAMPLE) : [];
+      var sampleSource = sampleRuns.length ? $q.when(sampleRuns) : loadRunSample();
+      return sampleSource.then(function (sample) {
+        return mapLimit(sample, function (run) {
+          return openRunDetail(run).then(function (d) {
+            var pbDef = $scope.playbooks.filter(function (p) { return p.uuid === run.playbookUuid; })[0];
+            var kinds = pbDef ? pcp.stepKindsFromDefinitions(pbDef.steps) : {};
+            run.records = pcp.inputRecordRefs(d).concat(pcp.outputRecordRefs(d, kinds));
+            return run;
+          });
+        });
+      }).then(function (runs) {
+        var perRun = runs.filter(function (r) { return r && !r.error; });
+        $scope.records.sample = perRun.length;
+        $scope.records.rows = pcp.aggregateRecords(perRun);
+        $scope.records.selected = {};
+      }).finally(function () { $scope.records.busy = false; });
+    };
+
+    function loadRunSample() {
+      return mapLimit($scope.playbooks, function (pb) {
+        return $q.all([runsFor(pb, 1, "live"), runsFor(pb, 1, "historical")]).then(function (b) { return b[0].concat(b[1]); });
+      }).then(function (lists) {
+        var all = [];
+        lists.forEach(function (l) { if (l && !l.error) all = all.concat(l); });
+        return pcp.sortRunsNewestFirst(pcp.dedupeRuns(all)).slice(0, RECORD_RUN_SAMPLE);
+      });
+    }
+
+    function openRunDetail(run) {
+      return get("/api/wf/api/workflows/" + run.pk + "/?format=json&step_detail=true").catch(function () {
+        return get("/api/wf/api/historical-workflows/" + run.pk + "/?format=json&step_detail=true");
+      }).catch(function (e) { return { error: e }; });
+    }
+
+    // Bulk field update over the selected record rows, one PUT per module.
+    $scope.previewBulk = function () {
+      return $scope.bulkUpdateRecords($scope.records.field, $scope.records.value, false).then(function (r) {
+        $scope.records.confirm = r && r.needsConfirm ? r : null;
+      });
+    };
+
+    $scope.bulkUpdateRecords = function (field, value, confirmed) {
+      // Only records the runs created or updated are eligible; input-only rows are read-only here.
+      var picked = $scope.records.rows.filter(function (r) {
+        return $scope.records.selected[r.iri] && (r.actions || []).some(function (x) { return x !== "input"; });
+      });
+      if (!picked.length || !field) return $q.when();
+      if (!confirmed) return $q.when({ needsConfirm: true, count: picked.length });
+      // One PUT per record: PUT /api/3/<module>/<uuid>. The bulk route
+      // (PUT /api/3/update/<module>) returns HTTP 500 on the lab box even with
+      // a user login, so the widget does not use it. Each record gets its own
+      // result; a failed row never hides the others.
+      $scope.records.busy = true;
+      return mapLimit(picked, function (r) {
+        var body = {};
+        body[field] = value;
+        return put("/api/3/" + r.module + "/" + r.uuid, body)
+          .then(function () { return { iri: r.iri, ok: true }; })
+          .catch(function (e) { return { iri: r.iri, ok: false, error: describe(e) }; });
+      }).then(function (rows) {
+        $scope.records.result = { rows: rows, ok: rows.every(function (r) { return r.ok; }) };
+      }).finally(function () { $scope.records.busy = false; });
+    };
+
+    // ------------------------------------------------------------ manual inputs
+    // Inbox: list_wfinput with both unauthenticated_input flags, merged on id.
+    // Rows are kept only when their run belongs to this collection.
+    $scope.loadInputs = function () {
+      $scope.inputs.busy = true;
+      var pbUuids = {};
+      $scope.playbooks.forEach(function (p) { pbUuids[p.uuid] = p; });
+      function list(flag) {
+        return post("/api/wf/api/manual-wf-input/list_wfinput/?limit=200&offset=0", { assigned_to: "all", is_approval: false, unauthenticated_input: flag }).then(function (r) {
+          return { unauthenticated: flag, rows: members(r) };
+        }).catch(function () { return { unauthenticated: flag, rows: [] }; });
+      }
+      return $q.all([list(false), list(true)]).then(function (lists) {
+        var merged = pcp.mergeInbox(lists);
+        return mapLimit(merged, function (entry) {
+          return post("/api/wf/api/manual-wf-input/" + entry.id + "/retrieve_wfinput/?unauthenticated_input=" + openFlag(entry), {}).then(function (full) {
+            return { entry: entry, full: full };
+          });
+        });
+      }).then(function (opened) {
+        var rows = [];
+        return mapLimit(opened.filter(function (o) { return o && o.full; }), function (o) {
+          var runPk = o.full.workflow;
+          return openRunDetail({ pk: runPk }).then(function (d) {
+            var tmpl = (d && d.template_iri) || "";
+            var uuid = pcp.uuidOfIri(tmpl);
+            if (pbUuids[uuid]) {
+              rows.push({
+                id: o.entry.id, flag: openFlag(o.entry), listedUnder: o.entry.listedUnder,
+                run: runPk, playbook: pbUuids[uuid].name, title: pcp.inputTitle(o.full),
+                record: o.full.record || "", stepId: o.full.step_id, stepIri: null,
+                options: pcp.inputOptions(o.full), full: o.full, selected: false
+              });
+            }
+          });
+        }).then(function () {
+          $scope.inputs.rows = rows.sort(function (a, b) { return a.id - b.id; });
+          $scope.inputs.selected = {};
+        });
+      }).finally(function () { $scope.inputs.busy = false; });
+    };
+    function openFlag(entry) { return pcp.openFlag(entry); }
+
+    $scope.selectedInputs = function () { return $scope.inputs.rows.filter(function (r) { return $scope.inputs.selected[r.id]; }); };
+
+    // Bulk answer: one option (by label) and the shared field values, submitted
+    // to every selected input with the flag it was listed under.
+    $scope.bulkAnswer = function (optionLabel) {
+      var picked = $scope.selectedInputs();
+      if (!picked.length || !optionLabel) return $q.when();
+      $scope.inputs.busy = true;
+      $scope.inputs.result = null;
+      return $q.when().then(function () {
+        return mapLimit(picked, function (row) {
+          var opt = row.options.filter(function (o) { return o.label === optionLabel; })[0];
+          if (!opt) return { id: row.id, ok: false, message: "No option \"" + optionLabel + "\" on this input." };
+          return post("/api/wf/api/workflows/" + row.run + "/wfinput_resume/?format=json", {
+            input: $scope.inputs.values,
+            step_iri: opt.stepIri,
+            step_id: row.stepId,
+            manual_input_id: Number(row.id),
+            user: $scope.currentUserIri
+          }).then(function () { return { id: row.id, ok: true }; }).catch(function (e) {
+            return { id: row.id, ok: false, message: describe(e) };
+          });
+        });
+      }).then(function (results) {
+        $scope.inputs.result = results.filter(Boolean);
+      }).finally(function () { $scope.inputs.busy = false; });
+    };
+
+    // Answer options and fields shown are the ones every picked input shares.
+    $scope.$watch("inputs.selected", function () {
+      var picked = $scope.selectedInputs();
+      if (!picked.length) { $scope.inputs.options = []; $scope.inputs.fields = []; return; }
+      var common = picked[0].options.map(function (o) { return o.label; }).filter(function (label) {
+        return picked.every(function (r) { return r.options.some(function (o) { return o.label === label; }); });
+      });
+      $scope.inputs.options = common;
+      $scope.inputs.fields = pcp.sharedInputFields(picked.map(function (r) { return r.full; }));
+    }, true);
+
+    // ------------------------------------------------------------ history
+    // Platform audit log, one query per Configuration step of the collection.
+    // Each save is an Update of that step; the row carries oldData/newData.
+    $scope.loadHistory = function () {
+      $scope.history.busy = true;
+      var byStep = {};
+      var targets = [];
+      $scope.playbooks.forEach(function (pb) {
+        (pb.steps || []).forEach(function (st) {
+          if (st.name === "Configuration") { byStep[st.uuid] = pb.name; targets.push(st.uuid); }
+        });
+      });
+      return mapLimit(targets, function (uuid) {
+        return post("/api/gateway/audit/activities", { entityUuid: uuid, page: 0, limit: HISTORY_PER_STEP }).then(function (r) {
+          return (r && r.content) || [];
+        }).catch(function (e) { return { error: describe(e) }; });
+      }).then(function (lists) {
+        var items = [], errors = [];
+        lists.forEach(function (l) {
+          if (l && l.error) errors.push(l.error);
+          else if (Array.isArray(l)) items = items.concat(l);
+        });
+        $scope.history.entries = pcp.historyFromAudit(items, byStep);
+        $scope.history.error = errors.length ? errors[0] : null;
+      }).finally(function () { $scope.history.busy = false; });
+    };
+
+    // ------------------------------------------------------------ boot
+    $scope.$watch("active", function (p) {
+      if (p === "runs" && !$scope.runs.rows.length && $scope.playbooks.length) $scope.loadRuns();
+      if (p === "records" && !$scope.records.rows.length && $scope.playbooks.length) $scope.loadRecords();
+      if (p === "inputs" && !$scope.inputs.rows.length && $scope.playbooks.length) $scope.loadInputs();
+      if (p === "history" && $scope.collection) $scope.loadHistory();
+    });
+
+    actor().then(function (who) { $scope.currentUserIri = who; });
+    $timeout(function () { $scope.load(); }, 0);
+  }
+})();

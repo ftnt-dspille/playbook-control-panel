@@ -1,0 +1,585 @@
+/* Copyright start
+   MIT License
+   Copyright (c) 2026 Dylan Spille
+   Copyright end */
+"use strict";
+// Playbook Control Panel -- pure core. No Angular, no $http: every rule the
+// widget applies to playbook data lives here so jest can exercise it headless.
+// Exposed as window.pcp (browser) and module.exports (jest).
+//
+// Settings adapter: the settings of a playbook are the variables of its
+// `Configuration` step (set_variable). On a stock 8.0 box the step's
+// `arguments` is a FLAT map of variable name -> value. A nested
+// `arguments.variables` map is also accepted so the shape can change without a
+// widget change. A `_settings_schema` variable (JSON) carries the typed schema
+// when the fsrpb settings block is compiled in; without it every variable is an
+// untyped text field. Keys starting with "_" are never user settings.
+(function (root) {
+  var SYSTEM_KEYS = {
+    "_tmp": true, "for_each": true, "message": true, "name": true, "params": true,
+    "result": true, "task_id": true, "variables": true, "__triggerLimit": true
+  };
+  var JINJA_RE = /\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}/;
+  var IRI_RE = /^\/api\/3\/([a-z_]+)\/([0-9a-fA-F-]{36})$/;
+  var SCHEMA_VAR = "_settings_schema";
+
+  function isPlainObject(v) {
+    return v !== null && typeof v === "object" && !Array.isArray(v);
+  }
+
+  function isJinja(value) {
+    return typeof value === "string" && JINJA_RE.test(value);
+  }
+
+  // ------------------------------------------------------------ schema adapter
+  // The ONLY place the settings-schema wire shape is read. If the framework
+  // changes where the schema lives, change this function and nothing else.
+  function readSchema(container) {
+    if (!isPlainObject(container)) return null;
+    var raw = container[SCHEMA_VAR];
+    if (raw === undefined || raw === null || raw === "") return null;
+    var parsed = raw;
+    if (typeof raw === "string") {
+      try { parsed = JSON.parse(raw); } catch (e) { return null; }
+    }
+    // Wire shape (fsr-playbook-framework docs/SETTINGS_SCHEMA.md):
+    //   {"v": 1, "settings": [{name, kind, label, tooltip?, min?, max?, options?,
+    //     unit?, visible_when?: {setting, equals}, read_only, order}]}
+    if (isPlainObject(parsed) && Array.isArray(parsed.settings)) parsed = parsed.settings;
+    if (!Array.isArray(parsed)) return null;
+    return parsed.filter(function (s) { return s && typeof s.name === "string" && s.name && s.name.charAt(0) !== "_"; });
+  }
+
+  // Read one playbook's Configuration step into { shape, vars, schema }.
+  // vars: [{ name, value, jinja }] for every user setting, in step order.
+  function readConfiguration(step) {
+    var args = (step && step.arguments) || {};
+    var nested = isPlainObject(args.variables);
+    var container = nested ? args.variables : args;
+    var shape = nested ? "variables" : "flat";
+    var vars = [];
+    Object.keys(container).forEach(function (k) {
+      if (k.charAt(0) === "_" || SYSTEM_KEYS[k]) return;
+      var v = container[k];
+      if (isPlainObject(v) || Array.isArray(v)) v = JSON.stringify(v);
+      if (v === null || v === undefined) v = "";
+      v = String(v);
+      vars.push({ name: k, value: v, jinja: isJinja(v) });
+    });
+    return { shape: shape, vars: vars, schema: readSchema(container) };
+  }
+
+  // Build the per-collection settings model from the Configuration steps of
+  // every playbook in the collection. One field per setting name, however many
+  // playbooks carry it; a field whose playbooks disagree is flagged `conflict`.
+  // playbooks: [{ uuid, name, stepUuid, config: readConfiguration(...) }]
+  function buildSettingsModel(playbooks) {
+    var byName = {};
+    var order = [];
+    var schemaByName = {};
+    var schemaOrder = [];
+    (playbooks || []).forEach(function (pb) {
+      var cfg = pb.config || { vars: [], schema: null };
+      (cfg.schema || []).forEach(function (s) {
+        if (!schemaByName[s.name]) { schemaByName[s.name] = s; schemaOrder.push(s.name); }
+      });
+      cfg.vars.forEach(function (v) {
+        if (!byName[v.name]) {
+          byName[v.name] = { name: v.name, holders: [] };
+          order.push(v.name);
+        }
+        byName[v.name].holders.push({
+          playbookUuid: pb.uuid, playbookName: pb.name, stepUuid: pb.stepUuid,
+          value: v.value, jinja: v.jinja, shape: cfg.shape
+        });
+      });
+    });
+    // Schema-declared settings come first, in schema order, even when no
+    // playbook has the var yet (they are then reported as missing).
+    // Schema settings sorted by their `order` (then first-seen); each step lists
+    // only the settings it carries, so the merge across steps is by name.
+    var names = schemaOrder.slice().sort(function (a, b) {
+      var oa = schemaByName[a].order, ob = schemaByName[b].order;
+      oa = typeof oa === "number" ? oa : 1e9; ob = typeof ob === "number" ? ob : 1e9;
+      return oa - ob;
+    });
+    order.forEach(function (n) { if (names.indexOf(n) < 0) names.push(n); });
+    var fields = names.map(function (name) {
+      var holder = byName[name] || { name: name, holders: [] };
+      var spec = schemaByName[name] || { name: name, kind: "text" };
+      var holders = holder.holders;
+      var jinjaAny = holders.some(function (h) { return h.jinja; });
+      var distinct = {};
+      holders.forEach(function (h) { distinct[h.value] = true; });
+      var values = Object.keys(distinct);
+      return {
+        name: name,
+        label: spec.label || name,
+        tooltip: spec.tooltip || "",
+        kind: spec.kind || "text",
+        spec: spec,
+        holders: holders,
+        missing: holders.length === 0,
+        readOnly: jinjaAny || !!spec.read_only,
+        visibleWhen: spec.visible_when || null,
+        conflict: values.length > 1,
+        shared: holders.length > 1,
+        value: holders.length ? holders[0].value : ""
+      };
+    });
+    return fields;
+  }
+
+  // Fields to show given the current values: a field with visible_when shows
+  // only while the named setting equals the given value.
+  // valueOf(name) returns the value in the form (draft or saved).
+  function visibleFields(fields, valueOf) {
+    return (fields || []).filter(function (f) {
+      var vw = f.visibleWhen;
+      if (!vw || !vw.setting) return true;
+      return String(valueOf(vw.setting)) === String(vw.equals);
+    });
+  }
+
+  // ----------------------------------------------------------- validation
+  var EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
+  var IPV4_RE = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+
+  // Returns an error string, or null when the value is acceptable.
+  function validateValue(spec, raw) {
+    var s = spec || {};
+    var v = raw === null || raw === undefined ? "" : String(raw);
+    if (isJinja(v)) return null; // read-only values are never edited, so never rejected here
+    if (s.required && v.trim() === "") return "A value is required.";
+    if (v.trim() === "") return null;
+    switch (s.kind) {
+      case "integer": {
+        if (!/^-?\d+$/.test(v.trim())) return "Enter a whole number.";
+        var n = parseInt(v, 10);
+        if (typeof s.min === "number" && n < s.min) return "Must be at least " + s.min + ".";
+        if (typeof s.max === "number" && n > s.max) return "Must be at most " + s.max + ".";
+        return null;
+      }
+      case "duration":
+        if (!/^\d+$/.test(v.trim())) return "Enter a whole number of " + (s.unit || "units") + ".";
+        return null;
+      case "boolean":
+        return /^(true|false)$/i.test(v.trim()) ? null : "Enter true or false.";
+      case "ipv4":
+        return IPV4_RE.test(v.trim()) ? null : "Enter an IPv4 address.";
+      case "email_list": {
+        var parts = v.split(/[,;]/).map(function (p) { return p.trim(); }).filter(Boolean);
+        var bad = parts.filter(function (p) { return !EMAIL_RE.test(p); });
+        return bad.length ? "Not an email address: " + bad[0] + "." : null;
+      }
+      case "select":
+        return (s.options || []).indexOf(v) >= 0 ? null : "Pick one of the listed options.";
+      default:
+        return null;
+    }
+  }
+
+  // ------------------------------------------------------------- save plan
+  // Changes: { name: newValue }. Returns one write per Configuration step that
+  // holds at least one changed name. Each write carries the FULL arguments
+  // object with only the changed keys replaced, so no other variable, system
+  // key or schema entry is touched. Jinja-valued holders are never written.
+  function planSettingsSave(model, changes) {
+    var writes = [];
+    var byStep = {};
+    (model || []).forEach(function (field) {
+      if (!Object.prototype.hasOwnProperty.call(changes, field.name)) return;
+      if (field.readOnly) return;
+      field.holders.forEach(function (h) {
+        if (h.jinja) return;
+        if (!byStep[h.stepUuid]) byStep[h.stepUuid] = { playbookUuid: h.playbookUuid, playbookName: h.playbookName, shape: h.shape, set: {}, before: {} };
+        byStep[h.stepUuid].set[field.name] = String(changes[field.name]);
+        byStep[h.stepUuid].before[field.name] = h.value;
+      });
+    });
+    Object.keys(byStep).forEach(function (stepUuid) {
+      var w = byStep[stepUuid];
+      writes.push({ stepUuid: stepUuid, playbookUuid: w.playbookUuid, playbookName: w.playbookName, shape: w.shape, set: w.set, before: w.before });
+    });
+    return writes;
+  }
+
+  // Arguments for a PUT: the step's current arguments with `set` applied.
+  function argumentsWithChanges(currentArgs, write) {
+    var args = JSON.parse(JSON.stringify(currentArgs || {}));
+    if (write.shape === "variables" && isPlainObject(args.variables)) {
+      Object.keys(write.set).forEach(function (k) { args.variables[k] = write.set[k]; });
+    } else {
+      Object.keys(write.set).forEach(function (k) { args[k] = write.set[k]; });
+    }
+    return args;
+  }
+
+  // Compare what the box holds after a save with what was written.
+  // Returns the list of names whose read-back value differs (empty = verified).
+  function verifyReadBack(write, readBackStep) {
+    var cfg = readConfiguration(readBackStep);
+    var got = {};
+    cfg.vars.forEach(function (v) { got[v.name] = v.value; });
+    return Object.keys(write.set).filter(function (k) { return got[k] !== String(write.set[k]); });
+  }
+
+  // ----------------------------------------------------------- step helpers
+  function uuidOfIri(iri) {
+    if (!iri) return null;
+    var m = IRI_RE.exec(String(iri));
+    return m ? m[2] : String(iri).split("/").pop() || null;
+  }
+
+  function moduleOfIri(iri) {
+    var m = IRI_RE.exec(String(iri || ""));
+    return m ? m[1] : null;
+  }
+
+  // Trigger kind from the trigger step's type name. Unknown names are returned
+  // as-is so the UI can show them rather than guessing.
+  var TRIGGER_KIND = {
+    "cybersponse.action": "manual",
+    "cybersponse.abstract_trigger": "manual",
+    "cybersponse.post_create": "on-create",
+    "cybersponse.post_update": "on-update",
+    "cybersponse.schedule": "schedule",
+    "cybersponse.api_call": "api"
+  };
+  function triggerKind(stepTypeName, parentWf) {
+    if (parentWf && parentWf !== "None") return "referenced";
+    return TRIGGER_KIND[stepTypeName] || stepTypeName || "unknown";
+  }
+
+  // ----------------------------------------------------------- run helpers
+  // Normalise one log row (live or historical). `ctx` carries what the request
+  // knew that the row does not: the playbook uuid it was filtered on.
+  function normalizeRun(row, ctx) {
+    var c = ctx || {};
+    var pk = null;
+    var at = row["@id"] || "";
+    var m = /\/workflows\/(\d+)\/?$/.exec(at);
+    if (m) pk = m[1];
+    if (!pk && row.pk !== undefined) pk = String(row.pk);
+    var created = row.created || null;
+    var modified = row.modified || null;
+    var durationMs = null;
+    if (created && modified) {
+      var d = Date.parse(modified) - Date.parse(created);
+      if (!isNaN(d) && d >= 0) durationMs = d;
+    }
+    var parent = row.parent_wf && row.parent_wf !== "None" ? String(row.parent_wf) : null;
+    return {
+      pk: pk,
+      name: row.name || c.playbookName || "",
+      playbookUuid: c.playbookUuid || uuidOfIri(row.template_iri) || null,
+      status: String(row.status || "unknown"),
+      error: row.error_message || (row.result && row.result.error) || null,
+      created: created,
+      modified: modified,
+      durationMs: durationMs,
+      parentPk: parent,
+      source: c.source || (at.indexOf("historical") >= 0 ? "historical" : "live"),
+      trigger: c.trigger || (parent ? "referenced" : "unknown")
+    };
+  }
+
+  function isTerminal(status) {
+    return /^(finished|failed|terminated|success|error|skipped)$/i.test(String(status || ""));
+  }
+
+  // Keep the first occurrence per pk; later duplicates (live + historical) are dropped.
+  function dedupeRuns(runs) {
+    var seen = {};
+    return runs.filter(function (r) {
+      var key = r.pk || (r.name + "|" + r.created);
+      if (seen[key]) return false;
+      seen[key] = true;
+      return true;
+    });
+  }
+
+  function sortRunsNewestFirst(runs) {
+    return runs.slice().sort(function (a, b) {
+      return String(b.modified || b.created || "").localeCompare(String(a.modified || a.created || ""));
+    });
+  }
+
+  // Run detail -> step list with the first failed step and its error.
+  function summarizeSteps(runDetail) {
+    var steps = (runDetail && runDetail.steps) || [];
+    var out = steps.map(function (s) {
+      return {
+        name: s.name || "",
+        status: String(s.status || ""),
+        started: s.started || null,
+        completed: s.completed || null,
+        result: s.result,
+        error: s.status === "failed" ? errorText(s.result) : null
+      };
+    });
+    var failed = out.filter(function (s) { return s.status === "failed"; })[0] || null;
+    return { steps: out, failedStep: failed ? failed.name : null, failedError: failed ? failed.error : null };
+  }
+
+  function errorText(result) {
+    if (result === null || result === undefined) return null;
+    if (typeof result === "string") return result;
+    if (isPlainObject(result)) {
+      var e = result.error || result.message || result.err || (result.data && (result.data.error || result.data.message));
+      if (e) return typeof e === "string" ? e : JSON.stringify(e);
+    }
+    return null;
+  }
+
+  // Input records of a run: env.input.records (IRI strings or objects with @id).
+  // Notrigger/record-action runs carry the record IRIs in the trigger step's
+  // result (`records`); env.input.records is empty for them.
+  function inputRecordRefs(runDetail) {
+    var env = (runDetail && runDetail.env) || {};
+    var recs = (env.input && env.input.records) || [];
+    if (!Array.isArray(recs)) recs = [recs];
+    ((runDetail && runDetail.steps) || []).forEach(function (s) {
+      var r = s && s.result && s.result.records;
+      if (Array.isArray(r)) recs = recs.concat(r);
+    });
+    var out = [];
+    var seenIri = {};
+    recs.forEach(function (r) {
+      var iri = typeof r === "string" ? r : (r && r["@id"]);
+      if (!iri || !moduleOfIri(iri) || seenIri[iri]) return;
+      seenIri[iri] = true;
+      out.push({ iri: iri, module: moduleOfIri(iri), uuid: uuidOfIri(iri), action: "input", step: null });
+    });
+    return out;
+  }
+
+  function collectRecordIris(value, depth, out) {
+    if (depth > 4 || value === null || value === undefined) return out;
+    if (typeof value === "string") {
+      if (moduleOfIri(value) && !/^\/api\/3\/(workflows|workflow_steps|workflow_collections)\//.test(value)) out.push(value);
+      return out;
+    }
+    if (Array.isArray(value)) {
+      value.forEach(function (v) { collectRecordIris(v, depth + 1, out); });
+      return out;
+    }
+    if (isPlainObject(value)) {
+      if (typeof value["@id"] === "string" && moduleOfIri(value["@id"]) && !/^\/api\/3\/(workflows|workflow_steps|workflow_collections)\//.test(value["@id"])) {
+        out.push(value["@id"]);
+      }
+      Object.keys(value).forEach(function (k) {
+        if (k !== "@id") collectRecordIris(value[k], depth + 1, out);
+      });
+    }
+    return out;
+  }
+
+  // Records a run created or updated, from the result of its create_record /
+  // update_record steps. `stepKinds` maps step name -> "create" | "update" (from
+  // the playbook's own step definitions). Only IRIs found in the step result are
+  // used; a step whose result carries no @id contributes nothing.
+  // The record a create/update step produced: its top-level @id (or data.@id).
+  // Nested @ids in the result are payload (picklists, owners), not the record.
+  function createdIriOf(result) {
+    var out = [];
+    var cands = [result && result["@id"], result && result.data && result.data["@id"]];
+    cands.forEach(function (iri) {
+      if (typeof iri === "string" && moduleOfIri(iri) && !/^\/api\/3\/(workflows|workflow_steps|workflow_collections)\//.test(iri) && out.indexOf(iri) < 0) out.push(iri);
+    });
+    return out;
+  }
+
+  function outputRecordRefs(runDetail, stepKinds) {
+    var out = [];
+    var seen = {};
+    ((runDetail && runDetail.steps) || []).forEach(function (s) {
+      var kind = stepKinds && stepKinds[s.name];
+      if (!kind || s.status === "skipped") return;
+      createdIriOf(s.result).forEach(function (iri) {
+        var key = kind + "|" + iri;
+        if (seen[key]) return;
+        seen[key] = true;
+        out.push({ iri: iri, module: moduleOfIri(iri), uuid: uuidOfIri(iri), action: kind === "create" ? "created" : "updated", step: s.name });
+      });
+    });
+    return out;
+  }
+
+  // Map a playbook's step definitions to create/update kinds by step type name.
+  function stepKindsFromDefinitions(steps) {
+    var kinds = {};
+    (steps || []).forEach(function (s) {
+      var t = String((s.stepType && (s.stepType.name || s.stepType.displayName)) || "").toLowerCase().replace(/[\s_]/g, "");
+      if (t === "createrecord" || t === "insertdata") kinds[s.name] = "create";
+      else if (t === "updaterecord" || t === "updatedata") kinds[s.name] = "update";
+    });
+    return kinds;
+  }
+
+  // Merge record refs across runs: one row per (iri, action), newest run first.
+  // One row per record: a record created and later updated by runs is one row
+  // whose `actions` lists every way the runs touched it. Keyed by IRI so the
+  // row's test id and selection stay unique.
+  function aggregateRecords(perRun) {
+    var map = {};
+    var rows = [];
+    perRun.forEach(function (run) {
+      (run.records || []).forEach(function (r) {
+        var key = r.iri;
+        if (!map[key]) {
+          map[key] = { iri: r.iri, module: r.module, uuid: r.uuid, action: r.action, actions: [], runs: [] };
+          rows.push(map[key]);
+        }
+        var row = map[key];
+        if (row.actions.indexOf(r.action) < 0) row.actions.push(r.action);
+        row.action = row.actions.join(", ");
+        if (row.runs.indexOf(run.pk) < 0) row.runs.push(run.pk);
+      });
+    });
+    return rows;
+  }
+
+  // ------------------------------------------------------------ inbox
+  // Two list queries (unauthenticated_input off and on) merged on id. Each row
+  // keeps the flag it was listed under, because retrieve/resume need that flag.
+  function mergeInbox(lists) {
+    var byId = {};
+    var out = [];
+    (lists || []).forEach(function (l) {
+      (l.rows || []).forEach(function (row) {
+        var id = String(row.id);
+        if (byId[id]) {
+          if (byId[id].listedUnder.indexOf(l.unauthenticated) < 0) byId[id].listedUnder.push(l.unauthenticated);
+          return;
+        }
+        byId[id] = { id: id, row: row, listedUnder: [l.unauthenticated] };
+        out.push(byId[id]);
+      });
+    });
+    return out;
+  }
+
+  // The flag to open a row with: the one it was listed under (first listing wins).
+  function openFlag(entry) {
+    return entry.listedUnder[0] === true;
+  }
+
+  // Options from a retrieve_wfinput payload: [{ label, step_iri, primary }].
+  function inputOptions(full) {
+    var rm = (full && full.response_mapping) || {};
+    var opts = rm.options || [];
+    return opts.map(function (o) {
+      return { label: o.option || o.label || o.name || "", stepIri: o.step_iri || o.stepIri || "", primary: !!o.primary };
+    });
+  }
+
+  // Prompt title: the schema title (the step's title:), not the step name.
+  function inputTitle(full) {
+    var sch = full && full.input && full.input.schema;
+    return (sch && sch.title) || (full && full.title) || "";
+  }
+
+  // Input fields a manual input declares: input.schema.inputVariables (the
+  // live shape) or input.variables / custom_fields (fallbacks).
+  function inputVariablesOf(full) {
+    var sch = full && full.input && full.input.schema;
+    var vars = (sch && sch.inputVariables) || (full && full.input && full.input.variables) || [];
+    return Array.isArray(vars) ? vars : [];
+  }
+
+  // Shared field definitions across many inputs: keyed by variable name, the
+  // type of the first input that declares it. A field with differing types
+  // across rows is left out (bulk values would be ambiguous).
+  function sharedInputFields(fulls) {
+    var fields = {};
+    var clash = {};
+    (fulls || []).forEach(function (full) {
+      inputVariablesOf(full).forEach(function (v) {
+        var name = v.name || v.variable;
+        if (!name) return;
+        var type = v.formType || v.type || "text";
+        if (fields[name] && fields[name].type !== type) clash[name] = true;
+        if (!fields[name]) fields[name] = { name: name, type: type, label: v.label || v.title || name, options: v.options || null };
+      });
+    });
+    return Object.keys(fields).filter(function (n) { return !clash[n]; }).map(function (n) { return fields[n]; });
+  }
+
+  // ------------------------------------------------------------ history
+  // History comes from the platform audit log (POST /api/gateway/audit/
+  // activities, entityUuid = a Configuration step). Every save is an Update of
+  // that step and the audit row carries arguments.oldData / newData, so the
+  // from -> to values are read back with no writes of our own.
+  function historyFromAudit(items, playbookByStep) {
+    var out = [];
+    (items || []).forEach(function (it) {
+      var data = it && it.data;
+      var args = data && data.arguments;
+      if (!args || !args.oldData || !args.newData) return;
+      var oldD = args.oldData, newD = args.newData;
+      var names = {};
+      Object.keys(oldD).concat(Object.keys(newD)).forEach(function (k) { names[k] = true; });
+      var changes = Object.keys(names).filter(function (k) {
+        return String(oldD[k]) !== String(newD[k]) && k.charAt(0) !== "_" && !SYSTEM_KEYS[k];
+      }).map(function (k) {
+        return { name: k, from: oldD[k] === undefined ? "" : String(oldD[k]), to: newD[k] === undefined ? "" : String(newD[k]) };
+      });
+      if (!changes.length) return;
+      var pb = (playbookByStep && playbookByStep[it.entityUuid]) || null;
+      out.push({
+        id: it.id,
+        at: it.transactionDate ? new Date(it.transactionDate).toISOString() : null,
+        user: it.user || "unknown",
+        playbook: pb,
+        changes: changes
+      });
+    });
+    return out.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
+  }
+
+  // ------------------------------------------------------------ paging
+  function pageOf(items, page, size) {
+    var s = Math.max(1, size || 25);
+    var total = (items || []).length;
+    var pages = Math.max(1, Math.ceil(total / s));
+    var p = Math.min(Math.max(1, page || 1), pages);
+    return { page: p, pages: pages, total: total, rows: (items || []).slice((p - 1) * s, p * s) };
+  }
+
+  var api = {
+    SCHEMA_VAR: SCHEMA_VAR,
+    isJinja: isJinja,
+    readSchema: readSchema,
+    readConfiguration: readConfiguration,
+    buildSettingsModel: buildSettingsModel,
+    visibleFields: visibleFields,
+    validateValue: validateValue,
+    planSettingsSave: planSettingsSave,
+    argumentsWithChanges: argumentsWithChanges,
+    verifyReadBack: verifyReadBack,
+    uuidOfIri: uuidOfIri,
+    moduleOfIri: moduleOfIri,
+    triggerKind: triggerKind,
+    normalizeRun: normalizeRun,
+    isTerminal: isTerminal,
+    dedupeRuns: dedupeRuns,
+    sortRunsNewestFirst: sortRunsNewestFirst,
+    summarizeSteps: summarizeSteps,
+    inputRecordRefs: inputRecordRefs,
+    outputRecordRefs: outputRecordRefs,
+    stepKindsFromDefinitions: stepKindsFromDefinitions,
+    aggregateRecords: aggregateRecords,
+    mergeInbox: mergeInbox,
+    openFlag: openFlag,
+    inputOptions: inputOptions,
+    sharedInputFields: sharedInputFields,
+    inputTitle: inputTitle,
+    inputVariablesOf: inputVariablesOf,
+    historyFromAudit: historyFromAudit,
+    pageOf: pageOf
+  };
+
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  if (root) root.pcp = api;
+})(typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : this));
