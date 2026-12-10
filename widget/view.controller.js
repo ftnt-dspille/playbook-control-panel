@@ -50,7 +50,9 @@
     $scope.canSave = canUpdatePlaybooks();
     $scope.settings = { fields: [], drafts: {}, errors: {}, writes: [], result: null, saving: false };
     $scope.actions = { rows: [], busy: {}, last: {} };
-    $scope.runs = { rows: [], page: 1, filter: { playbook: "all", status: "", days: 0 }, busy: false, open: null, children: [] };
+    // days is the select's model: its options are strings ("0", "1", ...), so the
+    // default must be a string too or the select shows blank.
+    $scope.runs = { rows: [], page: 1, filter: { playbook: "all", status: "", days: "0" }, busy: false, open: null, children: [] };
     $scope.records = { rows: [], selected: {}, field: null, value: "", busy: false, sample: 0, result: null, byModule: {} };
     $scope.inputs = { rows: [], selected: {}, options: [], optionStep: null, values: {}, fields: [], busy: false, result: null, scope: "" };
     $scope.history = { entries: [], busy: false, error: null };
@@ -312,7 +314,8 @@
         var all = [];
         lists.forEach(function (l) { if (l && !l.error) all = all.concat(l); });
         all = pcp.sortRunsNewestFirst(pcp.dedupeRuns(all));
-        var cutoff = $scope.runs.filter.days ? Date.now() - $scope.runs.filter.days * 86400000 : 0;
+        var days = Number($scope.runs.filter.days) || 0;
+        var cutoff = days ? Date.now() - days * 86400000 : 0;
         if (cutoff) all = all.filter(function (r) { return Date.parse(r.modified || r.created || 0) >= cutoff; });
         $scope.runs.rows = all.slice(0, RUN_PAGE * page);
         $scope.runs.hasMore = all.length > RUN_PAGE * page;
@@ -356,7 +359,7 @@
       $scope.records.busy = true;
       // Use the Runs rows only when they cover the whole collection; a filtered
       // Runs view would otherwise hide the other playbooks' records.
-      var unfiltered = $scope.runs.filter.playbook === "all" && !$scope.runs.filter.status && !$scope.runs.filter.days;
+      var unfiltered = $scope.runs.filter.playbook === "all" && !$scope.runs.filter.status && !Number($scope.runs.filter.days);
       var sampleRuns = unfiltered ? $scope.runs.rows.slice(0, RECORD_RUN_SAMPLE) : [];
       var sampleSource = sampleRuns.length ? $q.when(sampleRuns) : loadRunSample();
       return sampleSource.then(function (sample) {

@@ -206,3 +206,13 @@ describe("playbook control panel email_list save", () => {
     expect(s.settings.result.ok).toBe(true);
   });
 });
+
+describe("playbook control panel runs filter", () => {
+  test("the days filter defaults to a string that matches a select option (Any time)", () => {
+    const p = makePlatform();
+    const ctx = setup(p, true);
+    settle(ctx);
+    expect(ctx.$scope.runs.filter.days).toBe("0");
+    expect(ctx.$scope.runs.filter.days).toEqual(expect.any(String));
+  });
+});
