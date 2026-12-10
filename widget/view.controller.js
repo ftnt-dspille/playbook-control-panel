@@ -322,9 +322,12 @@
       var base = source === "live" ? "/api/wf/api/workflows/log_list/" : "/api/wf/api/historical-workflows/";
       var req = source === "live" ? post(base + qs, {}) : get(base + qs);
       return req.then(function (resp) {
+        // The server does not always apply the status parameter, so the list is
+        // narrowed here as well.
+        var want = $scope.runs.filter.status;
         return members(resp).map(function (r) {
           return pcp.normalizeRun(r, { playbookUuid: pb.uuid, playbookName: pb.name, source: source, trigger: pb.kind });
-        });
+        }).filter(function (r) { return !want || r.status === want; });
       }).catch(function () { return []; });
     }
 
