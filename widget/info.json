@@ -2,7 +2,7 @@
   "name": "playbookControlPanel",
   "title": "Playbook Control Panel",
   "subTitle": "Change a playbook collection's settings, run its actions and watch its runs without the designer.",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "published_date": 1765324800,
   "releaseNotes": "Initial release: settings, actions, runs, records, manual inputs, change history.",
   "development": true,

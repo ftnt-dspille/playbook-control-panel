@@ -27,11 +27,11 @@
 (function () {
   angular
     .module("cybersponse")
-    .controller("playbookControlPanel104DevCtrl", playbookControlPanel104DevCtrl);
+    .controller("playbookControlPanel105DevCtrl", playbookControlPanel105DevCtrl);
 
-  playbookControlPanel104DevCtrl.$inject = ["$scope", "config", "$http", "$q", "$timeout", "$window", "$injector", "$uibModal"];
+  playbookControlPanel105DevCtrl.$inject = ["$scope", "config", "$http", "$q", "$timeout", "$window", "$injector", "$uibModal"];
 
-  function playbookControlPanel104DevCtrl($scope, config, $http, $q, $timeout, $window, $injector, $uibModal) {
+  function playbookControlPanel105DevCtrl($scope, config, $http, $q, $timeout, $window, $injector, $uibModal) {
     var pcp = $window.pcp;
     var PANELS = ["readiness", "settings", "actions", "runs", "records", "inputs", "history"];
     var RUN_PAGE = 25;
