@@ -1105,6 +1105,7 @@
           });
         }).then(function (replies) { return pcp.healthVerdict(replies); });
       }
+      if (!(conn.configs || []).length) return $q.when({ state: "fail", detail: "No configuration yet" });
       return post("/api/integration/execute/", {
         connector: it.connector, operation: it.operation, version: version || "", config: "", params: it.params || {}
       }).then(function (resp) { return pcp.actionVerdict(it, resp); })
@@ -1136,7 +1137,10 @@
     // A fix button is shown while the check fails and the fix is one this widget does.
     $scope.readinessCanFix = function (it) {
       var t = it.fix && it.fix.type;
-      return (t === "set-default" || t === "run") && $scope.readinessResult(it).state === "fail";
+      var r = $scope.readinessResult(it);
+      if (r.state !== "fail") return false;
+      if (t === "set-default") return !!r.target;
+      return t === "run";
     };
     // The reason a control is off, shown as its tooltip; empty when it may be used.
     $scope.readinessBlocked = function (it) {

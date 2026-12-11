@@ -801,6 +801,14 @@ describe("cheap evaluation", () => {
     expect(pcp.evaluateCheap(decl, { records: { b: { error: "boom" } } }).state).toBe("error");
   });
 
+  test("a record check with min needs that many records", () => {
+    const decl = { id: "d", kind: "record_exists", min: 3 };
+    const fail = pcp.evaluateCheap(decl, { records: { d: { count: 2 } } });
+    expect(fail.state).toBe("fail");
+    expect(fail.detail).toBe("2 of 3 needed");
+    expect(pcp.evaluateCheap(decl, { records: { d: { count: 3 } } }).state).toBe("pass");
+  });
+
   test("a setting check fails on the example value, a differing value and an empty one", () => {
     const decl = { id: "e", kind: "setting_changed", setting: "soc_admin_emails", not: ["soc@example.com"] };
     const field = (over) => Object.assign({ name: "soc_admin_emails", value: "ops@corp.test", holders: [{}], missing: false, conflict: false }, over);

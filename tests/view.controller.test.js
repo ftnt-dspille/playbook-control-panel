@@ -502,7 +502,7 @@ const READY_CTRL_DECL = {
 
 function readinessPlatform(opts) {
   const o = Object.assign({ defaultFlag: false, masked: false, healthStatus: "Available", recordCount: 0 }, opts || {});
-  const conn = { id: 4, name: "conn-a", version: "1.2.0", configuration: [{ config_id: "c1", name: "Prod", default: o.defaultFlag }] };
+  const conn = { id: 4, name: "conn-a", version: "1.2.0", configuration: o.noConfig ? [] : [{ config_id: "c1", name: "Prod", default: o.defaultFlag }] };
   const record = { id: 7, name: "Prod", connector: 4, connector_version: "1.2.0", config_id: "c1", teams: [], agent: null,
     config: { server: "fsr.example.com", token: o.masked ? "NULL" : "real-token" } };
   const extraRoutes = [
@@ -557,6 +557,16 @@ describe("readiness panel", () => {
     expect(countCalls(p, "GET", "/api/integration/connectors/healthcheck/")).toBe(1);
     expect(ctx.$scope.readinessResult({ id: "conn:conn-a:health" }).state).toBe("pass");
     expect(window.sessionStorage.getItem("pcp.readiness.cccccccc-0000-4000-8000-0000000000c1")).not.toBeNull();
+  });
+
+  test("a connector with no configuration offers no Set as default", () => {
+    const p = readyPlatform({ noConfig: true });
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    const item = s.readiness.items.filter((i) => i.id === "conn:conn-a:default")[0];
+    expect(s.readinessResult(item)).toMatchObject({ state: "fail", detail: "No configuration yet" });
+    expect(s.readinessCanFix(item)).toBe(false);
   });
 
   test("Re-check runs the healthcheck again", () => {

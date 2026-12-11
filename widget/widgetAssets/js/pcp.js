@@ -1223,6 +1223,7 @@
     }
     if (c.kind === "record_exists") {
       item.module = c.module; item.where = isPlainObject(c.where) ? c.where : {};
+      item.min = (typeof c.min === "number" && c.min >= 1) ? Math.floor(c.min) : 1;
     }
     if (c.kind === "setting_changed") {
       item.setting = c.setting; item.not = Array.isArray(c.not) ? c.not : []; item.target = "settings";
@@ -1407,7 +1408,10 @@
         var rc = (c.records || {})[item.id];
         if (!rc) return verdict("pending", "");
         if (rc.error) return verdict("error", rc.error);
-        return rc.count > 0 ? verdict("pass", "Found") : verdict("fail", "Not found");
+        var need = item.min || 1;
+        if (need === 1) return rc.count > 0 ? verdict("pass", "Found") : verdict("fail", "Not found");
+        return rc.count >= need ? verdict("pass", rc.count + " found")
+          : verdict("fail", rc.count + " of " + need + " needed");
       }
       case "setting_changed": {
         var f = (c.fields || {})[item.setting];
