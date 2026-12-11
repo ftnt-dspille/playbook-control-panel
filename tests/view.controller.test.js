@@ -47,6 +47,7 @@ function makePlatform(opts) {
     ["PUT", "/api/3/workflow_steps/" + STEP_B, (url, body) => { state.stepB.arguments = body.arguments; return state.stepB; }],
     ["POST", "/api/gateway/audit/activities", (url, body) => ({ content: state.audit.filter((a) => a.entityUuid === body.entityUuid) })]
   ];
+  (o.extraRoutes || []).forEach((r) => routes.unshift(r));
   function fake(method, url, body) {
     calls.push({ method, url, body: body === undefined ? null : JSON.parse(JSON.stringify(body)) });
     const path = url.split("?")[0];
@@ -481,5 +482,236 @@ describe("start-form fields gate Run", () => {
     row.fields.find((f) => f.name === "attacker_ip").value = "198.51.100.7";   // typed: no change method call
     settle(ctx);
     expect(row.errors.attacker_ip).toBeFalsy();
+  });
+});
+
+// ----------------------------------------------------------------- readiness
+// The Readiness panel's controller: the cheap batch, the slow checks through the
+// session cache, the default-flag write, manual ticks and the wizard. The fake
+// platform keeps the connector's default flag so a re-read shows what the box holds.
+const READY_CTRL_DECL = {
+  v: 1,
+  connectors: [{ name: "conn-a", configs: [] }],
+  checks: [
+    { id: "taxii", kind: "system_setting", label: "TAXII enabled", setting: "taxii", path: "status.enabled", equals: true, fix: "link" },
+    { id: "feed", kind: "record_exists", label: "Block dataset", module: "system_queries", where: { name: "Block" }, fix: { run: "Alpha" } },
+    { id: "group", kind: "setting_changed", label: "Group changed", setting: "sase_group", not: ["G-example"] },
+    { id: "fgt", kind: "manual", label: "FortiGate feed set", help: "Set the URL on the FortiGate" }
+  ]
+};
+
+function readinessPlatform(opts) {
+  const o = Object.assign({ defaultFlag: false, masked: false, healthStatus: "Available", recordCount: 0 }, opts || {});
+  const conn = { id: 4, name: "conn-a", version: "1.2.0", configuration: [{ config_id: "c1", name: "Prod", default: o.defaultFlag }] };
+  const record = { id: 7, name: "Prod", connector: 4, connector_version: "1.2.0", config_id: "c1", teams: [], agent: null,
+    config: { server: "fsr.example.com", token: o.masked ? "NULL" : "real-token" } };
+  const extraRoutes = [
+    ["GET", "/api/integration/connectors/", () => ({ status: "ok", totalItems: 1, data: [conn] })],
+    ["GET", "/api/integration/connectors/healthcheck/conn-a/1.2.0/", () => ({ name: "conn-a", status: o.healthStatus, message: "probe" })],
+    ["GET", "/api/integration/configuration/c1/", () => Object.assign({}, record, { default: conn.configuration[0].default })],
+    ["PUT", "/api/integration/configuration/c1/", (url, body) => { conn.configuration[0].default = body.default; return body; }],
+    ["GET", "/api/3/system_settings", () => ({ "hydra:member": [{ name: "TAXII", publicValues: { status: { enabled: true } } }] })],
+    ["POST", "/api/query/system_queries", () => ({ "hydra:totalItems": o.recordCount })],
+    ["POST", "/api/triggers/1/notrigger/" + PB_A, () => ({ status: "ok" })]
+  ];
+  return { extraRoutes, conn };
+}
+
+function readyPlatform(opts) {
+  const r = readinessPlatform(opts);
+  const decl = JSON.stringify(READY_CTRL_DECL);
+  // Alpha (manual, the one with the setup run) declares the readiness; Beta is on-create.
+  return Object.assign(makePlatform({ stepArgsA: { sase_group: "G1", threshold: "5", _readiness: decl, _readiness_state: "{}" }, extraRoutes: r.extraRoutes }), { conn: r.conn });
+}
+
+function countCalls(p, method, prefix) {
+  return p.calls.filter((c) => c.method === method && c.url.split("?")[0].indexOf(prefix) === 0).length;
+}
+
+describe("readiness panel", () => {
+  beforeEach(() => { window.sessionStorage.clear(); });
+
+  test("the tab label counts the passing checks; the healthcheck runs after the cheap batch", () => {
+    const p = readyPlatform();
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    // conn-a config + default, TAXII, group pass; the feed and the manual tick fail; healthcheck passes.
+    expect(s.readiness.items.map((i) => i.id)).toEqual(["conn:conn-a:config", "conn:conn-a:default", "conn:conn-a:health", "taxii", "feed", "group", "fgt"]);
+    expect(s.tabLabel("readiness")).toBe("Readiness 4/7");
+    expect(s.tabBadge("settings")).toBe("3");
+    expect(s.readinessResult({ id: "conn:conn-a:health" }).state).toBe("pass");
+    const settingsAt = p.calls.findIndex((c) => c.method === "GET" && c.url.indexOf("/api/3/system_settings") === 0);
+    const healthAt = p.calls.findIndex((c) => c.method === "GET" && c.url.indexOf("/healthcheck/") >= 0);
+    expect(settingsAt).toBeGreaterThan(-1);
+    expect(healthAt).toBeGreaterThan(settingsAt);
+  });
+
+  test("a second load inside five minutes reads the healthcheck from the session cache", () => {
+    const p = readyPlatform();
+    const ctx = setup(p, true);
+    settle(ctx);
+    expect(countCalls(p, "GET", "/api/integration/connectors/healthcheck/")).toBe(1);
+    ctx.$scope.loadReadiness({});
+    settle(ctx);
+    expect(countCalls(p, "GET", "/api/integration/connectors/healthcheck/")).toBe(1);
+    expect(ctx.$scope.readinessResult({ id: "conn:conn-a:health" }).state).toBe("pass");
+    expect(window.sessionStorage.getItem("pcp.readiness.cccccccc-0000-4000-8000-0000000000c1")).not.toBeNull();
+  });
+
+  test("Re-check runs the healthcheck again", () => {
+    const p = readyPlatform();
+    const ctx = setup(p, true);
+    settle(ctx);
+    ctx.$scope.loadReadiness({ force: true });
+    settle(ctx);
+    expect(countCalls(p, "GET", "/api/integration/connectors/healthcheck/")).toBe(2);
+  });
+
+  test("Set as default reads the record, writes only the default flag, then re-reads the box", () => {
+    const p = readyPlatform({ defaultFlag: false });
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    const item = s.readiness.items.filter((i) => i.id === "conn:conn-a:default")[0];
+    expect(s.readinessResult(item).state).toBe("fail");
+    expect(s.readinessCanFix(item)).toBe(true);
+    s.readinessFix(item);
+    settle(ctx);
+    const put = p.calls.filter((c) => c.method === "PUT" && c.url === "/api/integration/configuration/c1/")[0];
+    expect(put.body.default).toBe(true);
+    expect(put.body.config).toEqual({ server: "fsr.example.com", token: "real-token" });
+    expect(put.body.name).toBe("Prod");
+    expect(s.readinessResult(item).state).toBe("pass");
+    expect(s.readiness.notes[item.id]).toBe("Set as default.");
+  });
+
+  test("Set as default is refused when the stored secret came back masked: nothing is written", () => {
+    const p = readyPlatform({ defaultFlag: false, masked: true });
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    const item = s.readiness.items.filter((i) => i.id === "conn:conn-a:default")[0];
+    s.readinessFix(item);
+    settle(ctx);
+    expect(p.calls.some((c) => c.method === "PUT" && c.url.indexOf("/api/integration/configuration/") === 0)).toBe(false);
+    expect(s.readiness.notes[item.id]).toMatch(/masked/);
+  });
+
+  test("Set as default is disabled with a reason without connector permission", () => {
+    const p = readyPlatform({ defaultFlag: false });
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    s.canFixConnectors = false;
+    const item = s.readiness.items.filter((i) => i.id === "conn:conn-a:default")[0];
+    expect(s.readinessBlocked(item)).toMatch(/connector configurations/);
+    s.readinessFix(item);
+    settle(ctx);
+    expect(p.calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  test("a manual tick writes _readiness_state on the declaring step, keeps the other arguments, and reads back", () => {
+    const p = readyPlatform();
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    const item = s.readiness.items.filter((i) => i.id === "fgt")[0];
+    s.readinessTick(item);
+    settle(ctx);
+    const put = p.calls.filter((c) => c.method === "PUT" && c.url === "/api/3/workflow_steps/" + STEP_A)[0];
+    expect(put.body.arguments.sase_group).toBe("G1");
+    expect(put.body.arguments.threshold).toBe("5");
+    expect(put.body.arguments._readiness).toBeDefined();
+    const state = JSON.parse(put.body.arguments._readiness_state);
+    expect(Object.keys(state)).toEqual(["fgt"]);
+    expect(state.fgt.by).toBe("tester");
+    expect(s.readinessResult(item).state).toBe("pass");
+    // Ticking again clears it.
+    s.readinessTick(item);
+    settle(ctx);
+    expect(s.readinessResult(item).state).toBe("fail");
+  });
+
+  test("a manual tick is refused without playbook update permission and writes nothing", () => {
+    const p = readyPlatform();
+    const ctx = setup(p, false);
+    settle(ctx);
+    const s = ctx.$scope;
+    const item = s.readiness.items.filter((i) => i.id === "fgt")[0];
+    expect(s.readinessBlocked(item)).toMatch(/permission/);
+    s.readinessTick(item);
+    settle(ctx);
+    expect(p.calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  test("a settings save keeps the readiness vars in the arguments it writes", () => {
+    const p = readyPlatform();
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    s.readinessTick(s.readiness.items.filter((i) => i.id === "fgt")[0]);
+    settle(ctx);
+    s.settings.drafts.sase_group = "G2";
+    s.saveSettings();
+    settle(ctx);
+    const put = p.calls.filter((c) => c.method === "PUT" && c.url === "/api/3/workflow_steps/" + STEP_A).slice(-1)[0];
+    expect(put.body.arguments.sase_group).toBe("G2");
+    expect(JSON.parse(put.body.arguments._readiness_state).fgt).toBeDefined();
+    expect(put.body.arguments._readiness).toBeDefined();
+  });
+
+  test("the wizard stops on the first open check, holds it when Next finds it still failing, and advances once it passes", () => {
+    const p = readyPlatform({ defaultFlag: false });
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    s.openWizard();
+    expect(s.wizardItem().id).toBe("conn:conn-a:default");
+    s.wizardNext(false);
+    settle(ctx);
+    expect(s.wizardItem().id).toBe("conn:conn-a:default");
+    expect(s.wizard.message).toMatch(/Still not set/);
+    p.conn.configuration[0].default = true;
+    s.wizardNext(false);
+    settle(ctx);
+    expect(s.wizardItem().id).toBe("conn:conn-a:health");
+  });
+
+  test("the wizard's Skip moves on without a re-check, and Ready appears only when nothing is open", () => {
+    const p = readyPlatform({ defaultFlag: true, recordCount: 0 });
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    s.openWizard();
+    expect(s.wizardItem().id).toBe("feed");
+    s.wizardNext(true);
+    expect(s.wizardItem().id).toBe("group");
+    expect(s.wizardDone()).toBe(false);
+    expect(s.wizardOpenItems().map((i) => i.id)).toEqual(["feed", "fgt"]);
+  });
+
+  test("a record check's run fix starts the named manual playbook and says so until the record appears", () => {
+    const p = readyPlatform({ defaultFlag: true, recordCount: 0 });
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    const item = s.readiness.items.filter((i) => i.id === "feed")[0];
+    expect(s.readinessCanFix(item)).toBe(true);
+    s.readinessFix(item);
+    settle(ctx);
+    expect(p.calls.some((c) => c.method === "POST" && c.url === "/api/triggers/1/notrigger/" + PB_A)).toBe(true);
+    expect(s.readiness.notes[item.id]).toMatch(/Re-check when the run finishes/);
+  });
+
+  test("a playbook with no readiness declaration shows an empty checklist and asks the box for nothing", () => {
+    const p = makePlatform();
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    expect(s.readiness.items).toEqual([]);
+    expect(s.tabLabel("readiness")).toBe("Readiness");
+    expect(p.calls.some((c) => c.url.indexOf("/api/integration/connectors/") === 0)).toBe(false);
+    expect(p.calls.some((c) => c.url.indexOf("/api/3/system_settings") === 0)).toBe(false);
   });
 });

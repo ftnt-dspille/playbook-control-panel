@@ -13,6 +13,7 @@
   editPlaybookControlPanel104DevCtrl.$inject = ["$scope", "$uibModalInstance", "config", "$http"];
 
   var ALL_PANELS = [
+    { id: "readiness", label: "Readiness" },
     { id: "settings", label: "Settings" },
     { id: "actions", label: "Actions" },
     { id: "runs", label: "Runs" },

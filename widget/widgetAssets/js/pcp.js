@@ -1094,6 +1094,417 @@
     return { page: p, pages: pages, total: total, rows: (items || []).slice((p - 1) * s, p * s) };
   }
 
+  // ------------------------------------------------------------ readiness
+  // Wire contract (fsrpb emits it, this widget only reads it). Each playbook's
+  // Configuration step may carry `_readiness`, a JSON string:
+  //   {"v":1,"connectors":[{"name","version"|null,"configs":[names]}],
+  //    "checks":[{id,kind,label,help?,after?,fix?,cost?, ...kind fields}]}
+  // Manual ticks live in `_readiness_state` on the same step: {id:{by,at}}.
+  // Both are `_` vars, so the settings adapter never shows them, and a save
+  // writes the whole arguments object back, so they survive it.
+  var READINESS_VAR = "_readiness";
+  var READINESS_STATE_VAR = "_readiness_state";
+  var READINESS_TTL_MS = 5 * 60 * 1000;
+  var READINESS_KINDS = {
+    system_setting: true, record_exists: true, setting_changed: true, connector_action: true, manual: true
+  };
+  // Items the widget makes itself from each connector in `connectors`.
+  var CONN_CONFIG = "connector.config";
+  var CONN_DEFAULT = "connector.default";
+  var HEALTH = "healthcheck";
+  // Links that are always the same, so a declared `fix: link` needs no URL.
+  var CONNECTOR_LINK = "#/settings/connectors";
+  var SYSTEM_SETTINGS_LINK = "#/settings/system";
+
+  // The variables container of a step: the flat arguments, or its nested `variables` map.
+  function varsContainer(args) {
+    if (!isPlainObject(args)) return {};
+    return isPlainObject(args.variables) ? args.variables : args;
+  }
+
+  function parseJsonVar(raw) {
+    if (raw === undefined || raw === null || raw === "") return null;
+    if (typeof raw === "string") {
+      try { return JSON.parse(raw); } catch (e) { return null; }
+    }
+    return raw;
+  }
+
+  // The declaration one Configuration step carries, or null when it has none
+  // (or a contract version this widget does not read).
+  function readReadinessDecl(args) {
+    var d = parseJsonVar(varsContainer(args)[READINESS_VAR]);
+    if (!isPlainObject(d)) return null;
+    if (d.v !== undefined && Number(d.v) !== 1) return null;
+    var connectors = (Array.isArray(d.connectors) ? d.connectors : []).filter(function (c) {
+      return isPlainObject(c) && typeof c.name === "string" && c.name;
+    }).map(function (c) {
+      return {
+        name: c.name,
+        version: typeof c.version === "string" && c.version ? c.version : null,
+        configs: (Array.isArray(c.configs) ? c.configs : []).filter(function (n) { return typeof n === "string" && n; })
+      };
+    });
+    var checks = (Array.isArray(d.checks) ? d.checks : []).filter(function (c) {
+      return isPlainObject(c) && typeof c.id === "string" && c.id && READINESS_KINDS[c.kind] === true;
+    });
+    return { v: 1, connectors: connectors, checks: checks };
+  }
+
+  // Manual ticks stored on a step: { checkId: { by, at } }.
+  function readReadinessState(args) {
+    var s = parseJsonVar(varsContainer(args)[READINESS_STATE_VAR]);
+    return isPlainObject(s) ? s : {};
+  }
+
+  // Arguments for a PUT: the step's arguments with one manual tick set (or
+  // cleared when tick is null). Everything else is kept as it is.
+  function argsWithReadinessState(currentArgs, id, tick) {
+    var args = JSON.parse(JSON.stringify(currentArgs || {}));
+    var container = varsContainer(args);
+    var state = readReadinessState(args);
+    if (tick) state[id] = tick; else delete state[id];
+    container[READINESS_STATE_VAR] = JSON.stringify(state);
+    return args;
+  }
+
+  // Merge every playbook's declaration. Connectors merge by name (version from
+  // the first that has one, configuration names unioned). Checks merge by id:
+  // the first declaration wins, and its playbook (`home`) is where a manual tick
+  // is written. perPlaybook: [{ playbook: {uuid, name, stepUuid}, decl, state }].
+  function mergeReadiness(perPlaybook) {
+    var connectors = {}, connOrder = [], checks = {}, checkOrder = [], state = {};
+    (perPlaybook || []).forEach(function (p) {
+      if (!p || !p.decl) return;
+      Object.keys(p.state || {}).forEach(function (id) { if (!state[id]) state[id] = p.state[id]; });
+      p.decl.connectors.forEach(function (c) {
+        var m = connectors[c.name];
+        if (!m) {
+          m = connectors[c.name] = { name: c.name, version: null, configs: [] };
+          connOrder.push(c.name);
+        }
+        if (!m.version && c.version) m.version = c.version;
+        c.configs.forEach(function (n) { if (m.configs.indexOf(n) < 0) m.configs.push(n); });
+      });
+      p.decl.checks.forEach(function (c) {
+        if (checks[c.id]) return;
+        checks[c.id] = { check: c, home: p.playbook };
+        checkOrder.push(c.id);
+      });
+    });
+    return {
+      connectors: connOrder.map(function (n) { return connectors[n]; }),
+      checks: checkOrder.map(function (id) { return checks[id]; }),
+      state: state
+    };
+  }
+
+  // A declared fix: "link" | {run: playbook name} | {url: "#/..."}.
+  function normalizeFix(f) {
+    if (f === "link") return { type: "link", url: null };
+    if (isPlainObject(f) && typeof f.run === "string" && f.run) return { type: "run", playbook: f.run };
+    if (isPlainObject(f) && typeof f.url === "string" && f.url) return { type: "link", url: f.url };
+    return null;
+  }
+
+  function extendInto(dst, src) {
+    Object.keys(src).forEach(function (k) { dst[k] = src[k]; });
+    return dst;
+  }
+
+  function declaredItem(c, home) {
+    var item = {
+      id: c.id, kind: c.kind, label: c.label || c.id, help: c.help || "", after: c.after || null,
+      cost: c.cost || null, home: home, fix: normalizeFix(c.fix), linkUrl: null, linkLabel: "Take me there", target: null
+    };
+    if (c.kind === "system_setting") {
+      item.setting = c.setting; item.path = c.path; item.equals = c.equals;
+      item.linkUrl = SYSTEM_SETTINGS_LINK;
+    }
+    if (c.kind === "record_exists") {
+      item.module = c.module; item.where = isPlainObject(c.where) ? c.where : {};
+    }
+    if (c.kind === "setting_changed") {
+      item.setting = c.setting; item.not = Array.isArray(c.not) ? c.not : []; item.target = "settings";
+    }
+    if (c.kind === "connector_action") {
+      item.connector = c.connector; item.operation = c.operation;
+      item.params = isPlainObject(c.params) ? c.params : {}; item.expect = c.expect === "error" ? "error" : "ok";
+    }
+    if (item.fix && item.fix.type === "link" && item.fix.url) item.linkUrl = item.fix.url;
+    return item;
+  }
+
+  // Every check the collection asks for as one flat list: each connector becomes
+  // three items (has a configuration, one is default, healthcheck passes), then
+  // the declared checks in declaration order.
+  function expandReadiness(merged) {
+    var items = [];
+    ((merged && merged.connectors) || []).forEach(function (c) {
+      var base = "conn:" + c.name;
+      var open = { linkUrl: CONNECTOR_LINK, linkLabel: "Open connector" };
+      items.push(extendInto({
+        id: base + ":config", kind: CONN_CONFIG, connector: c.name, version: c.version, pins: c.configs, after: null,
+        label: c.name + ": has a configuration",
+        help: "Create the configuration on the connector page. This widget never creates one.",
+        fix: null, target: null, home: null
+      }, open));
+      items.push(extendInto({
+        id: base + ":default", kind: CONN_DEFAULT, connector: c.name, version: c.version, pins: c.configs,
+        after: base + ":config", label: c.name + ": one configuration is the default",
+        help: "A step that names no configuration uses the default one.",
+        fix: { type: "set-default" }, target: null, home: null
+      }, open));
+      items.push(extendInto({
+        id: base + ":health", kind: HEALTH, connector: c.name, version: c.version, pins: c.configs,
+        after: base + ":default", label: c.name + ": healthcheck passes",
+        help: "Asks the connector to reach its service.", fix: null, target: null, home: null
+      }, open));
+    });
+    ((merged && merged.checks) || []).forEach(function (entry) {
+      items.push(declaredItem(entry.check, entry.home));
+    });
+    return items;
+  }
+
+  // Order for the wizard and the list: an item comes after the one its `after`
+  // names. Unknown or cyclic references keep declaration order.
+  function orderReadiness(items) {
+    var out = [], done = {}, ids = {};
+    var left = (items || []).slice();
+    left.forEach(function (i) { ids[i.id] = true; });
+    var progress = true;
+    while (left.length && progress) {
+      progress = false;
+      left = left.filter(function (it) {
+        if (it.after && ids[it.after] && !done[it.after]) return true;
+        out.push(it);
+        done[it.id] = true;
+        progress = true;
+        return false;
+      });
+    }
+    return out.concat(left);
+  }
+
+  // Items answered by a request after first paint.
+  function isSlowItem(item) {
+    return item.kind === HEALTH || item.kind === "connector_action";
+  }
+
+  // Installed connectors by machine name:
+  // { name: { id, version, configs: [{configId, name, isDefault}] } }.
+  function indexConnectors(rows) {
+    var out = {};
+    (rows || []).forEach(function (r) {
+      if (!isPlainObject(r) || !r.name) return;
+      var list = Array.isArray(r.configuration) ? r.configuration : (Array.isArray(r.configurations) ? r.configurations : []);
+      out[r.name] = {
+        id: r.id, version: r.version || null,
+        configs: list.map(function (c) {
+          return { configId: c.config_id || null, name: c.name || "", isDefault: c.default === true };
+        })
+      };
+    });
+    return out;
+  }
+
+  function pathGet(obj, path) {
+    if (!isPlainObject(obj) || typeof path !== "string" || !path) return undefined;
+    var cur = obj;
+    var parts = path.split(".");
+    for (var i = 0; i < parts.length; i++) {
+      if (!isPlainObject(cur)) return undefined;
+      cur = cur[parts[i]];
+    }
+    return cur;
+  }
+
+  // The record a setting names. In order: a record whose uuid or name (case-insensitive)
+  // is the key; a named record whose name contains it (the TAXII switch is the
+  // "TAXII Server Details" section); the root record's group of that key (the root
+  // carries groups such as "playbook"). Returns null when none matches.
+  function findSettingRecord(records, key) {
+    var k = String(key || "");
+    var lower = k.toLowerCase();
+    if (!lower) return null;
+    var list = (records || []).filter(isPlainObject);
+    var exact = list.filter(function (r) {
+      return r.uuid === k || (r.name && String(r.name).toLowerCase() === lower);
+    })[0];
+    if (exact) return exact;
+    var contains = list.filter(function (r) {
+      return r.name && String(r.name).toLowerCase().indexOf(lower) >= 0;
+    })[0];
+    if (contains) return contains;
+    var root = list.filter(function (r) { return !r.name && isPlainObject(r.publicValues); })[0];
+    if (root && isPlainObject(root.publicValues[k])) return { name: k, publicValues: root.publicValues[k] };
+    return null;
+  }
+
+  // A setting's value: publicValues first, then the first privateValues entry.
+  function settingValue(rec, path) {
+    var v = pathGet(rec && rec.publicValues, path);
+    if (v !== undefined) return v;
+    var priv = rec && rec.privateValues && Array.isArray(rec.privateValues.values) ? rec.privateValues.values[0] : undefined;
+    return pathGet(priv, path);
+  }
+
+  function sameScalar(v, want) {
+    if (v === undefined || v === null) return false;
+    if (typeof want === "boolean") return v === want || String(v).toLowerCase() === String(want);
+    return String(v) === String(want);
+  }
+
+  function showValue(v) {
+    if (v === undefined || v === null || v === "") return "(empty)";
+    if (isPlainObject(v) || Array.isArray(v)) return JSON.stringify(v);
+    return String(v);
+  }
+
+  function verdict(state, detail, extra) {
+    var r = { state: state, detail: detail || "" };
+    if (extra) Object.keys(extra).forEach(function (k) { r[k] = extra[k]; });
+    return r;
+  }
+
+  // Cheap evaluation from data loaded in one batch. ctx: {
+  //   connectors: indexConnectors(...), records: {itemId: {count}|{error}},
+  //   settings: [system settings records], fields: {name: settings field},
+  //   state: manual ticks, failed: {connectors|settings: message} }
+  // Healthcheck and connector_action stay "pending" until their slow result lands.
+  function evaluateCheap(item, ctx) {
+    var c = ctx || {};
+    var failed = c.failed || {};
+    var conn = (c.connectors || {})[item.connector];
+    switch (item.kind) {
+      case CONN_CONFIG:
+        if (failed.connectors) return verdict("error", "Could not read connectors: " + failed.connectors);
+        if (!conn) return verdict("fail", "Not installed on this box");
+        if (!conn.configs.length) return verdict("fail", "No configuration yet");
+        return verdict("pass", conn.configs.length + " configuration(s)");
+      case CONN_DEFAULT: {
+        if (failed.connectors) return verdict("error", "Could not read connectors: " + failed.connectors);
+        if (!conn) return verdict("fail", "Not installed on this box");
+        if (!conn.configs.length) return verdict("fail", "No configuration yet");
+        var defaults = conn.configs.filter(function (x) { return x.isDefault; });
+        if (defaults.length === 1) return verdict("pass", "Default: " + defaults[0].name);
+        if (defaults.length > 1) return verdict("fail", "More than one configuration is marked default");
+        var pins = item.pins || [];
+        var pinned = conn.configs.filter(function (x) { return pins.indexOf(x.name) >= 0; });
+        if (pins.length && pinned.length === pins.length) return verdict("pass", "Steps name: " + pins.join(", "));
+        var first = conn.configs.filter(function (x) { return x.name === pins[0]; })[0] || conn.configs[0];
+        return verdict("fail", "No default set", { target: first.configId });
+      }
+      case "system_setting": {
+        if (failed.settings) return verdict("error", "Could not read system settings: " + failed.settings);
+        var rec = findSettingRecord(c.settings, item.setting);
+        if (!rec) return verdict("fail", "Setting not found on this box");
+        var v = settingValue(rec, item.path);
+        return verdict(sameScalar(v, item.equals) ? "pass" : "fail", "Now: " + showValue(v));
+      }
+      case "record_exists": {
+        var rc = (c.records || {})[item.id];
+        if (!rc) return verdict("pending", "");
+        if (rc.error) return verdict("error", rc.error);
+        return rc.count > 0 ? verdict("pass", "Found") : verdict("fail", "Not found");
+      }
+      case "setting_changed": {
+        var f = (c.fields || {})[item.setting];
+        if (!f || f.missing) return verdict("fail", "Not set in any playbook");
+        if (f.conflict) return verdict("fail", "Differs between playbooks");
+        var val = String(f.value === undefined || f.value === null ? "" : f.value).trim();
+        if (!val) return verdict("fail", "Empty");
+        var example = (item.not || []).some(function (n) { return String(n).trim().toLowerCase() === val.toLowerCase(); });
+        return example ? verdict("fail", "Still the example value: " + val) : verdict("pass", "Set");
+      }
+      case "manual": {
+        var t = (c.state || {})[item.id];
+        if (t) return verdict("pass", "Confirmed by " + (t.by || "someone") + (t.at ? " on " + String(t.at).slice(0, 10) : ""));
+        return verdict("fail", "Not confirmed yet");
+      }
+      case HEALTH:
+      case "connector_action":
+        return verdict("pending", "");
+      default:
+        return verdict("error", "Unknown check kind");
+    }
+  }
+
+  // Which configurations a healthcheck covers: the ones the steps name, else the default, else the first.
+  function healthTargets(item, conn) {
+    if (!conn) return [];
+    var pins = item.pins || [];
+    var named = conn.configs.filter(function (x) { return pins.indexOf(x.name) >= 0; });
+    if (named.length) return named;
+    var def = conn.configs.filter(function (x) { return x.isDefault; });
+    if (def.length) return def.slice(0, 1);
+    return conn.configs.slice(0, 1);
+  }
+
+  // Verdict from healthcheck replies [{name, status, message}]. "Available" passes.
+  function healthVerdict(replies) {
+    var list = replies || [];
+    if (!list.length) return verdict("fail", "No configuration to check");
+    var bad = list.filter(function (r) { return r.status !== "Available"; });
+    if (!bad.length) return verdict("pass", list.length > 1 ? "All " + list.length + " reachable" : "Reachable");
+    var b = bad[0];
+    var why = b.status === "no-config" ? "no configuration" : (b.message || b.status || "not reachable");
+    return verdict("fail", why + (b.name ? " (" + b.name + ")" : ""));
+  }
+
+  // Verdict from a connector_action reply ({status: "Success"|...}). expect "error" inverts it.
+  function actionVerdict(item, resp) {
+    var ok = !!resp && resp.status === "Success";
+    if (item.expect === "error") {
+      return ok ? verdict("fail", "Expected an error, got success") : verdict("pass", "Failed as expected");
+    }
+    return ok ? verdict("pass", "Succeeded") : verdict("fail", (resp && (resp.message || resp.status)) || "Failed");
+  }
+
+  // Counts for the tab label: passing of total, with failing and pending.
+  function summarizeReadiness(items, results) {
+    var s = { total: (items || []).length, passing: 0, failing: 0, pending: 0 };
+    (items || []).forEach(function (it) {
+      var r = (results || {})[it.id];
+      var st = r ? r.state : "pending";
+      if (st === "pass") s.passing += 1;
+      else if (st === "pending") s.pending += 1;
+      else s.failing += 1;
+    });
+    return s;
+  }
+
+  // Body that marks one configuration the default: the record echoed back with
+  // only `default` changed. A record whose secrets came back as the "NULL"
+  // sentinel is refused (re-sending it would overwrite the stored secret).
+  function promoteBody(cur, connectorName, version) {
+    if (!isPlainObject(cur) || !isPlainObject(cur.config) || cur.id === undefined || cur.id === null || !cur.name) {
+      return { error: "The box returned no configuration for this id." };
+    }
+    var masked = Object.keys(cur.config).filter(function (k) { return cur.config[k] === "NULL"; });
+    if (masked.length) {
+      return { error: "Not changed: " + masked.join(", ") + " came back masked, so re-sending would overwrite it." };
+    }
+    var body = {
+      connector: cur.connector, connector_name: connectorName,
+      connector_version: cur.connector_version || version || "",
+      name: cur.name, default: true, config_id: cur.config_id, config: cur.config
+    };
+    if (Array.isArray(cur.teams) && cur.teams.length) {
+      body.teams = cur.teams.map(function (t) { return /^\/api\//.test(t) ? t : "/api/3/teams/" + t; });
+    }
+    if (cur.agent) body.agent = cur.agent;
+    return { body: body };
+  }
+
+  function readinessCacheKey(collectionUuid) { return "pcp.readiness." + collectionUuid; }
+
+  // A cache entry {at, results} is usable for READINESS_TTL_MS after its stamp.
+  function cacheFresh(entry, nowMs) {
+    return !!entry && typeof entry.at === "number" && nowMs - entry.at >= 0 && nowMs - entry.at < READINESS_TTL_MS;
+  }
+
   var api = {
     SCHEMA_VAR: SCHEMA_VAR,
     isJinja: isJinja,
@@ -1160,7 +1571,34 @@
     bulkPlan: bulkPlan,
     bulkValuesFor: bulkValuesFor,
     bulkErrors: bulkErrors,
-    bulkBody: bulkBody
+    bulkBody: bulkBody,
+    READINESS_VAR: READINESS_VAR,
+    READINESS_STATE_VAR: READINESS_STATE_VAR,
+    READINESS_TTL_MS: READINESS_TTL_MS,
+    CONNECTOR_LINK: CONNECTOR_LINK,
+    SYSTEM_SETTINGS_LINK: SYSTEM_SETTINGS_LINK,
+    CONN_CONFIG: CONN_CONFIG,
+    CONN_DEFAULT: CONN_DEFAULT,
+    HEALTH: HEALTH,
+    readReadinessDecl: readReadinessDecl,
+    readReadinessState: readReadinessState,
+    argsWithReadinessState: argsWithReadinessState,
+    mergeReadiness: mergeReadiness,
+    normalizeFix: normalizeFix,
+    expandReadiness: expandReadiness,
+    orderReadiness: orderReadiness,
+    isSlowItem: isSlowItem,
+    indexConnectors: indexConnectors,
+    findSettingRecord: findSettingRecord,
+    settingValue: settingValue,
+    evaluateCheap: evaluateCheap,
+    healthTargets: healthTargets,
+    healthVerdict: healthVerdict,
+    actionVerdict: actionVerdict,
+    summarizeReadiness: summarizeReadiness,
+    promoteBody: promoteBody,
+    readinessCacheKey: readinessCacheKey,
+    cacheFresh: cacheFresh
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

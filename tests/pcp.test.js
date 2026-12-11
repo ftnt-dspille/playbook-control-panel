@@ -604,3 +604,321 @@ describe("trigger comes from the run's user field", () => {
     expect(r.trigger).toBe("system");
   });
 });
+
+// ---------------------------------------------------------------- readiness
+// The wire contract fsrpb emits as `_readiness` on a Configuration step, and the
+// pure rules the Readiness panel and its wizard apply to it.
+const READY_DECL = {
+  v: 1,
+  connectors: [{ name: "conn-a", version: "1.2.0", configs: ["Prod lab"] }],
+  checks: [
+    { id: "taxii_on", kind: "system_setting", label: "TAXII enabled", setting: "taxii", path: "status.enabled", equals: true, fix: "link" },
+    { id: "block_feed", kind: "record_exists", label: "Block dataset", module: "system_queries", where: { name: "Block" }, fix: { run: "Setup feed" } },
+    { id: "admin_email", kind: "setting_changed", label: "Admin email", setting: "soc_admin_emails", not: ["soc@example.com"] },
+    { id: "sase", kind: "connector_action", label: "Group exists", connector: "conn-a", operation: "get_group", params: { name: "G" }, cost: "slow", after: "admin_email" },
+    { id: "fgt_feed", kind: "manual", label: "FortiGate feed set", help: "Set the URL", fix: "link" },
+    { id: "fgt_policy", kind: "manual", label: "Policy uses feed", after: "fgt_feed" }
+  ]
+};
+
+describe("readiness declaration (_readiness)", () => {
+  test("parses the v1 declaration, keeping only well-formed entries", () => {
+    const decl = pcp.readReadinessDecl({ _readiness: JSON.stringify(Object.assign({}, READY_DECL, {
+      checks: READY_DECL.checks.concat([{ id: "bad", kind: "mystery" }, { kind: "manual" }]) })) });
+    expect(decl.connectors).toEqual([{ name: "conn-a", version: "1.2.0", configs: ["Prod lab"] }]);
+    expect(decl.checks.map((c) => c.id)).toEqual(READY_DECL.checks.map((c) => c.id));
+  });
+
+  test("a contract version this widget does not read is ignored, and so is a missing var", () => {
+    expect(pcp.readReadinessDecl({ _readiness: JSON.stringify({ v: 2, checks: [] }) })).toBeNull();
+    expect(pcp.readReadinessDecl({})).toBeNull();
+    expect(pcp.readReadinessDecl({ _readiness: "not json" })).toBeNull();
+  });
+
+  test("the nested variables shape carries the declaration too", () => {
+    const decl = pcp.readReadinessDecl({ variables: { _readiness: JSON.stringify({ v: 1, checks: [{ id: "m", kind: "manual" }] }) } });
+    expect(decl.checks.map((c) => c.id)).toEqual(["m"]);
+  });
+
+  test("fix normalises to link | run | url, and an unknown fix is no fix", () => {
+    expect(pcp.normalizeFix("link")).toEqual({ type: "link", url: null });
+    expect(pcp.normalizeFix({ run: "Setup feed" })).toEqual({ type: "run", playbook: "Setup feed" });
+    expect(pcp.normalizeFix({ url: "#/settings/connectors" })).toEqual({ type: "link", url: "#/settings/connectors" });
+    expect(pcp.normalizeFix({ toggle: true })).toBeNull();
+    expect(pcp.normalizeFix(undefined)).toBeNull();
+  });
+});
+
+describe("manual ticks (_readiness_state)", () => {
+  test("a tick is written into the state var and the other arguments survive", () => {
+    const before = { sase_group: "SOAR", threshold: "5", _readiness: JSON.stringify({ v: 1, checks: [] }) };
+    const after = pcp.argsWithReadinessState(before, "fgt_feed", { by: "tester", at: "2026-01-01T00:00:00Z" });
+    expect(after.sase_group).toBe("SOAR");
+    expect(after.threshold).toBe("5");
+    expect(after._readiness).toBe(before._readiness);
+    expect(pcp.readReadinessState(after)).toEqual({ fgt_feed: { by: "tester", at: "2026-01-01T00:00:00Z" } });
+    expect(before._readiness_state).toBeUndefined();
+  });
+
+  test("clearing a tick removes only that id", () => {
+    const start = pcp.argsWithReadinessState({}, "a", { by: "x", at: "t" });
+    const both = pcp.argsWithReadinessState(start, "b", { by: "y", at: "t" });
+    const cleared = pcp.argsWithReadinessState(both, "a", null);
+    expect(pcp.readReadinessState(cleared)).toEqual({ b: { by: "y", at: "t" } });
+  });
+
+  test("the widget's own save keeps a readiness state var (argumentsWithChanges copies it)", () => {
+    const args = pcp.argsWithReadinessState({ threshold: "5" }, "fgt_feed", { by: "d", at: "t" });
+    const write = { shape: "flat", set: { threshold: "9" } };
+    const next = pcp.argumentsWithChanges(args, write);
+    expect(next.threshold).toBe("9");
+    expect(pcp.readReadinessState(next).fgt_feed).toEqual({ by: "d", at: "t" });
+  });
+
+  test("the settings model never lists a _ var, so the readiness vars are invisible in Settings", () => {
+    const cfg = pcp.readConfiguration({ arguments: { threshold: "5", _readiness: "{}", _readiness_state: "{}" } });
+    expect(cfg.vars.map((v) => v.name)).toEqual(["threshold"]);
+  });
+});
+
+describe("merging and expanding declarations", () => {
+  const pbA = { uuid: "pa", name: "Alpha", stepUuid: "sa" };
+  const pbB = { uuid: "pb", name: "Beta", stepUuid: "sb" };
+  const merged = () => pcp.mergeReadiness([
+    { playbook: pbA, decl: pcp.readReadinessDecl({ _readiness: JSON.stringify({ v: 1, connectors: [{ name: "conn-a", configs: ["One"] }],
+      checks: [{ id: "dup", kind: "manual", label: "first" }] }) }), state: { dup: { by: "d", at: "t" } } },
+    { playbook: pbB, decl: pcp.readReadinessDecl({ _readiness: JSON.stringify({ v: 1, connectors: [{ name: "conn-a", version: "2.0.0", configs: ["Two", "One"] }],
+      checks: [{ id: "dup", kind: "manual", label: "second" }, { id: "own", kind: "manual", label: "own" }] }) }), state: {} }
+  ]);
+
+  test("connectors merge by name; versions and config names union", () => {
+    const m = merged();
+    expect(m.connectors).toEqual([{ name: "conn-a", version: "2.0.0", configs: ["One", "Two"] }]);
+  });
+
+  test("checks merge by id: the first declaration wins and its playbook is the home", () => {
+    const m = merged();
+    expect(m.checks.map((c) => c.check.id)).toEqual(["dup", "own"]);
+    expect(m.checks[0].check.label).toBe("first");
+    expect(m.checks[0].home).toEqual(pbA);
+    expect(m.checks[1].home).toEqual(pbB);
+  });
+
+  test("a connector expands to config, default and health items in that order", () => {
+    const items = pcp.expandReadiness(merged());
+    const conn = items.filter((i) => i.connector === "conn-a").map((i) => i.kind);
+    expect(conn).toEqual(["connector.config", "connector.default", "healthcheck"]);
+    const def = items.filter((i) => i.kind === "connector.default")[0];
+    expect(def.after).toBe("conn:conn-a:config");
+    expect(def.fix).toEqual({ type: "set-default" });
+    expect(items.filter((i) => i.kind === "connector.config")[0].linkUrl).toBe("#/settings/connectors");
+  });
+
+  test("declared kinds carry their fields and their fix links", () => {
+    const items = pcp.expandReadiness(pcp.mergeReadiness([{ playbook: pbA, decl: pcp.readReadinessDecl({ _readiness: JSON.stringify(READY_DECL) }), state: {} }]));
+    const byId = {};
+    items.forEach((i) => { byId[i.id] = i; });
+    expect(byId.taxii_on.linkUrl).toBe("#/settings/system");
+    expect(byId.taxii_on.fix).toEqual({ type: "link", url: null });
+    expect(byId.block_feed.fix).toEqual({ type: "run", playbook: "Setup feed" });
+    expect(byId.block_feed.module).toBe("system_queries");
+    expect(byId.admin_email.target).toBe("settings");
+    expect(byId.sase.operation).toBe("get_group");
+    expect(byId.sase.expect).toBe("ok");
+    expect(byId.fgt_feed.help).toBe("Set the URL");
+  });
+
+  test("the wizard order follows after, and an unknown or cyclic reference keeps declaration order", () => {
+    const items = [
+      { id: "c", after: "b" }, { id: "b", after: "a" }, { id: "a" }, { id: "x", after: "nope" },
+      { id: "p", after: "q" }, { id: "q", after: "p" }
+    ];
+    expect(pcp.orderReadiness(items).map((i) => i.id)).toEqual(["a", "x", "b", "c", "p", "q"]);
+  });
+});
+
+describe("cheap evaluation", () => {
+  const conn = (configs) => ({ "conn-a": { id: 4, version: "1.2.0", configs: configs } });
+  const item = (over) => Object.assign({ id: "x", kind: "connector.default", connector: "conn-a", pins: [] }, over);
+
+  test("a connector with no configuration fails the config check", () => {
+    const r = pcp.evaluateCheap({ id: "c", kind: "connector.config", connector: "conn-a" }, { connectors: conn([]) });
+    expect(r.state).toBe("fail");
+  });
+
+  test("a connector not installed fails, with the reason", () => {
+    const r = pcp.evaluateCheap({ id: "c", kind: "connector.config", connector: "conn-a" }, { connectors: {} });
+    expect(r.state).toBe("fail");
+    expect(r.detail).toMatch(/Not installed/);
+  });
+
+  test("one default passes; no default fails and points at the first configuration", () => {
+    const ok = pcp.evaluateCheap(item({}), { connectors: conn([{ configId: "c1", name: "A", isDefault: true }]) });
+    expect(ok.state).toBe("pass");
+    const none = pcp.evaluateCheap(item({}), { connectors: conn([{ configId: "c1", name: "A", isDefault: false }]) });
+    expect(none.state).toBe("fail");
+    expect(none.target).toBe("c1");
+  });
+
+  test("two defaults fail (the platform refuses to run with two)", () => {
+    const r = pcp.evaluateCheap(item({}), { connectors: conn([
+      { configId: "c1", name: "A", isDefault: true }, { configId: "c2", name: "B", isDefault: true }]) });
+    expect(r.state).toBe("fail");
+  });
+
+  test("steps that name their configurations pass without a default", () => {
+    const r = pcp.evaluateCheap(item({ pins: ["Prod lab"] }), { connectors: conn([{ configId: "c9", name: "Prod lab", isDefault: false }]) });
+    expect(r.state).toBe("pass");
+    const missing = pcp.evaluateCheap(item({ pins: ["Prod lab"] }), { connectors: conn([{ configId: "c1", name: "Other", isDefault: false }]) });
+    expect(missing.state).toBe("fail");
+    expect(missing.target).toBe("c1");
+  });
+
+  test("a system setting passes on the declared value at its path, from publicValues", () => {
+    const rec = { name: "TAXII", publicValues: { status: { enabled: true } } };
+    const decl = { id: "t", kind: "system_setting", setting: "taxii", path: "status.enabled", equals: true };
+    expect(pcp.evaluateCheap(decl, { settings: [rec] }).state).toBe("pass");
+    expect(pcp.evaluateCheap(decl, { settings: [{ name: "TAXII", publicValues: { status: { enabled: false } } }] }).state).toBe("fail");
+    expect(pcp.evaluateCheap(decl, { settings: [] }).state).toBe("fail");
+  });
+
+  test("a system setting falls back to the first privateValues entry, and a record is found by uuid", () => {
+    const rec = { uuid: "u-1", name: "Advanced", privateValues: { values: [{ allowCustomWidget: true }] } };
+    const decl = { id: "w", kind: "system_setting", setting: "u-1", path: "allowCustomWidget", equals: true };
+    expect(pcp.evaluateCheap(decl, { settings: [rec] }).state).toBe("pass");
+    expect(pcp.findSettingRecord([rec], "advanced").uuid).toBe("u-1");
+  });
+
+  test("a failed settings read is an error, not a fail", () => {
+    const r = pcp.evaluateCheap({ id: "t", kind: "system_setting", setting: "taxii", path: "a", equals: true }, { settings: [], failed: { settings: "HTTP 500" } });
+    expect(r.state).toBe("error");
+  });
+
+  test("a record check passes on a count above zero, and reports a read error", () => {
+    const decl = { id: "b", kind: "record_exists" };
+    expect(pcp.evaluateCheap(decl, { records: { b: { count: 1 } } }).state).toBe("pass");
+    expect(pcp.evaluateCheap(decl, { records: { b: { count: 0 } } }).state).toBe("fail");
+    expect(pcp.evaluateCheap(decl, { records: { b: { error: "boom" } } }).state).toBe("error");
+  });
+
+  test("a setting check fails on the example value, a differing value and an empty one", () => {
+    const decl = { id: "e", kind: "setting_changed", setting: "soc_admin_emails", not: ["soc@example.com"] };
+    const field = (over) => Object.assign({ name: "soc_admin_emails", value: "ops@corp.test", holders: [{}], missing: false, conflict: false }, over);
+    expect(pcp.evaluateCheap(decl, { fields: { soc_admin_emails: field({}) } }).state).toBe("pass");
+    expect(pcp.evaluateCheap(decl, { fields: { soc_admin_emails: field({ value: "SOC@example.com " }) } }).state).toBe("fail");
+    expect(pcp.evaluateCheap(decl, { fields: { soc_admin_emails: field({ conflict: true }) } }).state).toBe("fail");
+    expect(pcp.evaluateCheap(decl, { fields: { soc_admin_emails: field({ value: "  " }) } }).state).toBe("fail");
+    expect(pcp.evaluateCheap(decl, { fields: {} }).state).toBe("fail");
+  });
+
+  test("a manual check passes only once it is ticked, and a slow check waits for its result", () => {
+    const decl = { id: "m", kind: "manual" };
+    expect(pcp.evaluateCheap(decl, { state: {} }).state).toBe("fail");
+    expect(pcp.evaluateCheap(decl, { state: { m: { by: "tester", at: "2026-01-01T10:00:00Z" } } }).detail).toMatch(/Confirmed by tester/);
+    expect(pcp.evaluateCheap({ id: "h", kind: "healthcheck" }, {}).state).toBe("pending");
+    expect(pcp.evaluateCheap({ id: "a", kind: "connector_action" }, {}).state).toBe("pending");
+  });
+
+  test("the slow item set is healthchecks and connector actions only", () => {
+    expect(pcp.isSlowItem({ kind: "healthcheck" })).toBe(true);
+    expect(pcp.isSlowItem({ kind: "connector_action" })).toBe(true);
+    expect(pcp.isSlowItem({ kind: "system_setting" })).toBe(false);
+    expect(pcp.isSlowItem({ kind: "connector.default" })).toBe(false);
+  });
+});
+
+describe("system setting lookup", () => {
+  // Live layout (8.0 box): the TAXII switch is a named section record, and the
+  // root record carries the group keys (playbook, workflow_log_config, ...).
+  const TAXII = { uuid: "t-1", name: "TAXII Server Details", publicValues: { status: { enabled: true } } };
+  const ROOT = { uuid: "r-0", name: null, publicValues: { playbook: { logs: "on" } } };
+
+  test("a setting names its record by exact name, then by a name that contains it", () => {
+    expect(pcp.findSettingRecord([TAXII, ROOT], "TAXII Server Details")).toBe(TAXII);
+    expect(pcp.findSettingRecord([ROOT, TAXII], "taxii")).toBe(TAXII);
+    expect(pcp.evaluateCheap({ id: "t", kind: "system_setting", setting: "taxii", path: "status.enabled", equals: true },
+      { settings: [ROOT, TAXII] }).state).toBe("pass");
+  });
+
+  test("a root group key reads from the root record's publicValues", () => {
+    const rec = pcp.findSettingRecord([TAXII, ROOT], "playbook");
+    expect(rec.publicValues).toEqual({ logs: "on" });
+    expect(pcp.settingValue(rec, "logs")).toBe("on");
+  });
+
+  test("an empty key or an unknown key finds nothing", () => {
+    expect(pcp.findSettingRecord([TAXII], "")).toBeNull();
+    expect(pcp.findSettingRecord([TAXII, ROOT], "no-such-setting")).toBeNull();
+  });
+});
+
+describe("slow verdicts", () => {
+  test("healthchecks pass only when every target says Available", () => {
+    expect(pcp.healthVerdict([{ name: "A", status: "Available" }]).state).toBe("pass");
+    expect(pcp.healthVerdict([{ name: "A", status: "Available" }, { name: "B", status: "Available" }]).detail).toMatch(/All 2/);
+    const bad = pcp.healthVerdict([{ name: "A", status: "Available" }, { name: "B", status: "Unavailable", message: "timeout" }]);
+    expect(bad.state).toBe("fail");
+    expect(bad.detail).toMatch(/timeout/);
+    expect(pcp.healthVerdict([]).state).toBe("fail");
+    expect(pcp.healthVerdict([{ name: "A", status: "no-config" }]).detail).toMatch(/no configuration/);
+  });
+
+  test("a connector action passes on Success, and expect error inverts it", () => {
+    expect(pcp.actionVerdict({ expect: "ok" }, { status: "Success" }).state).toBe("pass");
+    expect(pcp.actionVerdict({ expect: "ok" }, { status: "Failure", message: "no group" }).detail).toBe("no group");
+    expect(pcp.actionVerdict({ expect: "error" }, { status: "Failure" }).state).toBe("pass");
+    expect(pcp.actionVerdict({ expect: "error" }, { status: "Success" }).state).toBe("fail");
+  });
+
+  test("the summary counts passing, failing and pending items", () => {
+    const items = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
+    const s = pcp.summarizeReadiness(items, { a: { state: "pass" }, b: { state: "fail" }, c: { state: "pending" } });
+    // An item with no result yet is still checking, so it is pending, not failing.
+    expect(s).toEqual({ total: 4, passing: 1, failing: 1, pending: 2 });
+  });
+
+  test("the connector index keeps configuration names, ids and defaults by machine name", () => {
+    const idx = pcp.indexConnectors([{ id: 4, name: "conn-a", version: "1.2.0",
+      configuration: [{ config_id: "c1", name: "Prod lab", default: true }] }, { name: "" }]);
+    expect(idx).toEqual({ "conn-a": { id: 4, version: "1.2.0", configs: [{ configId: "c1", name: "Prod lab", isDefault: true }] } });
+  });
+});
+
+describe("default flag write (promoteBody)", () => {
+  const cur = { id: 7, name: "Prod lab", connector: 4, connector_version: "1.2.0", config_id: "c1", agent: null, teams: [],
+    config: { server: "fsr.example.com", token: "tok" } };
+
+  test("the record is echoed back with only default changed", () => {
+    const built = pcp.promoteBody(cur, "conn-a", "1.2.0");
+    expect(built.body).toEqual({ connector: 4, connector_name: "conn-a", connector_version: "1.2.0", name: "Prod lab",
+      default: true, config_id: "c1", config: { server: "fsr.example.com", token: "tok" } });
+  });
+
+  test("a record whose secret came back as NULL is refused, so the secret is never overwritten", () => {
+    const built = pcp.promoteBody(Object.assign({}, cur, { config: { server: "x", token: "NULL" } }), "conn-a", "1.2.0");
+    expect(built.body).toBeUndefined();
+    expect(built.error).toMatch(/token/);
+  });
+
+  test("an empty record (an unknown id answered with 200) is refused", () => {
+    expect(pcp.promoteBody({}, "conn-a", "1.2.0").error).toBeTruthy();
+    expect(pcp.promoteBody({ id: 1, name: "", config: {} }, "conn-a", "1.2.0").error).toBeTruthy();
+  });
+
+  test("teams are re-sent as IRIs and the agent binding is kept", () => {
+    const built = pcp.promoteBody(Object.assign({}, cur, { teams: ["t1", "/api/3/teams/t2"], agent: "/api/3/agents/a1" }), "conn-a", "1.2.0");
+    expect(built.body.teams).toEqual(["/api/3/teams/t1", "/api/3/teams/t2"]);
+    expect(built.body.agent).toBe("/api/3/agents/a1");
+  });
+});
+
+describe("cache window", () => {
+  test("a stamp is fresh for five minutes and no longer", () => {
+    const now = 1000000000000;
+    expect(pcp.cacheFresh({ at: now - 60 * 1000 }, now)).toBe(true);
+    expect(pcp.cacheFresh({ at: now - 299 * 1000 }, now)).toBe(true);
+    expect(pcp.cacheFresh({ at: now - 300 * 1000 }, now)).toBe(false);
+    expect(pcp.cacheFresh(null, now)).toBe(false);
+    expect(pcp.readinessCacheKey("abc")).toBe("pcp.readiness.abc");
+  });
+});

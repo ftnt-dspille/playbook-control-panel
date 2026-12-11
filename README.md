@@ -8,6 +8,7 @@ from the playbooks themselves.
 
 | Panel | What it does |
 |---|---|
+| **Readiness** | What must be true before the collection works, from the `_readiness` declaration each playbook's `Configuration` step carries. Connectors (a configuration exists, one is the default, the healthcheck passes), system settings, record checks, settings values and manual confirmations, with one-click fixes where the widget can make the change safely (set a connector's default, run a declared setup playbook). A setup wizard walks the same checks one per screen and ends at Ready. Checks that call the box run after first paint and are cached for five minutes. |
 | **Settings** | Reads each playbook's `Configuration` step and shows its values as a form. Saving writes only that step's values and reads them back; a setting shared by several playbooks is one field that updates all of them. |
 | **Actions** | Buttons for the collection's manual-trigger playbooks, with their start forms. |
 | **Runs** | Run history from FortiSOAR's execution log: status, trigger, duration, failed step and error. Filter, drill into a run's steps, see child runs under their parent, open the native log. |
@@ -25,6 +26,14 @@ settings are shown read-only. Keys starting with `_` are never shown or written.
 
 When a playbook is also kept as YAML, `fsrpb push` refuses to overwrite values changed from this
 page and `fsrpb pull-settings` brings them back into the YAML.
+
+## Readiness
+
+A collection says what it needs in its fsrpb YAML (`readiness:` block). The widget never creates
+credentials or connector configurations. It can mark an existing configuration the default (the record is
+read, only its default flag changes, and it is refused if a secret came back masked), and it can run a
+declared setup playbook. Manual confirmations are stored in the `_readiness_state` variable of the
+`Configuration` step, with who and when.
 
 ## Permissions
 
