@@ -948,7 +948,8 @@
     // check) and show at once. Healthchecks and connector actions run after first
     // paint, with a spinner per row, and are cached for the session.
     $scope.readiness = { items: [], results: {}, state: {}, ctx: null, connectors: {}, merged: null,
-      loading: false, slowBusy: false, busy: {}, notes: {}, error: null, cheapAt: null, slowAt: null };
+      loading: false, slowBusy: false, busy: {}, notes: {}, error: null, cheapAt: null, slowAt: null,
+      groups: [], open: {}, toggled: {} };
     $scope.wizard = { open: false, index: 0, list: [], busy: false, message: "" };
     $scope.canFixConnectors = canUpdate("connectors");
     $scope.readinessActor = "someone";
@@ -1048,9 +1049,11 @@
           var kept = pcp.isSlowItem(it) && R.results[it.id] && R.results[it.id].state !== "pending";
           if (!kept) R.results[it.id] = pcp.evaluateCheap(it, ctx);
         });
+        R.groups = pcp.groupReadiness(R.items, ctx.connectors);
+        openFailingGroups();
         R.cheapAt = Date.now();
         R.loading = false;
-        return runSlow(o);
+        return runSlow(o).then(openFailingGroups);
       }).catch(function (e) {
         R.error = "Could not read the box: " + describe(e);
       }).finally(function () { R.loading = false; });
@@ -1112,6 +1115,29 @@
         .catch(function (e) { return { state: "fail", detail: describe(e) }; });
     }
 
+    // A group starts open when something in it is not passing; once the operator
+    // opens or closes a group, that choice stays for the session.
+    function openFailingGroups() {
+      var R = $scope.readiness;
+      R.groups.forEach(function (g) {
+        if (R.toggled[g.name]) return;
+        var sum = pcp.summarizeReadiness(g.items, R.results);
+        R.open[g.name] = sum.failing > 0;
+      });
+    }
+    $scope.readinessGroupSummary = function (g) {
+      return pcp.summarizeReadiness(g.items, $scope.readiness.results);
+    };
+    $scope.readinessGroupTone = function (g) {
+      var sum = $scope.readinessGroupSummary(g);
+      if (sum.failing) return "bad";
+      return sum.pending ? "info" : "ok";
+    };
+    $scope.readinessToggleGroup = function (g) {
+      var R = $scope.readiness;
+      R.toggled[g.name] = true;
+      R.open[g.name] = !R.open[g.name];
+    };
     $scope.readinessSummary = function () {
       return pcp.summarizeReadiness($scope.readiness.items, $scope.readiness.results);
     };
@@ -1162,7 +1188,10 @@
     // "Take me there": a settings field, or a link (the connector page, the settings page).
     $scope.readinessGo = function (it) {
       if (it.target === "settings") { $scope.setActive("settings"); return; }
-      if (it.linkUrl) $window.location.hash = String(it.linkUrl).replace(/^#/, "");
+      if (!it.linkUrl) return;
+      var path = pcp.appPath(it.linkUrl);
+      var loc = $injector.has("$location") ? $injector.get("$location") : null;
+      if (loc) loc.url(path); else $window.location.href = path;
     };
 
     $scope.readinessFix = function (it) {

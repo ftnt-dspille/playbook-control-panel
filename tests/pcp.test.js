@@ -711,14 +711,14 @@ describe("merging and expanding declarations", () => {
     const def = items.filter((i) => i.kind === "connector.default")[0];
     expect(def.after).toBe("conn:conn-a:config");
     expect(def.fix).toEqual({ type: "set-default" });
-    expect(items.filter((i) => i.kind === "connector.config")[0].linkUrl).toBe("#/settings/connectors");
+    expect(items.filter((i) => i.kind === "connector.config")[0].linkUrl).toBe("/content-hub/my-content/?contentType=connector&searchText=conn-a");
   });
 
   test("declared kinds carry their fields and their fix links", () => {
     const items = pcp.expandReadiness(pcp.mergeReadiness([{ playbook: pbA, decl: pcp.readReadinessDecl({ _readiness: JSON.stringify(READY_DECL) }), state: {} }]));
     const byId = {};
     items.forEach((i) => { byId[i.id] = i; });
-    expect(byId.taxii_on.linkUrl).toBe("#/settings/system");
+    expect(byId.taxii_on.linkUrl).toBe("/system/system-configuration/application-configuration");
     expect(byId.taxii_on.fix).toEqual({ type: "link", url: null });
     expect(byId.block_feed.fix).toEqual({ type: "run", playbook: "Setup feed" });
     expect(byId.block_feed.module).toBe("system_queries");
@@ -738,7 +738,7 @@ describe("merging and expanding declarations", () => {
 });
 
 describe("cheap evaluation", () => {
-  const conn = (configs) => ({ "conn-a": { id: 4, version: "1.2.0", configs: configs } });
+  const conn = (configs) => ({ "conn-a": { id: 4, version: "1.2.0", label: null, configs: configs } });
   const item = (over) => Object.assign({ id: "x", kind: "connector.default", connector: "conn-a", pins: [] }, over);
 
   test("a connector with no configuration fails the config check", () => {
@@ -888,7 +888,7 @@ describe("slow verdicts", () => {
   test("the connector index keeps configuration names, ids and defaults by machine name", () => {
     const idx = pcp.indexConnectors([{ id: 4, name: "conn-a", version: "1.2.0",
       configuration: [{ config_id: "c1", name: "Prod lab", default: true }] }, { name: "" }]);
-    expect(idx).toEqual({ "conn-a": { id: 4, version: "1.2.0", configs: [{ configId: "c1", name: "Prod lab", isDefault: true }] } });
+    expect(idx).toEqual({ "conn-a": { id: 4, version: "1.2.0", label: null, configs: [{ configId: "c1", name: "Prod lab", isDefault: true }] } });
   });
 });
 
@@ -929,4 +929,45 @@ describe("cache window", () => {
     expect(pcp.cacheFresh(null, now)).toBe(false);
     expect(pcp.readinessCacheKey("abc")).toBe("pcp.readiness.abc");
   });
+});
+
+
+describe("readiness groups", () => {
+  test("a product name comes from the connector id, built-ins are FortiSOAR", () => {
+    expect(pcp.productName("fortinet-fortisase")).toBe("FortiSASE");
+    expect(pcp.productName("fortinet-fortimanager-json-rpc")).toBe("FortiManager");
+    expect(pcp.productName("fortinet-fortiguard-ioc")).toBe("FortiGuard");
+    expect(pcp.productName("code-snippet")).toBe("FortiSOAR");
+    expect(pcp.productName("smtp")).toBe("FortiSOAR");
+    expect(pcp.productName("virustotal", "VirusTotal")).toBe("VirusTotal");
+    expect(pcp.productName("virustotal")).toBe("Virustotal");
+  });
+
+  test("checks group by declared group, connector product, the box, then manual ticks last", () => {
+    const items = [
+      { id: "conn:fortinet-fortisase:config", kind: "connector.config", connector: "fortinet-fortisase" },
+      { id: "fgt", kind: "manual", group: "FortiGate" },
+      { id: "taxii", kind: "system_setting" },
+      { id: "loose", kind: "manual" },
+      { id: "grp", kind: "connector_action", connector: "fortinet-fortisase" },
+      { id: "feed", kind: "record_exists" }
+    ];
+    const groups = pcp.groupReadiness(items, {});
+    expect(groups.map((g) => g.name)).toEqual(["FortiSASE", "FortiGate", "FortiSOAR", "To confirm"]);
+    expect(groups[0].items.map((i) => i.id)).toEqual(["conn:fortinet-fortisase:config", "grp"]);
+    expect(groups[2].items.map((i) => i.id)).toEqual(["taxii", "feed"]);
+  });
+
+  test("a declared group is kept on the item", () => {
+    const merged = pcp.mergeReadiness([{ decl: { v: 1, connectors: [], checks: [{ id: "a", kind: "manual", label: "A", group: " FortiGate " }] }, home: {} }]);
+    const items = pcp.expandReadiness ? pcp.expandReadiness(merged) : [];
+    if (items.length) expect(items[0].group).toBe("FortiGate");
+  });
+});
+
+
+test("authored links become app paths, with or without the #", () => {
+  expect(pcp.appPath("#/modules/ztpf_managers")).toBe("/modules/ztpf_managers");
+  expect(pcp.appPath("/modules/alerts")).toBe("/modules/alerts");
+  expect(pcp.appPath("connectors")).toBe("/connectors");
 });

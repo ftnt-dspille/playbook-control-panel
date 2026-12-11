@@ -1113,8 +1113,17 @@
   var CONN_DEFAULT = "connector.default";
   var HEALTH = "healthcheck";
   // Links that are always the same, so a declared `fix: link` needs no URL.
-  var CONNECTOR_LINK = "#/settings/connectors";
-  var SYSTEM_SETTINGS_LINK = "#/settings/system";
+  // FortiSOAR routes are plain paths (html5 mode), not #/ hashes.
+  var CONNECTOR_LINK = "/content-hub/my-content/?contentType=connector";
+  var SYSTEM_SETTINGS_LINK = "/system/system-configuration/application-configuration";
+  function connectorLink(name) {
+    return CONNECTOR_LINK + "&searchText=" + encodeURIComponent(name || "");
+  }
+  // An app path from an authored link: "#/modules/x" and "/modules/x" both mean /modules/x.
+  function appPath(url) {
+    var u = String(url || "").replace(/^#/, "");
+    return u.charAt(0) === "/" ? u : "/" + u;
+  }
 
   // The variables container of a step: the flat arguments, or its nested `variables` map.
   function varsContainer(args) {
@@ -1215,7 +1224,8 @@
   function declaredItem(c, home) {
     var item = {
       id: c.id, kind: c.kind, label: c.label || c.id, help: c.help || "", after: c.after || null,
-      cost: c.cost || null, home: home, fix: normalizeFix(c.fix), linkUrl: null, linkLabel: "Take me there", target: null
+      cost: c.cost || null, home: home, fix: normalizeFix(c.fix), linkUrl: null, linkLabel: "Take me there", target: null,
+      group: (typeof c.group === "string" && c.group.trim()) ? c.group.trim() : null
     };
     if (c.kind === "system_setting") {
       item.setting = c.setting; item.path = c.path; item.equals = c.equals;
@@ -1243,7 +1253,7 @@
     var items = [];
     ((merged && merged.connectors) || []).forEach(function (c) {
       var base = "conn:" + c.name;
-      var open = { linkUrl: CONNECTOR_LINK, linkLabel: "Open connector" };
+      var open = { linkUrl: connectorLink(c.name), linkLabel: "Open connector" };
       items.push(extendInto({
         id: base + ":config", kind: CONN_CONFIG, connector: c.name, version: c.version, pins: c.configs, after: null,
         label: c.name + ": has a configuration",
@@ -1301,7 +1311,7 @@
       if (!isPlainObject(r) || !r.name) return;
       var list = Array.isArray(r.configuration) ? r.configuration : (Array.isArray(r.configurations) ? r.configurations : []);
       out[r.name] = {
-        id: r.id, version: r.version || null,
+        id: r.id, version: r.version || null, label: r.label || null,
         configs: list.map(function (c) {
           return { configId: c.config_id || null, name: c.name || "", isDefault: c.default === true };
         })
@@ -1467,6 +1477,45 @@
   }
 
   // Counts for the tab label: passing of total, with failing and pending.
+  // Display groups. A check's declared group wins; a connector check goes under its
+  // product (the connector's label, else a name read from the connector id); checks on
+  // the box itself go under FortiSOAR; a manual tick with no group goes last.
+  var BUILTIN_PRODUCT = { "code-snippet": "FortiSOAR", "cyops_utilities": "FortiSOAR", "smtp": "FortiSOAR" };
+  var MANUAL_GROUP = "To confirm";
+  function productName(connector, label) {
+    var n = String(connector || "");
+    if (BUILTIN_PRODUCT[n]) return BUILTIN_PRODUCT[n];
+    var head = n.replace(/^fortinet[-_]/i, "").split(/[-_]/)[0] || n;
+    if (/^forti/i.test(head)) {
+      var rest = head.slice(5);
+      var upper = rest.length <= 4 && /^(sase|siem|edr|ndr|dlp|dast|ai)$/i.test(rest);
+      return "Forti" + (upper ? rest.toUpperCase() : rest.charAt(0).toUpperCase() + rest.slice(1));
+    }
+    if (label) return String(label).split(/\s+/)[0];
+    return head.charAt(0).toUpperCase() + head.slice(1);
+  }
+  function readinessGroupOf(item, connectors) {
+    if (item.group) return item.group;
+    if (item.connector) {
+      var conn = (connectors || {})[item.connector];
+      return productName(item.connector, conn && conn.label);
+    }
+    if (item.kind === "manual") return MANUAL_GROUP;
+    return "FortiSOAR";
+  }
+  // Groups in the order their first item appears, the manual catch-all last.
+  function groupReadiness(items, connectors) {
+    var byName = {}, order = [];
+    (items || []).forEach(function (it) {
+      var g = readinessGroupOf(it, connectors);
+      if (!byName[g]) { byName[g] = { name: g, items: [] }; order.push(g); }
+      byName[g].items.push(it);
+    });
+    var tail = order.indexOf(MANUAL_GROUP);
+    if (tail >= 0) { order.splice(tail, 1); order.push(MANUAL_GROUP); }
+    return order.map(function (g) { return byName[g]; });
+  }
+
   function summarizeReadiness(items, results) {
     var s = { total: (items || []).length, passing: 0, failing: 0, pending: 0 };
     (items || []).forEach(function (it) {
@@ -1580,6 +1629,8 @@
     READINESS_STATE_VAR: READINESS_STATE_VAR,
     READINESS_TTL_MS: READINESS_TTL_MS,
     CONNECTOR_LINK: CONNECTOR_LINK,
+    connectorLink: connectorLink,
+    appPath: appPath,
     SYSTEM_SETTINGS_LINK: SYSTEM_SETTINGS_LINK,
     CONN_CONFIG: CONN_CONFIG,
     CONN_DEFAULT: CONN_DEFAULT,
@@ -1600,6 +1651,9 @@
     healthVerdict: healthVerdict,
     actionVerdict: actionVerdict,
     summarizeReadiness: summarizeReadiness,
+    productName: productName,
+    readinessGroupOf: readinessGroupOf,
+    groupReadiness: groupReadiness,
     promoteBody: promoteBody,
     readinessCacheKey: readinessCacheKey,
     cacheFresh: cacheFresh

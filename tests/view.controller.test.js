@@ -59,7 +59,7 @@ function makePlatform(opts) {
 }
 
 function setup(platform, permission) {
-  let $controller, $rootScope, $q, $timeout, $qRef;
+  let $controller, $rootScope, $q, $timeout, $qRef, $location;
   const perms = { availablePermission: () => permission !== false };
   // $uibModal stub: each open() is recorded, and its result follows modal.answer
   // ("save" resolves the confirm box, "cancel" dismisses it). Defaults to save.
@@ -83,13 +83,14 @@ function setup(platform, permission) {
       put: (u, b) => wrap("PUT", u, b)
     });
   });
-  angular.mock.inject((_$controller_, _$rootScope_, _$q_, _$timeout_) => {
+  angular.mock.inject((_$controller_, _$rootScope_, _$q_, _$timeout_, _$location_) => {
+    $location = _$location_;
     $controller = _$controller_; $rootScope = _$rootScope_; $q = _$q_; $timeout = _$timeout_; $qRef = _$q_;
   });
   const $scope = $rootScope.$new();
   $controller(CTRL, { $scope, config: { collection: { uuid: CID, name: "Demo" }, panels: ["settings", "actions"] } });
   const pump = () => { for (let i = 0; i < 20; i++) { $rootScope.$digest(); } };
-  return { $scope, modal, flush: () => { pump(); try { $timeout.flush(); } catch (e) { /* nothing deferred */ } pump(); } };
+  return { $scope, modal, $location, flush: () => { pump(); try { $timeout.flush(); } catch (e) { /* nothing deferred */ } pump(); } };
 }
 
 // Resolve the promise chain the controller builds.
@@ -557,6 +558,33 @@ describe("readiness panel", () => {
     expect(countCalls(p, "GET", "/api/integration/connectors/healthcheck/")).toBe(1);
     expect(ctx.$scope.readinessResult({ id: "conn:conn-a:health" }).state).toBe("pass");
     expect(window.sessionStorage.getItem("pcp.readiness.cccccccc-0000-4000-8000-0000000000c1")).not.toBeNull();
+  });
+
+  test("checks show in product groups; a group with a failing check starts open, a passing one closed", () => {
+    const p = readyPlatform({ defaultFlag: true, recordCount: 1 });
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    expect(s.readiness.groups.map((g) => g.name)).toEqual(["Conn", "FortiSOAR", "To confirm"]);
+    expect(s.readiness.open["Conn"]).toBe(false);
+    expect(s.readiness.open["To confirm"]).toBe(true);
+    expect(s.readinessGroupSummary(s.readiness.groups[0])).toMatchObject({ total: 3, passing: 3 });
+    s.readinessToggleGroup(s.readiness.groups[0]);
+    expect(s.readiness.open["Conn"]).toBe(true);
+    s.loadReadiness({ force: true });
+    settle(ctx);
+    expect(s.readiness.open["Conn"]).toBe(true);
+  });
+
+  test("Take me there navigates the app to the link's path", () => {
+    const p = readyPlatform();
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    const loc = ctx.$location;
+    const item = s.readiness.items.filter((i) => i.id === "conn:conn-a:config")[0];
+    s.readinessGo(item);
+    expect(loc.url()).toBe("/content-hub/my-content/?contentType=connector&searchText=conn-a");
   });
 
   test("a connector with no configuration offers no Set as default", () => {

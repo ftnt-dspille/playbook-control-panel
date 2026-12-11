@@ -207,6 +207,11 @@
 .pcp-widget .pcp-rd-state.bad { color: var(--bad-text); background: var(--bad-dim); border-color: var(--bad-line); }
 .pcp-widget .pcp-rd-state.warn { color: var(--warn-text); background: var(--warn-dim); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
 .pcp-widget .pcp-rd-state.info { color: var(--info); background: color-mix(in srgb, var(--info) 14%, transparent); border-color: color-mix(in srgb, var(--info) 30%, transparent); }
+.pcp-widget .pcp-ic-chevron-right { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M9 6l6 6-6 6%22/%3E%3C/svg%3E"); }
+.pcp-widget .pcp-ic-chevron-down { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M6 9l6 6 6-6%22/%3E%3C/svg%3E"); }
+.pcp-widget tr.pcp-rd-group { cursor: pointer; }
+.pcp-widget tr.pcp-rd-group td { background: var(--surface-hi); }
+.pcp-widget .pcp-rd-group-btn { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 0; margin-right: 10px; color: inherit; font: inherit; cursor: pointer; }
 .pcp-widget .pcp-rd-spin { width: 10px; height: 10px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: pcp-spin .7s linear infinite; }
 .pcp-widget .pcp-rd-actions { white-space: nowrap; text-align: right; }
 .pcp-widget .pcp-rd-actions .pcp-btn { margin-left: 4px; }
@@ -327,8 +332,20 @@
       <div class="pcp-table-wrap" data-ng-if="readiness.items.length">
         <table class="pcp-table" data-testid="pcp-readiness-table">
           <thead><tr><th>Check</th><th>State</th><th>Detail</th><th></th></tr></thead>
-          <tbody>
-            <tr data-ng-repeat="it in readiness.items" data-testid="pcp-readiness-row-{{ it.id }}">
+          <tbody data-ng-repeat="g in readiness.groups track by g.name" data-testid="pcp-readiness-group-{{ g.name }}">
+            <tr class="pcp-rd-group" data-ng-click="readinessToggleGroup(g)" data-testid="pcp-readiness-grouprow-{{ g.name }}">
+              <td colspan="4">
+                <button type="button" class="pcp-rd-group-btn" aria-expanded="{{ !!readiness.open[g.name] }}"
+                        data-testid="pcp-readiness-grouptoggle-{{ g.name }}">
+                  <i class="pcp-ic" data-ng-class="readiness.open[g.name] ? 'pcp-ic-chevron-down' : 'pcp-ic-chevron-right'" aria-hidden="true"></i>
+                  <strong>{{ g.name }}</strong>
+                </button>
+                <span class="pcp-rd-state" data-ng-class="readinessGroupTone(g)" data-testid="pcp-readiness-groupcount-{{ g.name }}">
+                  {{ readinessGroupSummary(g).passing }}/{{ readinessGroupSummary(g).total }} ready
+                </span>
+              </td>
+            </tr>
+            <tr data-ng-repeat="it in g.items" data-ng-if="readiness.open[g.name]" data-testid="pcp-readiness-row-{{ it.id }}">
               <td>
                 <strong>{{ it.label }}</strong>
                 <div class="pcp-small" data-ng-if="it.help">{{ it.help }}</div>
