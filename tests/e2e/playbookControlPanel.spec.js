@@ -85,9 +85,9 @@ test.describe('playbookControlPanel', () => {
     await expect(row).toBeVisible();
     await expect(page.getByTestId('pcp-conflict-threshold')).toBeVisible();
     await expect(page.getByTestId('pcp-readonly-now')).toBeVisible();
-    // Locked until the pencil is clicked: the platform control is disabled.
+    // Locked until the pencil is clicked: the platform control is readonly (not disabled).
     await expect(page.getByTestId('pcp-save')).toHaveCount(0);
-    await expect(page.getByTestId('pcp-input-threshold').locator('input')).toBeDisabled();
+    await expect(page.getByTestId('pcp-input-threshold').locator('input')).toHaveAttribute('readonly', 'readonly');
     await page.getByTestId('pcp-edit-settings').click();
 
     await page.getByTestId('pcp-input-threshold').locator('input').fill('9');
