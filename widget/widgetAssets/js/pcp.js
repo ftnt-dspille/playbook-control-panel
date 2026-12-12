@@ -1127,8 +1127,20 @@
   function settingLink(key) {
     return SETTING_LINKS[String(key || "").toLowerCase()] || { url: SYSTEM_SETTINGS_LINK, label: null, where: null };
   }
-  function connectorLink(name) {
-    return CONNECTOR_LINK + "&searchText=" + encodeURIComponent(name || "");
+  // With the connector's Content Hub id (its solutionpacks record) the link opens the
+  // connector itself, on its Configurations tab; without it, the list filtered to it.
+  function connectorLink(name, hubUuid) {
+    return CONNECTOR_LINK + (hubUuid ? "&uuid=" + encodeURIComponent(hubUuid) : "") +
+      "&searchText=" + encodeURIComponent(name || "");
+  }
+  // Point every connector item's link at the connector's own Content Hub page.
+  function applyHubLinks(items, hubIds) {
+    (items || []).forEach(function (it) {
+      if (it.connector && it.linkLabel === "Open connector" && hubIds && hubIds[it.connector]) {
+        it.linkUrl = connectorLink(it.connector, hubIds[it.connector]);
+      }
+    });
+    return items;
   }
   // An app path from an authored link: "#/modules/x" and "/modules/x" both mean /modules/x.
   function appPath(url) {
@@ -1644,6 +1656,7 @@
     READINESS_TTL_MS: READINESS_TTL_MS,
     CONNECTOR_LINK: CONNECTOR_LINK,
     connectorLink: connectorLink,
+    applyHubLinks: applyHubLinks,
     appPath: appPath,
     SYSTEM_SETTINGS_LINK: SYSTEM_SETTINGS_LINK,
     settingLink: settingLink,

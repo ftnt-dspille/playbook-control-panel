@@ -809,6 +809,15 @@ describe("cheap evaluation", () => {
     expect(pcp.evaluateCheap(decl, { records: { b: { count: 0 } } }).detail).toBe("None found");
   });
 
+  test("Open connector opens the connector itself once its Content Hub id is known", () => {
+    expect(pcp.connectorLink("fortinet-fortisase", "abc-1")).toBe("/content-hub/my-content/?contentType=connector&uuid=abc-1&searchText=fortinet-fortisase");
+    const items = [{ connector: "smtp", linkLabel: "Open connector", linkUrl: pcp.connectorLink("smtp") },
+      { connector: "vt", linkLabel: "Open connector", linkUrl: pcp.connectorLink("vt") }];
+    pcp.applyHubLinks(items, { smtp: "u-1" });
+    expect(items[0].linkUrl).toContain("&uuid=u-1");
+    expect(items[1].linkUrl).toBe(pcp.connectorLink("vt"));
+  });
+
   test("a system setting links to its own page when it has one, else System Configuration", () => {
     expect(pcp.settingLink("TAXII").url).toBe("/modules/threat_intel_feeds");
     expect(pcp.settingLink("playbook").url).toBe(pcp.SYSTEM_SETTINGS_LINK);

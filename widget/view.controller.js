@@ -986,6 +986,25 @@
       return page(1);
     }
 
+    // Content Hub ids of the installed connectors named, so "Open connector" opens the
+    // connector's own page. A failed read only costs the deep link.
+    function loadHubIds(names) {
+      if (!names.length) return $q.when({});
+      return post("/api/query/solutionpacks?$limit=" + Math.max(names.length, 1), {
+        logic: "AND",
+        filters: [
+          { field: "type", operator: "in", value: ["connector"] },
+          { field: "installed", operator: "eq", value: true },
+          { field: "name", operator: "in", value: names }
+        ],
+        __selectFields: ["uuid", "name"]
+      }).then(function (resp) {
+        var out = {};
+        members(resp).forEach(function (r) { if (r && r.name && r.uuid) out[r.name] = r.uuid; });
+        return out;
+      }).catch(function () { return {}; });
+    }
+
     function countRecords(item) {
       var where = item.where || {};
       var filters = Object.keys(where).map(function (f) { return { field: f, operator: "eq", value: where[f] }; });
@@ -1030,6 +1049,10 @@
       var records = R.items.filter(function (it) { return it.kind === "record_exists"; });
       return $q.all({
         connectors: wantConnectors ? loadInstalled().catch(function (e) { failed.connectors = describe(e); return []; }) : $q.when([]),
+        hubIds: loadHubIds(R.items.reduce(function (acc, it) {
+          if (it.connector && acc.indexOf(it.connector) < 0) acc.push(it.connector);
+          return acc;
+        }, [])),
         settings: wantSettings ? get("/api/3/system_settings?$relationships=true").then(members).catch(function (e) {
           failed.settings = describe(e); return [];
         }) : $q.when([]),
@@ -1045,6 +1068,7 @@
         };
         R.ctx = ctx;
         R.connectors = ctx.connectors;
+        pcp.applyHubLinks(R.items, parts.hubIds);
         R.items.forEach(function (it) {
           var kept = pcp.isSlowItem(it) && R.results[it.id] && R.results[it.id].state !== "pending";
           if (!kept) R.results[it.id] = pcp.evaluateCheap(it, ctx);
