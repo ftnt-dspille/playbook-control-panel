@@ -718,7 +718,9 @@ describe("merging and expanding declarations", () => {
     const items = pcp.expandReadiness(pcp.mergeReadiness([{ playbook: pbA, decl: pcp.readReadinessDecl({ _readiness: JSON.stringify(READY_DECL) }), state: {} }]));
     const byId = {};
     items.forEach((i) => { byId[i.id] = i; });
-    expect(byId.taxii_on.linkUrl).toBe("/system/system-configuration/application-configuration");
+    // TAXII lives under Intelligence > Feed Configurations, not System Configuration.
+    expect(byId.taxii_on.linkUrl).toBe("/modules/threat_intel_feeds");
+    expect(byId.taxii_on.linkLabel).toBe("Open Intelligence");
     expect(byId.taxii_on.fix).toEqual({ type: "link", url: null });
     expect(byId.block_feed.fix).toEqual({ type: "run", playbook: "Setup feed" });
     expect(byId.block_feed.module).toBe("system_queries");
@@ -799,6 +801,17 @@ describe("cheap evaluation", () => {
     expect(pcp.evaluateCheap(decl, { records: { b: { count: 1 } } }).state).toBe("pass");
     expect(pcp.evaluateCheap(decl, { records: { b: { count: 0 } } }).state).toBe("fail");
     expect(pcp.evaluateCheap(decl, { records: { b: { error: "boom" } } }).state).toBe("error");
+  });
+
+  test("a record check shows the real count, also without min", () => {
+    const decl = { id: "b", kind: "record_exists" };
+    expect(pcp.evaluateCheap(decl, { records: { b: { count: 49 } } }).detail).toBe("49 found");
+    expect(pcp.evaluateCheap(decl, { records: { b: { count: 0 } } }).detail).toBe("None found");
+  });
+
+  test("a system setting links to its own page when it has one, else System Configuration", () => {
+    expect(pcp.settingLink("TAXII").url).toBe("/modules/threat_intel_feeds");
+    expect(pcp.settingLink("playbook").url).toBe(pcp.SYSTEM_SETTINGS_LINK);
   });
 
   test("a record check with min needs that many records", () => {

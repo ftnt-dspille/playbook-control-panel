@@ -1116,6 +1116,17 @@
   // FortiSOAR routes are plain paths (html5 mode), not #/ hashes.
   var CONNECTOR_LINK = "/content-hub/my-content/?contentType=connector";
   var SYSTEM_SETTINGS_LINK = "/system/system-configuration/application-configuration";
+  // Settings that live on their own page, not under System Configuration. The TAXII
+  // server switch is Intelligence > Feed Configurations > TAXII Server; the Intelligence
+  // page is the module list of threat_intel_feeds (it shows its setup wizard until
+  // Threat Intel Management is configured).
+  var SETTING_LINKS = {
+    taxii: { url: "/modules/threat_intel_feeds", label: "Open Intelligence",
+      where: "Intelligence > Feed Configurations > TAXII Server" }
+  };
+  function settingLink(key) {
+    return SETTING_LINKS[String(key || "").toLowerCase()] || { url: SYSTEM_SETTINGS_LINK, label: null, where: null };
+  }
   function connectorLink(name) {
     return CONNECTOR_LINK + "&searchText=" + encodeURIComponent(name || "");
   }
@@ -1229,7 +1240,10 @@
     };
     if (c.kind === "system_setting") {
       item.setting = c.setting; item.path = c.path; item.equals = c.equals;
-      item.linkUrl = SYSTEM_SETTINGS_LINK;
+      var sl = settingLink(c.setting);
+      item.linkUrl = sl.url;
+      if (sl.label) item.linkLabel = sl.label;
+      if (sl.where && !item.help) item.help = sl.where;
     }
     if (c.kind === "record_exists") {
       item.module = c.module; item.where = isPlainObject(c.where) ? c.where : {};
@@ -1419,7 +1433,7 @@
         if (!rc) return verdict("pending", "");
         if (rc.error) return verdict("error", rc.error);
         var need = item.min || 1;
-        if (need === 1) return rc.count > 0 ? verdict("pass", "Found") : verdict("fail", "Not found");
+        if (need === 1) return rc.count > 0 ? verdict("pass", rc.count + " found") : verdict("fail", "None found");
         return rc.count >= need ? verdict("pass", rc.count + " found")
           : verdict("fail", rc.count + " of " + need + " needed");
       }
@@ -1632,6 +1646,7 @@
     connectorLink: connectorLink,
     appPath: appPath,
     SYSTEM_SETTINGS_LINK: SYSTEM_SETTINGS_LINK,
+    settingLink: settingLink,
     CONN_CONFIG: CONN_CONFIG,
     CONN_DEFAULT: CONN_DEFAULT,
     HEALTH: HEALTH,
