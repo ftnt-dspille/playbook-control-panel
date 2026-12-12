@@ -1155,7 +1155,11 @@
     // other tabs hidden. The operator may skip it after a warning; the skip lasts for
     // the browser session, per collection. Every check passing lifts the gate.
     $scope.gate = { on: false, confirm: false, skipped: false, shown: false };
-    function gateKey() { return "pcp.setupSkipped." + ($scope.collection || ""); }
+    // The widget config holds the collection as an object ({uuid, name}) or a bare uuid.
+    function gateKey() {
+      var c = $scope.collection;
+      return "pcp.setupSkipped." + ((c && typeof c === "object") ? (c.uuid || c["@id"] || c.name || "") : (c || ""));
+    }
     function gateSkipped() {
       try { return $window.sessionStorage.getItem(gateKey()) === "1"; } catch (e) { return false; }
     }
@@ -1166,6 +1170,10 @@
       var s = pcp.summarizeReadiness(R.items, R.results);
       G.skipped = gateSkipped();
       if (G.on && s.failing === 0 && s.pending === 0) { G.on = false; G.confirm = false; return; }
+      // Checks that were still pending when the wizard opened may have passed since:
+      // until the operator moves, keep the wizard on the first check that is not ready.
+      var W = $scope.wizard;
+      if (G.on && W.open && !W.moved) W.index = firstOpenIndex(W.list);
       if (G.shown || G.skipped || s.failing === 0) return;
       G.shown = true;
       G.on = true;
@@ -1369,6 +1377,7 @@
       W.list = $scope.readiness.items.slice();
       W.index = firstOpenIndex(W.list);
       W.message = "";
+      W.moved = false;
       W.open = true;
     };
     $scope.closeWizard = function () { $scope.wizard.open = false; };
@@ -1378,12 +1387,13 @@
     };
     $scope.wizardDone = function () { return $scope.wizard.index >= $scope.wizard.list.length; };
     $scope.wizardBack = function () {
-      if ($scope.wizard.index > 0) { $scope.wizard.index -= 1; $scope.wizard.message = ""; }
+      if ($scope.wizard.index > 0) { $scope.wizard.index -= 1; $scope.wizard.message = ""; $scope.wizard.moved = true; }
     };
     $scope.wizardNext = function (skip) {
       var W = $scope.wizard;
       var it = $scope.wizardItem();
       if (!it) return $q.when();
+      W.moved = true;
       if (skip) { W.index += 1; W.message = ""; return $q.when(); }
       W.busy = true;
       return $scope.loadReadiness({ force: true, only: [it.id] }).then(function () {

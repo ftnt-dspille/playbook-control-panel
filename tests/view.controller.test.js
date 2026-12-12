@@ -584,6 +584,7 @@ describe("readiness panel", () => {
     expect(s.gate.on).toBe(true);
     expect(s.active).toBe("readiness");
     expect(s.wizard.open).toBe(true);
+    expect(s.wizardItem().kind).toBe("manual");
     s.gateSkip();
     expect(s.gate.confirm).toBe(true);
     expect(s.gate.on).toBe(true);
@@ -594,6 +595,7 @@ describe("readiness panel", () => {
     s.gateSkipAnyway();
     expect(s.gate.on).toBe(false);
     expect(s.gate.skipped).toBe(true);
+    expect(window.sessionStorage.getItem("pcp.setupSkipped." + CID)).toBe("1");
     s.loadReadiness({ force: true });
     settle(ctx);
     expect(s.gate.on).toBe(false);
