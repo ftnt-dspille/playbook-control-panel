@@ -217,6 +217,10 @@
 .pcp-widget .pcp-rd-actions { text-align: right; width: 1%; }
 .pcp-widget .pcp-rd-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 230px; margin-left: auto; }
 .pcp-widget .pcp-rd-check { min-width: 190px; }
+.pcp-widget .pcp-gate { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: 12px 14px; margin-bottom: 12px; }
+.pcp-widget .pcp-gate-head { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.pcp-widget .pcp-gate-warn { margin-top: 10px; align-items: flex-start; }
+.pcp-widget .pcp-gate-warn .pcp-btn { margin-left: auto; }
 .pcp-widget .pcp-rd-note { font-size: 11.5px; color: var(--text-dim); margin-top: 4px; }
 .pcp-widget .pcp-wizard { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 12px; }
 .pcp-widget .pcp-wizard-title { font-size: 15px; font-weight: 600; margin: 4px 0 6px; color: var(--text); }
@@ -245,7 +249,34 @@
     Pick a playbook collection in the widget settings.
   </div>
 
-  <div class="pcp-tabs" role="tablist" data-testid="pcp-tabs">
+  <div class="pcp-gate" data-ng-if="gate.on" data-testid="pcp-gate">
+    <div class="pcp-gate-head">
+      <div>
+        <strong>Set up this use case first</strong>
+        <div class="pcp-small">These checks make sure the playbooks can run. The other tabs open when setup is done.</div>
+      </div>
+      <button type="button" class="pcp-btn ghost" data-ng-if="!gate.confirm" data-ng-click="gateSkip()" data-testid="pcp-gate-skip">Skip setup</button>
+    </div>
+    <div class="pcp-banner pcp-gate-warn" role="alert" data-ng-if="gate.confirm" data-testid="pcp-gate-confirm">
+      <i class="pcp-ic pcp-ic-alert" aria-hidden="true"></i>
+      <div>
+        <strong>Skipping setup can make this use case fail.</strong>
+        <div class="pcp-small">{{ gateOpenChecks().length }} check(s) are not ready:</div>
+        <ul class="pcp-wizard-open" data-testid="pcp-gate-open-list"><li data-ng-repeat="it in gateOpenChecks()">{{ it.label }}</li></ul>
+        <div class="pcp-wizard-actions">
+          <button type="button" class="pcp-btn primary" data-ng-click="gateStay()" data-testid="pcp-gate-stay">Continue setup</button>
+          <button type="button" class="pcp-btn" data-ng-click="gateSkipAnyway()" data-testid="pcp-gate-skip-anyway">Skip anyway</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="pcp-banner pcp-gate-warn" role="status" data-ng-if="!gate.on && gate.skipped && gateOpenChecks().length" data-testid="pcp-gate-skipped">
+    <i class="pcp-ic pcp-ic-alert" aria-hidden="true"></i>
+    <span>Setup was skipped: {{ gateOpenChecks().length }} check(s) not ready, so the use case may not work.</span>
+    <button type="button" class="pcp-btn" data-ng-click="gateResume()" data-testid="pcp-gate-resume">Open setup</button>
+  </div>
+
+  <div class="pcp-tabs" role="tablist" data-testid="pcp-tabs" data-ng-if="!gate.on">
     <button type="button" role="tab" class="pcp-tab" data-ng-repeat="p in panels" data-ng-class="{active: isPanel(p)}"
             data-ng-click="setActive(p)" data-ng-attr-aria-selected="{{ isPanel(p) ? 'true' : 'false' }}" data-testid="pcp-tab-{{ p }}">{{ tabLabel(p) }}<span class="pcp-tab-badge" data-ng-if="tabBadge(p)" data-testid="pcp-tab-badge-{{ p }}">{{ tabBadge(p) }}</span></button>
   </div>
@@ -258,7 +289,7 @@
       <div class="pcp-rd-top">
         <span class="pcp-small" data-testid="pcp-wizard-progress" data-ng-if="!wizardDone()">Step {{ wizard.index + 1 }} of {{ wizard.list.length }}</span>
         <span class="pcp-small" data-ng-if="wizardDone()">Done</span>
-        <button type="button" class="pcp-btn ghost" data-testid="pcp-wizard-close" data-ng-click="closeWizard()">Back to checklist</button>
+        <button type="button" class="pcp-btn ghost" data-ng-if="!gate.on" data-testid="pcp-wizard-close" data-ng-click="closeWizard()">Back to checklist</button>
       </div>
 
       <div data-ng-if="!wizardDone() && wizardItem()" data-testid="pcp-wizard-step">

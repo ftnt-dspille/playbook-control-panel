@@ -58,7 +58,7 @@ function makePlatform(opts) {
   return { calls, state, fake, audit };
 }
 
-function setup(platform, permission) {
+function setup(platform, permission, panels) {
   let $controller, $rootScope, $q, $timeout, $qRef, $location;
   const perms = { availablePermission: () => permission !== false };
   // $uibModal stub: each open() is recorded, and its result follows modal.answer
@@ -88,7 +88,7 @@ function setup(platform, permission) {
     $controller = _$controller_; $rootScope = _$rootScope_; $q = _$q_; $timeout = _$timeout_; $qRef = _$q_;
   });
   const $scope = $rootScope.$new();
-  $controller(CTRL, { $scope, config: { collection: { uuid: CID, name: "Demo" }, panels: ["settings", "actions"] } });
+  $controller(CTRL, { $scope, config: { collection: { uuid: CID, name: "Demo" }, panels: panels || ["settings", "actions"] } });
   const pump = () => { for (let i = 0; i < 20; i++) { $rootScope.$digest(); } };
   return { $scope, modal, $location, flush: () => { pump(); try { $timeout.flush(); } catch (e) { /* nothing deferred */ } pump(); } };
 }
@@ -574,6 +574,38 @@ describe("readiness panel", () => {
     s.loadReadiness({ force: true });
     settle(ctx);
     expect(s.readiness.open["Conn"]).toBe(true);
+  });
+
+  test("a collection with open checks opens on the setup wizard with the other tabs hidden; Skip setup warns first", () => {
+    const p = readyPlatform({ defaultFlag: true, recordCount: 1 });
+    const ctx = setup(p, true, ["readiness", "settings", "actions"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    expect(s.gate.on).toBe(true);
+    expect(s.active).toBe("readiness");
+    expect(s.wizard.open).toBe(true);
+    s.gateSkip();
+    expect(s.gate.confirm).toBe(true);
+    expect(s.gate.on).toBe(true);
+    expect(s.gateOpenChecks().map((i) => i.kind)).toContain("manual");
+    s.gateStay();
+    expect(s.gate.confirm).toBe(false);
+    s.gateSkip();
+    s.gateSkipAnyway();
+    expect(s.gate.on).toBe(false);
+    expect(s.gate.skipped).toBe(true);
+    s.loadReadiness({ force: true });
+    settle(ctx);
+    expect(s.gate.on).toBe(false);
+    s.gateResume();
+    expect(s.gate.on).toBe(true);
+    expect(s.wizard.open).toBe(true);
+  });
+
+  test("no gate when the Readiness tab is not shown", () => {
+    const ctx = setup(readyPlatform({ defaultFlag: true, recordCount: 1 }), true);
+    settle(ctx);
+    expect(ctx.$scope.gate.on).toBe(false);
   });
 
   test("Take me there navigates the app to the link's path", () => {

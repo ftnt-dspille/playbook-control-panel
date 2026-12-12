@@ -1075,9 +1075,10 @@
         });
         R.groups = pcp.groupReadiness(R.items, ctx.connectors);
         openFailingGroups();
+        gateSetup();
         R.cheapAt = Date.now();
         R.loading = false;
-        return runSlow(o).then(openFailingGroups);
+        return runSlow(o).then(function () { openFailingGroups(); gateSetup(); });
       }).catch(function (e) {
         R.error = "Could not read the box: " + describe(e);
       }).finally(function () { R.loading = false; });
@@ -1149,6 +1150,48 @@
         R.open[g.name] = sum.failing > 0;
       });
     }
+    // ------------------------------------------------------- setup gate
+    // A collection whose checks are not all ready opens on the setup wizard, with the
+    // other tabs hidden. The operator may skip it after a warning; the skip lasts for
+    // the browser session, per collection. Every check passing lifts the gate.
+    $scope.gate = { on: false, confirm: false, skipped: false, shown: false };
+    function gateKey() { return "pcp.setupSkipped." + ($scope.collection || ""); }
+    function gateSkipped() {
+      try { return $window.sessionStorage.getItem(gateKey()) === "1"; } catch (e) { return false; }
+    }
+    function gateSetup() {
+      var G = $scope.gate;
+      var R = $scope.readiness;
+      if (!R.items.length || $scope.panels.indexOf("readiness") < 0) { G.on = false; return; }
+      var s = pcp.summarizeReadiness(R.items, R.results);
+      G.skipped = gateSkipped();
+      if (G.on && s.failing === 0 && s.pending === 0) { G.on = false; G.confirm = false; return; }
+      if (G.shown || G.skipped || s.failing === 0) return;
+      G.shown = true;
+      G.on = true;
+      $scope.setActive("readiness");
+      $scope.openWizard();
+    }
+    $scope.gateSkip = function () { $scope.gate.confirm = true; };
+    $scope.gateStay = function () { $scope.gate.confirm = false; };
+    $scope.gateSkipAnyway = function () {
+      var G = $scope.gate;
+      try { $window.sessionStorage.setItem(gateKey(), "1"); } catch (e) { /* storage off: skipped for this view only */ }
+      G.on = false; G.confirm = false; G.skipped = true;
+      $scope.wizard.open = false;
+    };
+    $scope.gateResume = function () {
+      var G = $scope.gate;
+      try { $window.sessionStorage.removeItem(gateKey()); } catch (e) { /* nothing to clear */ }
+      G.skipped = false; G.on = true; G.confirm = false;
+      $scope.setActive("readiness");
+      $scope.openWizard();
+    };
+    $scope.gateOpenChecks = function () {
+      var R = $scope.readiness;
+      return R.items.filter(function (it) { var r = R.results[it.id]; return r && r.state !== "pass" && r.state !== "pending"; });
+    };
+
     $scope.readinessGroupSummary = function (g) {
       return pcp.summarizeReadiness(g.items, $scope.readiness.results);
     };
