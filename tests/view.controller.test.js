@@ -548,6 +548,16 @@ describe("readiness panel", () => {
     expect(healthAt).toBeGreaterThan(settingsAt);
   });
 
+  test("the healthcheck asks for the installed version, not a stale declared one", () => {
+    const r = readinessPlatform();
+    const decl = JSON.stringify(Object.assign({}, READY_CTRL_DECL, { connectors: [{ name: "conn-a", version: "1.0.1", configs: [] }] }));
+    const p = makePlatform({ stepArgsA: { sase_group: "G1", threshold: "5", _readiness: decl, _readiness_state: "{}" }, extraRoutes: r.extraRoutes });
+    const ctx = setup(p, true);
+    settle(ctx);
+    expect(countCalls(p, "GET", "/api/integration/connectors/healthcheck/conn-a/1.2.0/")).toBe(1);
+    expect(countCalls(p, "GET", "/api/integration/connectors/healthcheck/conn-a/1.0.1/")).toBe(0);
+    expect(ctx.$scope.readinessResult({ id: "conn:conn-a:health" }).state).toBe("pass");
+  });
   test("a second load inside five minutes reads the healthcheck from the session cache", () => {
     const p = readyPlatform();
     const ctx = setup(p, true);

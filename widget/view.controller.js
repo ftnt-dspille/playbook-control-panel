@@ -1118,7 +1118,8 @@
       var R = $scope.readiness;
       var conn = R.connectors[it.connector];
       if (!conn) return $q.when({ state: "fail", detail: "Not installed on this box" });
-      var version = it.version || conn.version;
+      // Installed version first: a version recorded when the playbooks were pushed goes stale after a connector upgrade.
+      var version = conn.version || it.version;
       if (it.kind === pcp.HEALTH) {
         if (!version) return $q.when({ state: "fail", detail: "Version unknown" });
         var targets = pcp.healthTargets(it, conn);
