@@ -1434,6 +1434,36 @@
     return !!(conn && conn.configs && conn.configs.length && result && result.target);
   }
 
+  // The short name a setup-wizard stepper node carries: a connector check's role, else the check's own label cut short.
+  function stepShortLabel(item) {
+    switch (item && item.kind) {
+      case CONN_CONFIG: return "Has config";
+      case CONN_DEFAULT: return "Default";
+      case HEALTH: return "Healthcheck";
+      case "connector_action": return "Action";
+      case "manual": return "Confirm";
+      case "system_setting": case "setting_changed": return "Setting";
+      case "record_exists": return "Records";
+      default: return String((item && item.label) || "Check").slice(0, 14);
+    }
+  }
+
+  // A check that failed only because the check before it has no configuration waits for that
+  // check. Returns the check it waits for (so the panel can say so), or null.
+  function dependsOn(item, results, list) {
+    if (!item || !item.after) return null;
+    var pre = (list || []).filter(function (x) { return x.id === item.after; })[0];
+    var pr = pre && (results || {})[pre.id];
+    var mine = (results || {})[item.id];
+    if (!pr || pr.state === "pass" || !mine || mine.state !== "fail") return null;
+    return /^No configuration for /.test(mine.detail || "") ? pre : null;
+  }
+
+  // The panel line for a waiting check: names the step it depends on instead of repeating its message.
+  function dependencyText(pre, stepNumber) {
+    return "Depends on step " + stepNumber + " (" + stepShortLabel(pre) + "). Finish that step first.";
+  }
+
   // Cheap evaluation from data loaded in one batch. ctx: {
   //   connectors: indexConnectors(...), records: {itemId: {count}|{error}},
   //   settings: [system settings records], fields: {name: settings field},
@@ -1716,6 +1746,9 @@
     isNoConfigError: isNoConfigError,
     failureDetail: failureDetail,
     canPromote: canPromote,
+    stepShortLabel: stepShortLabel,
+    dependsOn: dependsOn,
+    dependencyText: dependencyText,
     summarizeReadiness: summarizeReadiness,
     productName: productName,
     readinessGroupOf: readinessGroupOf,

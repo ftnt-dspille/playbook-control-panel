@@ -901,6 +901,39 @@ describe("system setting lookup", () => {
   });
 });
 
+describe("setup stepper", () => {
+  test("a stepper node carries a short role name for a connector check, else the check's own label", () => {
+    expect(pcp.stepShortLabel({ kind: "connector.config" })).toBe("Has config");
+    expect(pcp.stepShortLabel({ kind: "connector.default" })).toBe("Default");
+    expect(pcp.stepShortLabel({ kind: "healthcheck" })).toBe("Healthcheck");
+    expect(pcp.stepShortLabel({ kind: "connector_action" })).toBe("Action");
+    expect(pcp.stepShortLabel({ kind: "manual", label: "x" })).toBe("Confirm");
+    expect(pcp.stepShortLabel({ kind: "other", label: "A very long declared check label" })).toBe("A very long de");
+  });
+
+  test("a default that fails on a missing configuration depends on the configuration check before it", () => {
+    const config = { id: "c:config", kind: "connector.config", connector: "c" };
+    const def = { id: "c:default", kind: "connector.default", connector: "c", after: "c:config" };
+    const health = { id: "c:health", kind: "healthcheck", connector: "c", after: "c:default" };
+    const list = [config, def, health];
+    const noConfig = { state: "fail", detail: "No configuration for C; add one in Connectors" };
+    const results = { "c:config": noConfig, "c:default": noConfig, "c:health": noConfig };
+    expect(pcp.dependsOn(def, results, list)).toBe(config);
+    expect(pcp.dependsOn(health, results, list)).toBe(def);
+    expect(pcp.dependencyText(config, 1)).toBe("Depends on step 1 (Has config). Finish that step first.");
+  });
+
+  test("a check does not depend on the one before it when that one passes, or when its own failure is not a missing configuration", () => {
+    const config = { id: "c:config", kind: "connector.config", connector: "c" };
+    const def = { id: "c:default", kind: "connector.default", connector: "c", after: "c:config" };
+    const list = [config, def];
+    expect(pcp.dependsOn(def, { "c:config": { state: "pass" }, "c:default": { state: "fail", detail: "No default set" } }, list)).toBeNull();
+    expect(pcp.dependsOn(def, { "c:config": { state: "fail", detail: "No configuration for C; add one in Connectors" },
+      "c:default": { state: "fail", detail: "No default set" } }, list)).toBeNull();
+    expect(pcp.dependsOn({ id: "x" }, {}, list)).toBeNull();
+  });
+});
+
 describe("slow verdicts", () => {
   test("healthchecks pass only when every target says Available", () => {
     expect(pcp.healthVerdict([{ name: "A", status: "Available" }]).state).toBe("pass");

@@ -11,7 +11,7 @@ angular.module("cybersponse", []); // eslint-disable-line no-undef
 require("../widget/widgetAssets/js/pcp.js");
 require("../widget/view.controller.js");
 
-const CTRL = "playbookControlPanel1012DevCtrl";
+const CTRL = "playbookControlPanel1013DevCtrl";
 const CID = "cccccccc-0000-4000-8000-0000000000c1";
 const PB_A = "11111111-1111-4111-8111-111111111111";
 const PB_B = "22222222-2222-4222-8222-222222222222";
@@ -642,6 +642,41 @@ describe("readiness panel", () => {
     // The healthcheck row says the same thing in plain words.
     const health = s.readiness.items.filter((i) => i.id === "conn:conn-a:health")[0];
     expect(s.readinessResult(health).detail).toBe("No configuration for conn-a; add one in Connectors");
+  });
+
+  test("the setup stepper: node states, the dependency line, skipped and revisited steps, and Finish on the last step", () => {
+    const p = readyPlatform({ noConfig: true });
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    s.openWizard();
+    expect(s.wizard.list.slice(0, 3).map((i) => i.id)).toEqual(["conn:conn-a:config", "conn:conn-a:default", "conn:conn-a:health"]);
+    expect(s.wizardNodeState(0)).toBe("current");
+    expect(s.wizardNodeState(1)).toBe("pending");
+    expect(s.wizardNodeClickable(1)).toBe(false);
+    expect(s.wizardDetail()).toBe("No configuration for conn-a; add one in Connectors");
+    // Skip for now marks the step skipped and moves on; the next step names the step it waits for.
+    s.wizardNext(true);
+    expect(s.wizardNodeState(0)).toBe("skipped");
+    expect(s.wizardNodeClickable(0)).toBe(true);
+    expect(s.wizardNodeState(1)).toBe("current");
+    expect(s.wizardDetail()).toBe("Depends on step 1 (Has config). Finish that step first.");
+    s.wizardNext(true);
+    expect(s.wizardNodeState(1)).toBe("skipped");
+    expect(s.wizardDetail()).toBe("Depends on step 2 (Default). Finish that step first.");
+    // A visited step can be opened again from its node; a visited step that still fails is "not ready".
+    s.wizardGoto(0);
+    expect(s.wizard.index).toBe(0);
+    expect(s.wizardNodeState(0)).toBe("current");
+    expect(s.wizardNodeState(2)).toBe("bad");
+    s.wizardGoto(2);
+    expect(s.wizard.index).toBe(2);
+    expect(s.wizardNodeState(2)).toBe("current");
+    // Finish is the label on the last step; moving past it ends the list.
+    while (!s.wizardIsLast()) s.wizardNext(true);
+    expect(s.wizardIsLast()).toBe(true);
+    s.wizardNext(true);
+    expect(s.wizardDone()).toBe(true);
   });
 
   test("a no-configuration platform error is shown plainly, never as the INTEGRATION code", () => {

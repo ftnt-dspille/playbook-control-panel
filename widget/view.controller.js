@@ -27,11 +27,11 @@
 (function () {
   angular
     .module("cybersponse")
-    .controller("playbookControlPanel1012DevCtrl", playbookControlPanel1012DevCtrl);
+    .controller("playbookControlPanel1013DevCtrl", playbookControlPanel1013DevCtrl);
 
-  playbookControlPanel1012DevCtrl.$inject = ["$scope", "config", "$http", "$q", "$timeout", "$window", "$injector", "$uibModal"];
+  playbookControlPanel1013DevCtrl.$inject = ["$scope", "config", "$http", "$q", "$timeout", "$window", "$injector", "$uibModal"];
 
-  function playbookControlPanel1012DevCtrl($scope, config, $http, $q, $timeout, $window, $injector, $uibModal) {
+  function playbookControlPanel1013DevCtrl($scope, config, $http, $q, $timeout, $window, $injector, $uibModal) {
     var pcp = $window.pcp;
     var PANELS = ["readiness", "settings", "actions", "runs", "records", "inputs", "history"];
     var RUN_PAGE = 25;
@@ -950,7 +950,8 @@
     $scope.readiness = { items: [], results: {}, state: {}, ctx: null, connectors: {}, merged: null,
       loading: false, slowBusy: false, busy: {}, notes: {}, error: null, cheapAt: null, slowAt: null,
       groups: [], open: {}, toggled: {} };
-    $scope.wizard = { open: false, index: 0, list: [], busy: false, message: "" };
+    // seen: checks the operator has stood on (a stepper node that can be clicked back to); skipped: checks skipped for now.
+    $scope.wizard = { open: false, index: 0, list: [], busy: false, message: "", seen: {}, skipped: {}, moved: false };
     $scope.canFixConnectors = canUpdate("connectors");
     $scope.readinessActor = "someone";
 
@@ -1176,7 +1177,10 @@
       // Checks that were still pending when the wizard opened may have passed since:
       // until the operator moves, keep the wizard on the first check that is not ready.
       var W = $scope.wizard;
-      if (G.on && W.open && !W.moved) W.index = firstOpenIndex(W.list);
+      if (G.on && W.open && !W.moved) {
+        W.index = firstOpenIndex(W.list);
+        if (W.list[W.index]) W.seen[W.list[W.index].id] = true;
+      }
       if (G.shown || G.skipped || s.failing === 0) return;
       G.shown = true;
       G.on = true;
@@ -1375,12 +1379,24 @@
       for (var i = 0; i < list.length; i++) { if (!passingId(list[i].id)) return i; }
       return list.length;
     }
+    // Moves the wizard to a step and records that the operator has stood on it.
+    function wizardStep(i) {
+      var W = $scope.wizard;
+      W.index = i;
+      W.message = "";
+      W.moved = true;
+      var it = W.list[i];
+      if (it) W.seen[it.id] = true;
+    }
     $scope.openWizard = function () {
       var W = $scope.wizard;
       W.list = $scope.readiness.items.slice();
-      W.index = firstOpenIndex(W.list);
-      W.message = "";
+      W.seen = {};
+      W.skipped = {};
       W.moved = false;
+      W.index = firstOpenIndex(W.list);
+      if (W.list[W.index]) W.seen[W.list[W.index].id] = true;
+      W.message = "";
       W.open = true;
     };
     $scope.closeWizard = function () { $scope.wizard.open = false; };
@@ -1389,18 +1405,48 @@
       return $scope.wizard.list.filter(function (it) { return !passingId(it.id); });
     };
     $scope.wizardDone = function () { return $scope.wizard.index >= $scope.wizard.list.length; };
+    $scope.wizardIsLast = function () { return $scope.wizard.index === $scope.wizard.list.length - 1; };
+    // A stepper node's state: done (passing), current, skipped, not ready (visited and failing), or not yet visited.
+    $scope.wizardNodeState = function (i) {
+      var W = $scope.wizard;
+      var it = W.list[i];
+      if (!it) return "pending";
+      if (passingId(it.id)) return "done";
+      if (i === W.index) return "current";
+      if (W.skipped[it.id]) return "skipped";
+      if (W.seen[it.id]) return it.kind === "manual" ? "warn" : "bad";
+      return "pending";
+    };
+    // A node can be clicked when the operator has stood on that check (so going back is always allowed).
+    $scope.wizardNodeClickable = function (i) {
+      var it = $scope.wizard.list[i];
+      return !!it && i !== $scope.wizard.index && !!$scope.wizard.seen[it.id];
+    };
+    $scope.wizardGoto = function (i) {
+      if ($scope.wizardNodeClickable(i)) wizardStep(i);
+    };
+    $scope.wizardStepLabel = function (it) { return pcp.stepShortLabel(it); };
+    // What the panel says about the current check: the dependency on the check before it, else its own message.
+    $scope.wizardDetail = function () {
+      var W = $scope.wizard;
+      var it = $scope.wizardItem();
+      if (!it) return "";
+      var pre = pcp.dependsOn(it, $scope.readiness.results, W.list);
+      if (pre) return pcp.dependencyText(pre, W.list.indexOf(pre) + 1);
+      return $scope.readinessResult(it).detail;
+    };
     $scope.wizardBack = function () {
-      if ($scope.wizard.index > 0) { $scope.wizard.index -= 1; $scope.wizard.message = ""; $scope.wizard.moved = true; }
+      if ($scope.wizard.index > 0) wizardStep($scope.wizard.index - 1);
     };
     $scope.wizardNext = function (skip) {
       var W = $scope.wizard;
       var it = $scope.wizardItem();
       if (!it) return $q.when();
-      W.moved = true;
-      if (skip) { W.index += 1; W.message = ""; return $q.when(); }
+      if (skip) { W.skipped[it.id] = true; wizardStep(W.index + 1); return $q.when(); }
       W.busy = true;
       return $scope.loadReadiness({ force: true, only: [it.id] }).then(function () {
-        if (passingId(it.id)) { W.index += 1; W.message = ""; } else { W.message = "Still not set. Fix it, or skip for now."; }
+        if (passingId(it.id)) wizardStep(W.index + 1);
+        else W.message = "Still not set. Fix it, or skip for now.";
       }).finally(function () { W.busy = false; });
     };
     // The collection's test action (a manual playbook whose name says "test"), if it has one.
