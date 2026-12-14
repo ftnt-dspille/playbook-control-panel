@@ -27,11 +27,11 @@
 (function () {
   angular
     .module("cybersponse")
-    .controller("playbookControlPanel1011DevCtrl", playbookControlPanel1011DevCtrl);
+    .controller("playbookControlPanel1012DevCtrl", playbookControlPanel1012DevCtrl);
 
-  playbookControlPanel1011DevCtrl.$inject = ["$scope", "config", "$http", "$q", "$timeout", "$window", "$injector", "$uibModal"];
+  playbookControlPanel1012DevCtrl.$inject = ["$scope", "config", "$http", "$q", "$timeout", "$window", "$injector", "$uibModal"];
 
-  function playbookControlPanel1011DevCtrl($scope, config, $http, $q, $timeout, $window, $injector, $uibModal) {
+  function playbookControlPanel1012DevCtrl($scope, config, $http, $q, $timeout, $window, $injector, $uibModal) {
     var pcp = $window.pcp;
     var PANELS = ["readiness", "settings", "actions", "runs", "records", "inputs", "history"];
     var RUN_PAGE = 25;
@@ -1122,8 +1122,9 @@
       var version = conn.version || it.version;
       if (it.kind === pcp.HEALTH) {
         if (!version) return $q.when({ state: "fail", detail: "Version unknown" });
+        var title = pcp.connectorTitle(it.connector, conn.label);
         var targets = pcp.healthTargets(it, conn);
-        if (!targets.length) return $q.when({ state: "fail", detail: "No configuration yet" });
+        if (!targets.length) return $q.when({ state: "fail", detail: pcp.noConfigDetail(title) });
         return mapLimit(targets, function (t) {
           var url = "/api/integration/connectors/healthcheck/" + encodeURIComponent(it.connector) + "/" +
             encodeURIComponent(version) + "/" + (t.configId ? "?config=" + encodeURIComponent(t.configId) : "");
@@ -1132,13 +1133,14 @@
           }).catch(function (e) {
             return { name: t.name || "default configuration", status: e && e.status === 404 ? "no-config" : "error", message: describe(e) };
           });
-        }).then(function (replies) { return pcp.healthVerdict(replies); });
+        }).then(function (replies) { return pcp.healthVerdict(replies, title); });
       }
-      if (!(conn.configs || []).length) return $q.when({ state: "fail", detail: "No configuration yet" });
+      var actionTitle = pcp.connectorTitle(it.connector, conn.label);
+      if (!(conn.configs || []).length) return $q.when({ state: "fail", detail: pcp.noConfigDetail(actionTitle) });
       return post("/api/integration/execute/", {
         connector: it.connector, operation: it.operation, version: version || "", config: "", params: it.params || {}
-      }).then(function (resp) { return pcp.actionVerdict(it, resp); })
-        .catch(function (e) { return { state: "fail", detail: describe(e) }; });
+      }).then(function (resp) { return pcp.actionVerdict(it, resp, actionTitle); })
+        .catch(function (e) { return { state: "fail", detail: pcp.failureDetail(describe(e), actionTitle) }; });
     }
 
     // A group starts open when something in it is not passing; once the operator
@@ -1241,7 +1243,7 @@
       var t = it.fix && it.fix.type;
       var r = $scope.readinessResult(it);
       if (r.state !== "fail") return false;
-      if (t === "set-default") return !!r.target;
+      if (t === "set-default") return pcp.canPromote($scope.readiness.connectors[it.connector], r);
       return t === "run";
     };
     // The reason a control is off, shown as its tooltip; empty when it may be used.

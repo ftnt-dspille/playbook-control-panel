@@ -1405,6 +1405,35 @@
     return r;
   }
 
+  // The name a connector row shows: its label, else its machine name.
+  function connectorTitle(name, label) {
+    return String(label || name || "this connector");
+  }
+
+  // The plain message for a connector with no configuration to run with.
+  function noConfigDetail(title) {
+    return "No configuration for " + title + "; add one in Connectors";
+  }
+
+  // A platform error that says the connector has no configuration, such as
+  // "INTEGRATION-12: Could not find a connector configuration ...". The INTEGRATION-*
+  // code is platform plumbing, so it is never shown to the operator.
+  function isNoConfigError(text) {
+    var s = String(text || "");
+    return /INTEGRATION-\d+/i.test(s) && /config/i.test(s);
+  }
+
+  // The detail a failing check shows: a no-configuration error becomes the plain
+  // message; any other platform text is kept as it came.
+  function failureDetail(text, title) {
+    return isNoConfigError(text) ? noConfigDetail(title) : String(text || "");
+  }
+
+  // "Set as default" is offered only when there is a configuration to promote.
+  function canPromote(conn, result) {
+    return !!(conn && conn.configs && conn.configs.length && result && result.target);
+  }
+
   // Cheap evaluation from data loaded in one batch. ctx: {
   //   connectors: indexConnectors(...), records: {itemId: {count}|{error}},
   //   settings: [system settings records], fields: {name: settings field},
@@ -1418,12 +1447,13 @@
       case CONN_CONFIG:
         if (failed.connectors) return verdict("error", "Could not read connectors: " + failed.connectors);
         if (!conn) return verdict("fail", "Not installed on this box");
-        if (!conn.configs.length) return verdict("fail", "No configuration yet");
+        if (!conn.configs.length) return verdict("fail", noConfigDetail(connectorTitle(item.connector, conn.label)));
         return verdict("pass", conn.configs.length + " configuration(s)");
       case CONN_DEFAULT: {
         if (failed.connectors) return verdict("error", "Could not read connectors: " + failed.connectors);
         if (!conn) return verdict("fail", "Not installed on this box");
-        if (!conn.configs.length) return verdict("fail", "No configuration yet");
+        // No configuration means nothing to promote: no target, so no "Set as default".
+        if (!conn.configs.length) return verdict("fail", noConfigDetail(connectorTitle(item.connector, conn.label)));
         var defaults = conn.configs.filter(function (x) { return x.isDefault; });
         if (defaults.length === 1) return verdict("pass", "Default: " + defaults[0].name);
         if (defaults.length > 1) return verdict("fail", "More than one configuration is marked default");
@@ -1483,23 +1513,26 @@
   }
 
   // Verdict from healthcheck replies [{name, status, message}]. "Available" passes.
-  function healthVerdict(replies) {
+  function healthVerdict(replies, title) {
     var list = replies || [];
-    if (!list.length) return verdict("fail", "No configuration to check");
+    var name = connectorTitle(title, null);
+    if (!list.length) return verdict("fail", noConfigDetail(name));
     var bad = list.filter(function (r) { return r.status !== "Available"; });
     if (!bad.length) return verdict("pass", list.length > 1 ? "All " + list.length + " reachable" : "Reachable");
     var b = bad[0];
-    var why = b.status === "no-config" ? "no configuration" : (b.message || b.status || "not reachable");
-    return verdict("fail", why + (b.name ? " (" + b.name + ")" : ""));
+    if (b.status === "no-config" || isNoConfigError(b.message)) return verdict("fail", noConfigDetail(name));
+    return verdict("fail", failureDetail(b.message || b.status || "not reachable", name) + (b.name ? " (" + b.name + ")" : ""));
   }
 
   // Verdict from a connector_action reply ({status: "Success"|...}). expect "error" inverts it.
-  function actionVerdict(item, resp) {
+  function actionVerdict(item, resp, title) {
     var ok = !!resp && resp.status === "Success";
     if (item.expect === "error") {
       return ok ? verdict("fail", "Expected an error, got success") : verdict("pass", "Failed as expected");
     }
-    return ok ? verdict("pass", "Succeeded") : verdict("fail", (resp && (resp.message || resp.status)) || "Failed");
+    if (ok) return verdict("pass", "Succeeded");
+    var text = (resp && (resp.message || resp.status)) || "Failed";
+    return verdict("fail", failureDetail(text, connectorTitle(title || item.connector, null)));
   }
 
   // Counts for the tab label: passing of total, with failing and pending.
@@ -1678,6 +1711,11 @@
     healthTargets: healthTargets,
     healthVerdict: healthVerdict,
     actionVerdict: actionVerdict,
+    connectorTitle: connectorTitle,
+    noConfigDetail: noConfigDetail,
+    isNoConfigError: isNoConfigError,
+    failureDetail: failureDetail,
+    canPromote: canPromote,
     summarizeReadiness: summarizeReadiness,
     productName: productName,
     readinessGroupOf: readinessGroupOf,

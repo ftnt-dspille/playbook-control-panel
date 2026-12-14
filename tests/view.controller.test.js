@@ -11,7 +11,7 @@ angular.module("cybersponse", []); // eslint-disable-line no-undef
 require("../widget/widgetAssets/js/pcp.js");
 require("../widget/view.controller.js");
 
-const CTRL = "playbookControlPanel105DevCtrl";
+const CTRL = "playbookControlPanel1012DevCtrl";
 const CID = "cccccccc-0000-4000-8000-0000000000c1";
 const PB_A = "11111111-1111-4111-8111-111111111111";
 const PB_B = "22222222-2222-4222-8222-222222222222";
@@ -502,13 +502,13 @@ const READY_CTRL_DECL = {
 };
 
 function readinessPlatform(opts) {
-  const o = Object.assign({ defaultFlag: false, masked: false, healthStatus: "Available", recordCount: 0 }, opts || {});
+  const o = Object.assign({ defaultFlag: false, masked: false, healthStatus: "Available", healthMessage: "probe", recordCount: 0 }, opts || {});
   const conn = { id: 4, name: "conn-a", version: "1.2.0", configuration: o.noConfig ? [] : [{ config_id: "c1", name: "Prod", default: o.defaultFlag }] };
   const record = { id: 7, name: "Prod", connector: 4, connector_version: "1.2.0", config_id: "c1", teams: [], agent: null,
     config: { server: "fsr.example.com", token: o.masked ? "NULL" : "real-token" } };
   const extraRoutes = [
     ["GET", "/api/integration/connectors/", () => ({ status: "ok", totalItems: 1, data: [conn] })],
-    ["GET", "/api/integration/connectors/healthcheck/conn-a/1.2.0/", () => ({ name: "conn-a", status: o.healthStatus, message: "probe" })],
+    ["GET", "/api/integration/connectors/healthcheck/conn-a/1.2.0/", () => ({ name: "conn-a", status: o.healthStatus, message: o.healthMessage })],
     ["GET", "/api/integration/configuration/c1/", () => Object.assign({}, record, { default: conn.configuration[0].default })],
     ["PUT", "/api/integration/configuration/c1/", (url, body) => { conn.configuration[0].default = body.default; return body; }],
     ["GET", "/api/3/system_settings", () => ({ "hydra:member": [{ name: "TAXII", publicValues: { status: { enabled: true } } }] })],
@@ -637,8 +637,22 @@ describe("readiness panel", () => {
     settle(ctx);
     const s = ctx.$scope;
     const item = s.readiness.items.filter((i) => i.id === "conn:conn-a:default")[0];
-    expect(s.readinessResult(item)).toMatchObject({ state: "fail", detail: "No configuration yet" });
+    expect(s.readinessResult(item)).toMatchObject({ state: "fail", detail: "No configuration for conn-a; add one in Connectors" });
     expect(s.readinessCanFix(item)).toBe(false);
+    // The healthcheck row says the same thing in plain words.
+    const health = s.readiness.items.filter((i) => i.id === "conn:conn-a:health")[0];
+    expect(s.readinessResult(health).detail).toBe("No configuration for conn-a; add one in Connectors");
+  });
+
+  test("a no-configuration platform error is shown plainly, never as the INTEGRATION code", () => {
+    const p = readyPlatform({ healthStatus: "Unavailable", healthMessage: "INTEGRATION-12: Could not find a connector configuration" });
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    const health = s.readiness.items.filter((i) => i.id === "conn:conn-a:health")[0];
+    expect(s.readinessResult(health)).toMatchObject({ state: "fail", detail: "No configuration for conn-a; add one in Connectors" });
+    expect(JSON.stringify(s.readiness.results)).not.toMatch(/INTEGRATION-/);
+    expect(s.readinessCanFix(health)).toBe(false);
   });
 
   test("Re-check runs the healthcheck again", () => {

@@ -754,6 +754,25 @@ describe("cheap evaluation", () => {
     expect(r.detail).toMatch(/Not installed/);
   });
 
+  test("a connector with no configuration has nothing to promote: no target, no Set as default", () => {
+    const labelled = { "conn-a": { id: 4, version: "1.2.0", label: "Fortinet FortiSASE", configs: [] } };
+    const r = pcp.evaluateCheap(item({}), { connectors: labelled });
+    expect(r.state).toBe("fail");
+    expect(r.detail).toBe("No configuration for Fortinet FortiSASE; add one in Connectors");
+    expect(r.target).toBeUndefined();
+    expect(pcp.canPromote(labelled["conn-a"], r)).toBe(false);
+    const config = pcp.evaluateCheap({ id: "c", kind: "connector.config", connector: "conn-a" }, { connectors: labelled });
+    expect(config.detail).toBe("No configuration for Fortinet FortiSASE; add one in Connectors");
+  });
+
+  test("a default can be promoted only when there is a configuration and a target", () => {
+    const withConfig = conn([{ configId: "c1", name: "A", isDefault: false }]);
+    const failing = pcp.evaluateCheap(item({}), { connectors: withConfig });
+    expect(pcp.canPromote(withConfig["conn-a"], failing)).toBe(true);
+    expect(pcp.canPromote(withConfig["conn-a"], { state: "fail", detail: "" })).toBe(false);
+    expect(pcp.canPromote(undefined, failing)).toBe(false);
+  });
+
   test("one default passes; no default fails and points at the first configuration", () => {
     const ok = pcp.evaluateCheap(item({}), { connectors: conn([{ configId: "c1", name: "A", isDefault: true }]) });
     expect(ok.state).toBe("pass");
@@ -890,7 +909,8 @@ describe("slow verdicts", () => {
     expect(bad.state).toBe("fail");
     expect(bad.detail).toMatch(/timeout/);
     expect(pcp.healthVerdict([]).state).toBe("fail");
-    expect(pcp.healthVerdict([{ name: "A", status: "no-config" }]).detail).toMatch(/no configuration/);
+    expect(pcp.healthVerdict([{ name: "A", status: "no-config" }], "Fortinet FortiSASE").detail)
+      .toBe("No configuration for Fortinet FortiSASE; add one in Connectors");
   });
 
   test("a connector action passes on Success, and expect error inverts it", () => {
@@ -898,6 +918,27 @@ describe("slow verdicts", () => {
     expect(pcp.actionVerdict({ expect: "ok" }, { status: "Failure", message: "no group" }).detail).toBe("no group");
     expect(pcp.actionVerdict({ expect: "error" }, { status: "Failure" }).state).toBe("pass");
     expect(pcp.actionVerdict({ expect: "error" }, { status: "Success" }).state).toBe("fail");
+  });
+
+  test("an INTEGRATION-* no-configuration error is shown as the plain message, for any connector", () => {
+    const raw = "INTEGRATION-12: Could not find a connector configuration for this connector";
+    expect(pcp.isNoConfigError(raw)).toBe(true);
+    expect(pcp.isNoConfigError("INTEGRATION-7: Invalid credentials")).toBe(false);
+    expect(pcp.isNoConfigError("timeout")).toBe(false);
+    const action = pcp.actionVerdict({ expect: "ok", connector: "fortinet-fortisase" },
+      { status: "Failure", message: raw }, "Fortinet FortiSASE");
+    expect(action).toEqual({ state: "fail", detail: "No configuration for Fortinet FortiSASE; add one in Connectors" });
+    const health = pcp.healthVerdict([{ name: "Lab", status: "error", message: raw }], "Other connector");
+    expect(health.detail).toBe("No configuration for Other connector; add one in Connectors");
+    // A failure that is not a missing configuration keeps the platform text.
+    expect(pcp.actionVerdict({ expect: "ok" }, { status: "Failure", message: "INTEGRATION-7: Invalid credentials" }).detail)
+      .toBe("INTEGRATION-7: Invalid credentials");
+    expect(JSON.stringify([action, health])).not.toMatch(/INTEGRATION-/);
+  });
+
+  test("a connector title is its label, else its machine name", () => {
+    expect(pcp.connectorTitle("fortinet-fortisase", "Fortinet FortiSASE")).toBe("Fortinet FortiSASE");
+    expect(pcp.connectorTitle("fortinet-fortisase", null)).toBe("fortinet-fortisase");
   });
 
   test("the summary counts passing, failing and pending items", () => {
