@@ -902,25 +902,47 @@ describe("system setting lookup", () => {
 });
 
 describe("setup stepper", () => {
-  test("a stepper node carries a short role name for a connector check, else the check's own label", () => {
-    expect(pcp.stepShortLabel({ kind: "connector.config" })).toBe("Has config");
-    expect(pcp.stepShortLabel({ kind: "connector.default" })).toBe("Default");
-    expect(pcp.stepShortLabel({ kind: "healthcheck" })).toBe("Healthcheck");
-    expect(pcp.stepShortLabel({ kind: "connector_action" })).toBe("Action");
-    expect(pcp.stepShortLabel({ kind: "manual", label: "x" })).toBe("Confirm");
-    expect(pcp.stepShortLabel({ kind: "other", label: "A very long declared check label" })).toBe("A very long de");
+  test("stepper nodes are groups: checks group by connector product, FortiSOAR, then To confirm, with a passing count", () => {
+    const connectors = { "fortinet-fortisase": { label: "Fortinet FortiSASE" }, "fortinet-fortiguard": { label: "FortiGuard IOC" } };
+    const list = [
+      { id: "a", kind: "connector.config", connector: "fortinet-fortisase", label: "FortiSASE has a configuration" },
+      { id: "b", kind: "connector.default", connector: "fortinet-fortisase", label: "FortiSASE default configuration" },
+      { id: "c", kind: "healthcheck", connector: "fortinet-fortisase", label: "FortiSASE healthcheck" },
+      { id: "d", kind: "record_exists", label: "Blocked IOC records" },
+      { id: "e", kind: "manual", label: "Confirm the playbook is on" },
+      { id: "f", kind: "connector.config", connector: "fortinet-fortiguard", label: "FortiGuard IOC has a configuration" },
+    ];
+    const groups = pcp.wizardGroups(list, connectors);
+    expect(groups.map((g) => g.name)).toEqual(["FortiSASE", "FortiSOAR", "FortiGuard", "To confirm"]);
+    expect(groups[0].indexes).toEqual([0, 1, 2]);
+    expect(groups[1].indexes).toEqual([3]);
+    const results = { a: { state: "pass" }, b: { state: "pass" }, c: { state: "fail", detail: "x" } };
+    expect(pcp.groupCount(groups[0].indexes, list, results)).toEqual({ passing: 2, total: 3 });
+    expect(pcp.groupCount(groups[1].indexes, list, results)).toEqual({ passing: 0, total: 1 });
   });
 
-  test("a default that fails on a missing configuration depends on the configuration check before it", () => {
-    const config = { id: "c:config", kind: "connector.config", connector: "c" };
-    const def = { id: "c:default", kind: "connector.default", connector: "c", after: "c:config" };
-    const health = { id: "c:health", kind: "healthcheck", connector: "c", after: "c:default" };
+  test("a check's dependency names the step by its full label, which names the connector", () => {
+    const config = { id: "c:config", kind: "connector.config", connector: "c", label: "Fortinet FortiSASE has a configuration" };
+    const def = { id: "c:default", kind: "connector.default", connector: "c", after: "c:config", label: "Fortinet FortiSASE default configuration" };
+    const health = { id: "c:health", kind: "healthcheck", connector: "c", after: "c:default", label: "Fortinet FortiSASE healthcheck" };
     const list = [config, def, health];
     const noConfig = { state: "fail", detail: "No configuration for C; add one in Connectors" };
     const results = { "c:config": noConfig, "c:default": noConfig, "c:health": noConfig };
     expect(pcp.dependsOn(def, results, list)).toBe(config);
     expect(pcp.dependsOn(health, results, list)).toBe(def);
-    expect(pcp.dependencyText(config, 1)).toBe("Depends on step 1 (Has config). Finish that step first.");
+    expect(pcp.dependencyText(config, 1)).toBe("Depends on step 1 (Fortinet FortiSASE has a configuration). Finish that step first.");
+  });
+
+  test("every connector error becomes a plain sentence; the raw text is kept for Details, not in the sentence", () => {
+    const token = '500: {"code":500,"source":"token","error":{"message":"Internal Server Error."}} Connector :: fortinet-fortisaseV1.0.3';
+    const v = pcp.failureVerdict(token, "Fortinet FortiSASE", "FortiSASE");
+    expect(v.state).toBe("fail");
+    expect(v.detail).toBe("FortiSASE answered 500 (Internal Server Error) while getting a token. Check the connector's credentials, then re-check.");
+    expect(v.detail).not.toMatch(/\{|Connector ::/);
+    expect(v.raw).toBe(token);
+    expect(pcp.plainError("request timed out after 30s", "The box")).toMatch(/did not answer in time/);
+    expect(pcp.plainError("ECONNREFUSED 10.0.0.1:443", "The box")).toMatch(/could not be reached/);
+    expect(pcp.plainError("something odd", "The box")).toBe("The box reported an error. Re-check, and check its configuration if it persists.");
   });
 
   test("a check does not depend on the one before it when that one passes, or when its own failure is not a missing configuration", () => {
@@ -940,7 +962,8 @@ describe("slow verdicts", () => {
     expect(pcp.healthVerdict([{ name: "A", status: "Available" }, { name: "B", status: "Available" }]).detail).toMatch(/All 2/);
     const bad = pcp.healthVerdict([{ name: "A", status: "Available" }, { name: "B", status: "Unavailable", message: "timeout" }]);
     expect(bad.state).toBe("fail");
-    expect(bad.detail).toMatch(/timeout/);
+    expect(bad.detail).toMatch(/did not answer in time/);
+    expect(bad.raw).toBe("timeout");
     expect(pcp.healthVerdict([]).state).toBe("fail");
     expect(pcp.healthVerdict([{ name: "A", status: "no-config" }], "Fortinet FortiSASE").detail)
       .toBe("No configuration for Fortinet FortiSASE; add one in Connectors");
@@ -948,7 +971,7 @@ describe("slow verdicts", () => {
 
   test("a connector action passes on Success, and expect error inverts it", () => {
     expect(pcp.actionVerdict({ expect: "ok" }, { status: "Success" }).state).toBe("pass");
-    expect(pcp.actionVerdict({ expect: "ok" }, { status: "Failure", message: "no group" }).detail).toBe("no group");
+    expect(pcp.actionVerdict({ expect: "ok" }, { status: "Failure", message: "no group" }).detail).toMatch(/reported an error/);
     expect(pcp.actionVerdict({ expect: "error" }, { status: "Failure" }).state).toBe("pass");
     expect(pcp.actionVerdict({ expect: "error" }, { status: "Success" }).state).toBe("fail");
   });
@@ -963,9 +986,10 @@ describe("slow verdicts", () => {
     expect(action).toEqual({ state: "fail", detail: "No configuration for Fortinet FortiSASE; add one in Connectors" });
     const health = pcp.healthVerdict([{ name: "Lab", status: "error", message: raw }], "Other connector");
     expect(health.detail).toBe("No configuration for Other connector; add one in Connectors");
-    // A failure that is not a missing configuration keeps the platform text.
-    expect(pcp.actionVerdict({ expect: "ok" }, { status: "Failure", message: "INTEGRATION-7: Invalid credentials" }).detail)
-      .toBe("INTEGRATION-7: Invalid credentials");
+    // A failure that is not a missing configuration reads as a plain sentence; the platform text sits in raw.
+    const other = pcp.actionVerdict({ expect: "ok" }, { status: "Failure", message: "INTEGRATION-7: Invalid credentials" }, "Fortinet FortiSASE");
+    expect(other.detail).toBe("Fortinet FortiSASE reported an error. Re-check, and check its configuration if it persists.");
+    expect(other.raw).toBe("INTEGRATION-7: Invalid credentials");
     expect(JSON.stringify([action, health])).not.toMatch(/INTEGRATION-/);
   });
 

@@ -11,7 +11,7 @@ angular.module("cybersponse", []); // eslint-disable-line no-undef
 require("../widget/widgetAssets/js/pcp.js");
 require("../widget/view.controller.js");
 
-const CTRL = "playbookControlPanel1013DevCtrl";
+const CTRL = "playbookControlPanel1014DevCtrl";
 const CID = "cccccccc-0000-4000-8000-0000000000c1";
 const PB_A = "11111111-1111-4111-8111-111111111111";
 const PB_B = "22222222-2222-4222-8222-222222222222";
@@ -660,10 +660,19 @@ describe("readiness panel", () => {
     expect(s.wizardNodeState(0)).toBe("skipped");
     expect(s.wizardNodeClickable(0)).toBe(true);
     expect(s.wizardNodeState(1)).toBe("current");
-    expect(s.wizardDetail()).toBe("Depends on step 1 (Has config). Finish that step first.");
+    expect(s.wizardDetail()).toBe("Depends on step 1 (" + s.wizard.list[0].label + "). Finish that step first.");
+    expect(s.wizardDetail()).toMatch(/conn-a/);
     s.wizardNext(true);
     expect(s.wizardNodeState(1)).toBe("skipped");
-    expect(s.wizardDetail()).toBe("Depends on step 2 (Default). Finish that step first.");
+    expect(s.wizardDetail()).toBe("Depends on step 2 (" + s.wizard.list[1].label + "). Finish that step first.");
+    // The stepper nodes are groups: the connector's checks share one node, with a count of passing checks.
+    const group = s.wizardGroupCurrent();
+    expect(group).toBe(0);
+    expect(s.wizard.groups[group].indexes).toEqual([0, 1, 2]);
+    expect(s.wizardGroupCount(group)).toEqual({ passing: 0, total: 3 });
+    expect(s.wizardGroupState(group)).toBe("current");
+    expect(s.wizardGroupItems()).toEqual([0, 1, 2]);
+    expect(s.wizardCheckWord(0)).toBe("Skipped");
     // A visited step can be opened again from its node; a visited step that still fails is "not ready".
     s.wizardGoto(0);
     expect(s.wizard.index).toBe(0);
@@ -677,6 +686,24 @@ describe("readiness panel", () => {
     expect(s.wizardIsLast()).toBe(true);
     s.wizardNext(true);
     expect(s.wizardDone()).toBe(true);
+  });
+
+  test("a connector's raw token error reads as a plain sentence, with the platform text kept for Details", () => {
+    const raw = '500: {"code":500,"source":"token","error":{"message":"Internal Server Error."}} Connector :: fortinet-fortisaseV1.0.3';
+    const p = readyPlatform({ healthStatus: "Unavailable", healthMessage: raw });
+    const ctx = setup(p, true);
+    settle(ctx);
+    const s = ctx.$scope;
+    const health = s.readiness.items.filter((i) => i.id === "conn:conn-a:health")[0];
+    const r = s.readinessResult(health);
+    expect(r.state).toBe("fail");
+    expect(r.detail).toMatch(/ answered 500 \(Internal Server Error\) while getting a token\. Check the connector's credentials, then re-check\.$/);
+    expect(r.detail).not.toMatch(/Connector ::|\{/);
+    expect(r.raw).toBe(raw);
+    s.toggleRaw(health.id);
+    expect(s.rawOpen[health.id]).toBe(true);
+    s.toggleRaw(health.id);
+    expect(s.rawOpen[health.id]).toBe(false);
   });
 
   test("a no-configuration platform error is shown plainly, never as the INTEGRATION code", () => {

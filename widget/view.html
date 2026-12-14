@@ -6,7 +6,7 @@
      the widget with their own controller scope. -->
 <!-- Pure playbook-data module (namespace global window.pcp, no define()).
      Path prefix is <name>-<version>/widgetAssets/...; bump rewrites the version. -->
-<script src="playbookControlPanel-1.0.13/widgetAssets/js/pcp.js"></script>
+<script src="playbookControlPanel-1.0.14/widgetAssets/js/pcp.js"></script>
 <style>
 .pcp-widget {
   --soar-bg: var(--default-body-bg-color, #111317);
@@ -226,8 +226,9 @@
 .pcp-widget .pcp-wizard-heading { font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 2px; }
 .pcp-widget .pcp-wizard-headactions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 /* Stepper: one node per check, joined by lines. The line after a done node is green. */
-.pcp-widget .pcp-stepper { display: flex; list-style: none; margin: 0; padding: 18px 18px 4px; overflow-x: auto; }
-.pcp-widget .pcp-step { position: relative; flex: 1 1 0; min-width: 88px; text-align: center; }
+/* The row wraps rather than scrolling, so the current node is always on screen and nothing is cut off. */
+.pcp-widget .pcp-stepper { display: flex; flex-wrap: wrap; list-style: none; margin: 0; padding: 18px 18px 4px; row-gap: 14px; min-width: 0; }
+.pcp-widget .pcp-step { position: relative; flex: 1 1 84px; min-width: 72px; max-width: 150px; text-align: center; }
 .pcp-widget .pcp-step::after { content: ""; position: absolute; top: 15px; left: calc(50% + 18px); right: calc(-50% + 18px); height: 2px; background: var(--border); }
 .pcp-widget .pcp-step:last-child::after { display: none; }
 .pcp-widget .pcp-step.is-done::after { background: var(--ok); }
@@ -243,6 +244,25 @@
 .pcp-widget .pcp-step-label { display: block; margin-top: 8px; padding: 0 4px; font-size: 11.5px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pcp-widget .pcp-step.is-current .pcp-step-label { color: var(--text); font-weight: 600; }
 .pcp-widget .pcp-step.is-skipped .pcp-step-label { color: var(--text-faint); }
+.pcp-widget .pcp-step-count { display: block; margin-top: 2px; font-size: 11px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.pcp-widget .pcp-step.is-bad .pcp-step-count, .pcp-widget .pcp-step.is-warn .pcp-step-count { color: var(--text-dim); }
+.pcp-widget .pcp-step.is-done .pcp-step-count { color: var(--ok-text); }
+/* The current group's checks, under the stepper: one line per check with its own state. */
+.pcp-widget .pcp-step-checks { list-style: none; margin: 10px 18px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--wash-lo); }
+.pcp-widget .pcp-step-checks li { min-width: 0; font-size: 12px; color: var(--text-dim); }
+.pcp-widget .pcp-step-check { display: flex; gap: 8px; align-items: center; width: 100%; min-width: 0; margin: 0; padding: 3px 0; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.pcp-widget .pcp-step-check:disabled { cursor: default; }
+.pcp-widget .pcp-step-checks li.is-current { color: var(--text); font-weight: 600; }
+.pcp-widget .pcp-step-dot { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--border-hi); }
+.pcp-widget .pcp-step-checks li.is-done .pcp-step-dot { background: var(--ok); border-color: var(--ok); }
+.pcp-widget .pcp-step-checks li.is-bad .pcp-step-dot { background: var(--bad); border-color: var(--bad); }
+.pcp-widget .pcp-step-checks li.is-warn .pcp-step-dot { background: var(--warn); border-color: var(--warn); }
+.pcp-widget .pcp-step-checks li.is-skipped .pcp-step-dot { border-style: dashed; border-color: var(--text-faint); }
+.pcp-widget .pcp-step-check-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pcp-widget .pcp-step-check-state { flex: 0 0 auto; font-size: 11px; color: var(--text-faint); }
+/* Details: the platform's own text, behind a link, in monospace. */
+.pcp-widget .pcp-link { background: none; border: 0; padding: 0; margin-left: 8px; font: inherit; font-size: 11.5px; color: var(--accent-text); text-decoration: underline; cursor: pointer; }
+.pcp-widget .pcp-raw { font-family: "SF Mono", "Fira Code", monospace; font-size: 11px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; box-sizing: border-box; margin: 8px 0 0; padding: 8px 10px; color: var(--text-dim); background: var(--wash-lo); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .pcp-widget .pcp-ic-check { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%223%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M5 12l5 5 9-10%22/%3E%3C/svg%3E"); }
 /* Panel: title and state pill on one line, then the message and the fix action. */
 .pcp-widget .pcp-wizard-panel { padding: 16px 18px 4px; }
@@ -317,18 +337,32 @@
         </div>
       </div>
 
+      <!-- One node per group of checks (a connector's product, FortiSOAR, To confirm), with its state and count. -->
       <ol class="pcp-stepper" data-ng-if="!wizardDone()" data-testid="pcp-stepper">
-        <li class="pcp-step" data-ng-repeat="it in wizard.list track by it.id" data-ng-class="'is-' + wizardNodeState($index)"
+        <li class="pcp-step" data-ng-repeat="g in wizard.groups track by $index" data-ng-class="'is-' + wizardGroupState($index)"
             data-testid="pcp-step-{{ $index + 1 }}">
-          <button type="button" class="pcp-step-node" data-ng-disabled="!wizardNodeClickable($index)" data-ng-click="wizardGoto($index)"
-                  title="{{ it.label }}" aria-label="Step {{ $index + 1 }}: {{ it.label }}" data-ng-attr-aria-current="{{ $index === wizard.index ? 'step' : undefined }}"
+          <button type="button" class="pcp-step-node" data-ng-disabled="!wizardGroupClickable($index)" data-ng-click="wizardGroupGoto($index)"
+                  title="{{ g.name }}" aria-label="{{ g.name }}: {{ wizardGroupCount($index).passing }} of {{ wizardGroupCount($index).total }} ready"
+                  data-ng-attr-aria-current="{{ wizardGroupCurrent() === $index ? 'step' : undefined }}"
                   data-testid="pcp-step-node-{{ $index + 1 }}">
-            <i class="pcp-ic pcp-ic-check" data-ng-if="wizardNodeState($index) === 'done'" aria-hidden="true"></i>
-            <span data-ng-if="wizardNodeState($index) !== 'done'">{{ $index + 1 }}</span>
+            <i class="pcp-ic pcp-ic-check" data-ng-if="wizardGroupState($index) === 'done'" aria-hidden="true"></i>
+            <span data-ng-if="wizardGroupState($index) !== 'done'">{{ $index + 1 }}</span>
           </button>
-          <span class="pcp-step-label" data-testid="pcp-step-label-{{ $index + 1 }}">{{ wizardStepLabel(it) }}</span>
+          <span class="pcp-step-label" data-testid="pcp-step-label-{{ $index + 1 }}" title="{{ g.name }}">{{ g.name }}</span>
+          <span class="pcp-step-count" data-testid="pcp-step-count-{{ $index + 1 }}">{{ wizardGroupCount($index).passing }}/{{ wizardGroupCount($index).total }}</span>
         </li>
       </ol>
+      <!-- The current group's checks, each with its own state. -->
+      <ul class="pcp-step-checks" data-ng-if="!wizardDone() && wizardGroupItems().length" data-testid="pcp-step-checks">
+        <li data-ng-repeat="i in wizardGroupItems() track by $index" data-ng-class="'is-' + wizardNodeState(i)" data-testid="pcp-step-check-{{ i + 1 }}">
+          <button type="button" class="pcp-step-check" data-ng-disabled="!wizardNodeClickable(i)" data-ng-click="wizardGoto(i)"
+                  data-testid="pcp-step-check-btn-{{ i + 1 }}" title="{{ wizard.list[i].label }}">
+            <span class="pcp-step-dot" aria-hidden="true"></span>
+            <span class="pcp-step-check-label">{{ wizard.list[i].label }}</span>
+            <span class="pcp-step-check-state">{{ wizardCheckWord(i) }}</span>
+          </button>
+        </li>
+      </ul>
 
       <div class="pcp-wizard-panel" data-ng-if="!wizardDone() && wizardItem()" data-testid="pcp-wizard-step">
         <div class="pcp-wizard-phead">
@@ -336,7 +370,11 @@
           <span class="pcp-rd-state" data-ng-class="readinessTone(wizardItem())" data-testid="pcp-wizard-state">{{ readinessWord(wizardItem()) }}</span>
         </div>
         <p class="pcp-small" data-ng-if="wizardItem().help" data-testid="pcp-wizard-why">{{ wizardItem().help }}</p>
-        <p class="pcp-small pcp-wizard-now" data-testid="pcp-wizard-detail">{{ wizardDetail() }}</p>
+        <p class="pcp-small pcp-wizard-now" data-testid="pcp-wizard-detail">{{ wizardDetail() }}
+          <button type="button" class="pcp-link" data-ng-if="readinessResult(wizardItem()).raw" data-ng-click="toggleRaw(wizardItem().id)"
+                  data-testid="pcp-wizard-details">{{ rawOpen[wizardItem().id] ? 'Hide details' : 'Details' }}</button>
+        </p>
+        <pre class="pcp-raw" data-ng-if="rawOpen[wizardItem().id] && readinessResult(wizardItem()).raw" data-testid="pcp-wizard-raw">{{ readinessResult(wizardItem()).raw }}</pre>
         <div class="pcp-wizard-actions">
           <button type="button" class="pcp-btn primary" data-ng-if="readinessCanFix(wizardItem())" data-ng-click="readinessFix(wizardItem())"
                   data-ng-disabled="!!readinessBlocked(wizardItem()) || readiness.busy[wizardItem().id]"
@@ -429,6 +467,9 @@
               </td>
               <td class="pcp-small" data-testid="pcp-readiness-detail-{{ it.id }}">
                 {{ readinessResult(it).detail }}
+                <button type="button" class="pcp-link" data-ng-if="readinessResult(it).raw" data-ng-click="toggleRaw(it.id)"
+                        data-testid="pcp-readiness-details-{{ it.id }}">{{ rawOpen[it.id] ? 'Hide details' : 'Details' }}</button>
+                <pre class="pcp-raw" data-ng-if="rawOpen[it.id] && readinessResult(it).raw" data-testid="pcp-readiness-raw-{{ it.id }}">{{ readinessResult(it).raw }}</pre>
                 <div class="pcp-rd-note" data-ng-if="readiness.notes[it.id]" data-testid="pcp-readiness-note-{{ it.id }}">{{ readiness.notes[it.id] }}</div>
               </td>
               <td class="pcp-rd-actions">
@@ -603,7 +644,7 @@
         <option value="7">Last 7 days</option>
         <option value="30">Last 30 days</option>
       </select>
-      <button type="button" class="pcp-btn" data-ng-click="loadRuns()" data-ng-disabled="runs.busy">Refresh</button>
+      <button type="button" class="pcp-btn" data-ng-click="loadRuns()" data-testid="pcp-runs-refresh" data-ng-disabled="runs.busy">Refresh</button>
     </div>
     <div class="pcp-table-wrap"><table class="pcp-table" data-testid="pcp-runs-table">
       <thead><tr><th>Playbook</th><th>Status</th><th>Started</th><th>Ended</th><th>Duration</th><th>Trigger</th><th>Failed step / error</th><th></th></tr></thead>
@@ -628,7 +669,7 @@
             data-testid="pcp-runs-more" data-ng-disabled="runs.busy">Load more</button>
     <div class="pcp-open" data-ng-if="runs.open" data-testid="pcp-run-detail">
       <div class="pcp-subhead">Run #{{ runs.open.run.pk }} - {{ runs.open.run.name }}
-        <button type="button" class="pcp-btn ghost" data-ng-click="runs.open = null">Close</button></div>
+        <button type="button" class="pcp-btn ghost" data-ng-click="runs.open = null" data-testid="pcp-runs-close">Close</button></div>
       <div data-ng-if="runs.open.loading">Loading steps...</div>
       <div class="pcp-error-text" data-ng-if="runs.open.error">{{ runs.open.error }}</div>
       <div class="pcp-note" data-ng-if="runs.open.failedStep" data-testid="pcp-run-failed-step">

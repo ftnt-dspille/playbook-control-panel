@@ -27,11 +27,11 @@
 (function () {
   angular
     .module("cybersponse")
-    .controller("playbookControlPanel1013DevCtrl", playbookControlPanel1013DevCtrl);
+    .controller("playbookControlPanel1014DevCtrl", playbookControlPanel1014DevCtrl);
 
-  playbookControlPanel1013DevCtrl.$inject = ["$scope", "config", "$http", "$q", "$timeout", "$window", "$injector", "$uibModal"];
+  playbookControlPanel1014DevCtrl.$inject = ["$scope", "config", "$http", "$q", "$timeout", "$window", "$injector", "$uibModal"];
 
-  function playbookControlPanel1013DevCtrl($scope, config, $http, $q, $timeout, $window, $injector, $uibModal) {
+  function playbookControlPanel1014DevCtrl($scope, config, $http, $q, $timeout, $window, $injector, $uibModal) {
     var pcp = $window.pcp;
     var PANELS = ["readiness", "settings", "actions", "runs", "records", "inputs", "history"];
     var RUN_PAGE = 25;
@@ -159,11 +159,14 @@
       }).finally(function () { $scope.loading = false; });
     };
 
-    function describe(e) {
+    // The platform's own text for a failed request (kept only where a Details toggle shows it).
+    function rawOf(e) {
       if (!e) return "unknown error";
       var d = e.data && (e.data["hydra:description"] || e.data.message || e.data.detail);
-      return d || e.statusText || ("HTTP " + (e.status || "error"));
+      return String(d || e.statusText || ("HTTP " + (e.status || "error")));
     }
+    // What the panels show for a failed request: a plain sentence, never the platform's text.
+    function describe(e) { return pcp.plainError(rawOf(e), "The box"); }
 
     // Trigger kind per playbook: the trigger step's stepType name.
     function resolveTriggers() {
@@ -951,7 +954,10 @@
       loading: false, slowBusy: false, busy: {}, notes: {}, error: null, cheapAt: null, slowAt: null,
       groups: [], open: {}, toggled: {} };
     // seen: checks the operator has stood on (a stepper node that can be clicked back to); skipped: checks skipped for now.
-    $scope.wizard = { open: false, index: 0, list: [], busy: false, message: "", seen: {}, skipped: {}, moved: false };
+    $scope.wizard = { open: false, index: 0, list: [], groups: [], groupOf: [], busy: false, message: "", seen: {}, skipped: {}, moved: false };
+    // Details toggles (check id -> open): the platform's own text for a failed check, behind a "Details" link.
+    $scope.rawOpen = {};
+    $scope.toggleRaw = function (id) { $scope.rawOpen[id] = !$scope.rawOpen[id]; };
     $scope.canFixConnectors = canUpdate("connectors");
     $scope.readinessActor = "someone";
 
@@ -1013,7 +1019,7 @@
         .then(function (resp) {
           var total = resp && resp["hydra:totalItems"];
           return { count: typeof total === "number" ? total : members(resp).length };
-        }).catch(function (e) { return { error: describe(e) }; });
+        }).catch(function (e) { return { error: rawOf(e) }; });
     }
 
     function fieldsByName() {
@@ -1049,13 +1055,13 @@
       var wantSettings = R.items.some(function (it) { return it.kind === "system_setting"; });
       var records = R.items.filter(function (it) { return it.kind === "record_exists"; });
       return $q.all({
-        connectors: wantConnectors ? loadInstalled().catch(function (e) { failed.connectors = describe(e); return []; }) : $q.when([]),
+        connectors: wantConnectors ? loadInstalled().catch(function (e) { failed.connectors = rawOf(e); return []; }) : $q.when([]),
         hubIds: loadHubIds(R.items.reduce(function (acc, it) {
           if (it.connector && acc.indexOf(it.connector) < 0) acc.push(it.connector);
           return acc;
         }, [])),
         settings: wantSettings ? get("/api/3/system_settings?$relationships=true").then(members).catch(function (e) {
-          failed.settings = describe(e); return [];
+          failed.settings = rawOf(e); return [];
         }) : $q.when([]),
         counts: mapLimit(records, function (it) {
           return countRecords(it).then(function (r) { return [it.id, r]; });
@@ -1124,6 +1130,7 @@
       if (it.kind === pcp.HEALTH) {
         if (!version) return $q.when({ state: "fail", detail: "Version unknown" });
         var title = pcp.connectorTitle(it.connector, conn.label);
+        var product = pcp.productName(it.connector, conn.label);
         var targets = pcp.healthTargets(it, conn);
         if (!targets.length) return $q.when({ state: "fail", detail: pcp.noConfigDetail(title) });
         return mapLimit(targets, function (t) {
@@ -1132,16 +1139,17 @@
           return get(url).then(function (r) {
             return { name: t.name || "default configuration", status: r && r.status, message: r && r.message };
           }).catch(function (e) {
-            return { name: t.name || "default configuration", status: e && e.status === 404 ? "no-config" : "error", message: describe(e) };
+            return { name: t.name || "default configuration", status: e && e.status === 404 ? "no-config" : "error", message: rawOf(e) };
           });
-        }).then(function (replies) { return pcp.healthVerdict(replies, title); });
+        }).then(function (replies) { return pcp.healthVerdict(replies, title, product); });
       }
       var actionTitle = pcp.connectorTitle(it.connector, conn.label);
+      var actionProduct = pcp.productName(it.connector, conn.label);
       if (!(conn.configs || []).length) return $q.when({ state: "fail", detail: pcp.noConfigDetail(actionTitle) });
       return post("/api/integration/execute/", {
         connector: it.connector, operation: it.operation, version: version || "", config: "", params: it.params || {}
-      }).then(function (resp) { return pcp.actionVerdict(it, resp, actionTitle); })
-        .catch(function (e) { return { state: "fail", detail: pcp.failureDetail(describe(e), actionTitle) }; });
+      }).then(function (resp) { return pcp.actionVerdict(it, resp, actionTitle, actionProduct); })
+        .catch(function (e) { return pcp.failureVerdict(rawOf(e), actionTitle, actionProduct); });
     }
 
     // A group starts open when something in it is not passing; once the operator
@@ -1391,6 +1399,10 @@
     $scope.openWizard = function () {
       var W = $scope.wizard;
       W.list = $scope.readiness.items.slice();
+      // The stepper's nodes are the Readiness tab's groups; groupOf maps each check to its node.
+      W.groups = pcp.wizardGroups(W.list, $scope.readiness.connectors);
+      W.groupOf = [];
+      W.groups.forEach(function (g, gi) { g.indexes.forEach(function (i) { W.groupOf[i] = gi; }); });
       W.seen = {};
       W.skipped = {};
       W.moved = false;
@@ -1425,7 +1437,52 @@
     $scope.wizardGoto = function (i) {
       if ($scope.wizardNodeClickable(i)) wizardStep(i);
     };
-    $scope.wizardStepLabel = function (it) { return pcp.stepShortLabel(it); };
+    // Stepper nodes are groups. A group's state: done when all its checks pass, current when the wizard
+    // is on one of its checks, else the worst of its visited checks (not ready, or skipped).
+    $scope.wizardGroupCurrent = function () {
+      var W = $scope.wizard;
+      return W.groupOf && W.groupOf[W.index] !== undefined ? W.groupOf[W.index] : -1;
+    };
+    $scope.wizardGroupCount = function (g) {
+      var grp = $scope.wizard.groups[g];
+      return grp ? pcp.groupCount(grp.indexes, $scope.wizard.list, $scope.readiness.results) : { passing: 0, total: 0 };
+    };
+    $scope.wizardGroupState = function (g) {
+      var W = $scope.wizard;
+      var grp = W.groups[g];
+      if (!grp) return "pending";
+      var c = $scope.wizardGroupCount(g);
+      if (c.total && c.passing === c.total) return "done";
+      if ($scope.wizardGroupCurrent() === g) return "current";
+      var states = grp.indexes.map(function (i) { return $scope.wizardNodeState(i); });
+      if (states.indexOf("bad") >= 0) return "bad";
+      if (states.indexOf("warn") >= 0) return "warn";
+      if (states.indexOf("skipped") >= 0) return "skipped";
+      return "pending";
+    };
+    // A group node can be opened when one of its checks has been visited: it opens at the first such check.
+    $scope.wizardGroupGoto = function (g) {
+      var grp = $scope.wizard.groups[g];
+      if (!grp || $scope.wizardGroupCurrent() === g) return;
+      var seen = grp.indexes.filter(function (i) { return $scope.wizard.seen[$scope.wizard.list[i].id]; })[0];
+      if (seen !== undefined) wizardStep(seen);
+    };
+    $scope.wizardGroupClickable = function (g) {
+      var grp = $scope.wizard.groups[g];
+      return !!grp && $scope.wizardGroupCurrent() !== g && grp.indexes.some(function (i) { return $scope.wizard.seen[$scope.wizard.list[i].id]; });
+    };
+    // A check's state word in the sub-list.
+    $scope.wizardCheckWord = function (i) {
+      var s = $scope.wizardNodeState(i);
+      if (s === "skipped") return "Skipped";
+      if (s === "pending") return "Not reached yet";
+      return $scope.readinessWord($scope.wizard.list[i]);
+    };
+    // The current group's checks, as the sub-list under the stepper (their positions in the list).
+    $scope.wizardGroupItems = function () {
+      var g = $scope.wizardGroupCurrent();
+      return g >= 0 ? $scope.wizard.groups[g].indexes : [];
+    };
     // What the panel says about the current check: the dependency on the check before it, else its own message.
     $scope.wizardDetail = function () {
       var W = $scope.wizard;
