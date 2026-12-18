@@ -292,3 +292,29 @@ describe("worked NOC example declaration", () => {
     expect(plan.missing.playbooks).toEqual(["collection:00 - Policy Request Automation"]);
   });
 });
+
+describe("overview declaration", () => {
+  test("normalizeOverview keeps well-formed metrics, actions and steps and drops the rest", () => {
+    const o = pcp.normalizeOverview({
+      metrics: [{ label: "Open", module: "things", filters: [{ field: "state.itemValue", value: "Open" }, { field: "x" }], tone: "warn" },
+        { label: "no module" }, { module: "things" }],
+      actions: ["Pb One", { playbook: "Pb Two", label: "Go" }, { label: "no playbook" }],
+      steps: [{ title: "Do it", text: "now", tab: "runs" }, { title: "Odd tab", tab: "nope" }, { text: "no title" }]
+    });
+    expect(o.metrics).toEqual([{ label: "Open", module: "things", filters: [{ field: "state.itemValue", operator: "eq", value: "Open" }], tone: "warn" }]);
+    expect(o.actions).toEqual([{ playbook: "Pb One", label: "Pb One" }, { playbook: "Pb Two", label: "Go" }]);
+    expect(o.steps).toEqual([{ title: "Do it", text: "now", tab: "runs" }, { title: "Odd tab", text: "", tab: "" }]);
+  });
+
+  test("an empty or missing overview is null, so the use case adds no tab", () => {
+    expect(pcp.normalizeOverview(undefined)).toBeNull();
+    expect(pcp.normalizeOverview({ metrics: [], actions: [], steps: [] })).toBeNull();
+  });
+
+  test("overviewCards lists only the chosen use cases that have one, and metricQuery is just the filters", () => {
+    const ucs = pcp.normalizeUseCases([
+      { id: "A", overview: { actions: ["P"] } }, { id: "B", overview: { actions: ["Q"] } }, { id: "C" }]);
+    expect(pcp.overviewCards(ucs, { A: true, C: true }).map((u) => u.id)).toEqual(["A"]);
+    expect(pcp.metricQuery({ filters: [{ field: "f", operator: "eq", value: 1 }] })).toEqual({ logic: "AND", filters: [{ field: "f", operator: "eq", value: 1 }] });
+  });
+});

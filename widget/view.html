@@ -185,6 +185,16 @@
 .pcp-widget .pcp-card-title { font-size: 13px; font-weight: 600; margin: 0; }
 .pcp-widget .pcp-card-state { font-size: 11.5px; color: var(--text-faint); }
 .pcp-widget .pcp-card .pcp-table-wrap { background: none; border: none; border-radius: 0; margin: 0; }
+.pcp-widget .pcp-ov-metrics { display: flex; flex-wrap: wrap; gap: 10px; padding: 14px 16px; }
+.pcp-widget .pcp-ov-metric { min-width: 120px; flex: 1 1 120px; background: var(--wash-lo); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+.pcp-widget .pcp-ov-num { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.pcp-widget .pcp-ov-num.ok { color: var(--ok, #3ecf8e); }
+.pcp-widget .pcp-ov-num.warn { color: var(--warn, #f5b942); }
+.pcp-widget .pcp-ov-num.bad { color: var(--bad, #ff6b6b); }
+.pcp-widget .pcp-ov-label { font-size: 11.5px; color: var(--text-dim); margin-top: 2px; }
+.pcp-widget .pcp-ov-steps { margin: 0; padding: 12px 16px 14px 36px; font-size: 13px; }
+.pcp-widget .pcp-ov-steps li { margin: 6px 0; }
+.pcp-widget .pcp-ov-steps .pcp-small { display: block; color: var(--text-dim); }
 .pcp-widget .pcp-card-foot { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--border); }
 .pcp-widget .pcp-card-foot .pcp-result { margin-top: 0; }
 .pcp-widget .pcp-error-text { color: var(--bad-text); font-size: 11.5px; margin-top: 4px; }
@@ -303,7 +313,7 @@
   <div class="pcp-header">
     <div class="pcp-title"><span class="pcp-title-dot" aria-hidden="true"></span><span data-testid="pcp-title">{{ collection.name || 'Playbook Control Panel' }}</span></div>
     <div class="pcp-header-actions">
-      <span class="pcp-meta" data-testid="pcp-count">{{ playbooks.length }} playbook(s)</span>
+      <span class="pcp-meta" data-testid="pcp-count">{{ playbooks.length + adopted.length }} playbook(s)</span>
       <button type="button" class="pcp-btn" data-testid="pcp-reload" data-ng-click="load()" data-ng-disabled="loading">
         <i class="pcp-ic pcp-ic-refresh" aria-hidden="true"></i>Reload
       </button>
@@ -323,7 +333,7 @@
   </div>
 
   <div class="pcp-tabs" role="tablist" data-testid="pcp-tabs" data-ng-if="!gate.on">
-    <button type="button" role="tab" class="pcp-tab" data-ng-repeat="p in panels" data-ng-class="{active: isPanel(p)}"
+    <button type="button" role="tab" class="pcp-tab" data-ng-repeat="p in panels" data-ng-if="panelShown(p)" data-ng-class="{active: isPanel(p)}"
             data-ng-click="setActive(p)" data-ng-attr-aria-selected="{{ isPanel(p) ? 'true' : 'false' }}" data-testid="pcp-tab-{{ p }}">{{ tabLabel(p) }}<span class="pcp-tab-badge" data-ng-if="tabBadge(p)" data-testid="pcp-tab-badge-{{ p }}">{{ tabBadge(p) }}</span></button>
   </div>
 
@@ -613,6 +623,39 @@
           </tbody>
         </table>
       </div>
+    </div>
+  </div>
+
+  <!-- OVERVIEW: what each chosen use case shows once it is set up, from the declaration -->
+  <div data-ng-if="isPanel('overview')" data-testid="pcp-panel-overview">
+    <div class="pcp-card" data-ng-repeat="u in overviewCards()" data-testid="pcp-overview-{{ u.id }}">
+      <div class="pcp-card-head">
+        <h3 class="pcp-card-title">{{ u.label }}</h3>
+        <span class="pcp-card-state" data-ng-if="u.overview.metrics.length">
+          {{ overview.loading ? 'Counting...' : '' }}
+          <button type="button" class="pcp-btn" data-ng-click="loadOverview()" data-ng-disabled="overview.loading" data-testid="pcp-overview-refresh">Refresh</button>
+        </span>
+      </div>
+      <div class="pcp-ov-metrics" data-ng-if="u.overview.metrics.length">
+        <div class="pcp-ov-metric" data-ng-repeat="m in u.overview.metrics" data-testid="pcp-metric-{{ u.id }}-{{ $index }}">
+          <div class="pcp-ov-num" data-ng-class="m.tone" data-testid="pcp-metric-num-{{ u.id }}-{{ $index }}">{{ metricText(u.id, $index) }}</div>
+          <div class="pcp-ov-label">{{ m.label }}</div>
+        </div>
+      </div>
+      <div class="pcp-card-foot" data-ng-if="u.overview.actions.length">
+        <span class="pcp-small">Start now:</span>
+        <span data-ng-repeat="a in u.overview.actions">
+          <button type="button" class="pcp-btn primary" data-ng-click="overviewRun(a)" data-ng-disabled="overview.run[a.playbook].busy" data-testid="pcp-overview-run-{{ $index }}">{{ a.label }}</button>
+          <span class="pcp-small" data-ng-if="overview.run[a.playbook].message" data-testid="pcp-overview-run-result-{{ $index }}">{{ overview.run[a.playbook].message }}</span>
+        </span>
+      </div>
+      <ol class="pcp-ov-steps" data-ng-if="u.overview.steps.length" data-testid="pcp-overview-steps-{{ u.id }}">
+        <li data-ng-repeat="s in u.overview.steps">
+          <strong>{{ s.title }}</strong>
+          <span class="pcp-small" data-ng-if="s.text">{{ s.text }}</span>
+          <button type="button" class="pcp-btn" data-ng-if="s.tab" data-ng-click="setActive(s.tab)" data-testid="pcp-overview-step-{{ u.id }}-{{ $index }}">Open {{ tabLabel(s.tab) }}</button>
+        </li>
+      </ol>
     </div>
   </div>
 

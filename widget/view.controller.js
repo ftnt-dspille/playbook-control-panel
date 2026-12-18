@@ -33,7 +33,7 @@
 
   function playbookControlPanel1014DevCtrl($scope, config, $http, $q, $timeout, $window, $injector, $uibModal) {
     var pcp = $window.pcp;
-    var PANELS = ["readiness", "settings", "actions", "runs", "records", "inputs", "history"];
+    var PANELS = ["readiness", "overview", "settings", "actions", "runs", "records", "inputs", "history"];
     var RUN_PAGE = 25;
     var RECORD_RUNS_PER_PLAYBOOK = 10;
     var CONCURRENCY = 4;
@@ -51,12 +51,16 @@
       ' <button type="button" class="pcp-btn primary" data-testid="pcp-confirm-save" data-ng-click="save()">{{ okLabel }}</button></div></div>';
 
     $scope.cfg = angular.extend({ collection: null, panels: PANELS.slice() }, config || {});
-    $scope.panels = PANELS.filter(function (p) { return $scope.cfg.panels.indexOf(p) >= 0; });
-    $scope.active = $scope.panels[0] || null;
+    $scope.panels = PANELS.filter(function (p) { return p === "overview" || $scope.cfg.panels.indexOf(p) >= 0; });
+    $scope.active = $scope.panels.filter(function (p) { return p !== "overview"; })[0] || null;
     $scope.collection = $scope.cfg.collection || null;
     $scope.loading = false;
     $scope.error = null;
     $scope.playbooks = [];
+    // Playbooks of the chosen use cases that live outside this collection. Actions, Runs,
+    // Records and Inputs cover them too; Settings and the checks stay on the collection.
+    $scope.adopted = [];
+    function scoped() { return $scope.adopted.length ? $scope.playbooks.concat($scope.adopted) : $scope.playbooks; }
     $scope.canSave = canUpdatePlaybooks();
     // Settings are locked: `editing` is false until the pencil is clicked. `drafts`
     // holds typed values for the platform controls; `snapshot` is what Cancel restores.
@@ -87,7 +91,12 @@
     $scope.inputs = { rows: [], selected: {}, options: [], optionStep: null, values: {}, fields: [], busy: false, result: null, scope: "" };
     $scope.history = { entries: [], busy: false, error: null };
 
-    $scope.setActive = function (p) { $scope.active = p; };
+    $scope.setActive = function (p) {
+      $scope.active = p;
+      if (p === "overview") $scope.loadOverview();
+    };
+    // The Overview tab only exists when a chosen use case declares one.
+    $scope.panelShown = function (p) { return p !== "overview" || $scope.overviewCards().length > 0; };
     $scope.isPanel = function (p) { return $scope.active === p; };
 
     // ------------------------------------------------------------ permission
@@ -144,7 +153,8 @@
             active: !!w.isActive,
             triggerStep: w.triggerStep || null,
             kind: null,
-            steps: null
+            steps: null,
+            own: true
           };
         }).sort(function (a, b) { return a.name.localeCompare(b.name); });
         return resolveTriggers();
@@ -381,7 +391,7 @@
     // Each start-form field is the playbook's own parameter definition rendered as
     // the platform's field (choices -> select, ipv4 -> ipv4, required, default).
     function loadActions() {
-      $scope.actions.rows = $scope.playbooks.filter(function (p) { return p.active && p.kind === "manual"; }).map(function (p) {
+      $scope.actions.rows = scoped().filter(function (p) { return p.active && p.kind === "manual"; }).map(function (p) {
         var fields = pcp.actionFieldSpecs((p.triggerArgs && p.triggerArgs.inputVariables) || []);
         fields.forEach(function (f) { f.value = pcp.actionDefault(f); });
         var row = { uuid: p.uuid, name: p.name, module: (p.triggerArgs && p.triggerArgs.resources && p.triggerArgs.resources[0]) || null, fields: fields, errors: {} };
@@ -465,6 +475,60 @@
       }).catch(function (e) {
         $scope.actions.last[row.uuid] = { ok: false, message: "Could not start: " + describe(e) };
       }).finally(function () { $scope.actions.busy[row.uuid] = false; });
+    };
+
+    // ------------------------------------------------------------- overview
+    // What each chosen use case shows once it is set up: record counts, buttons that start
+    // its playbooks, and a short guide. All of it comes from the declaration's `overview`.
+    $scope.overview = { counts: {}, loading: false, at: null, run: {} };
+    $scope.overviewCards = function () {
+      var R = $scope.readiness;
+      return pcp.overviewCards(R.resolved || R.useCases, R.chosen);
+    };
+    $scope.metricKey = function (ucId, i) { return ucId + ":" + i; };
+    $scope.metricText = function (ucId, i) {
+      var c = $scope.overview.counts[$scope.metricKey(ucId, i)];
+      if (c === undefined) return "...";
+      return c === null ? "n/a" : String(c);
+    };
+    $scope.loadOverview = function () {
+      var O = $scope.overview;
+      var jobs = [];
+      $scope.overviewCards().forEach(function (u) {
+        u.overview.metrics.forEach(function (m, i) { jobs.push({ key: $scope.metricKey(u.id, i), metric: m }); });
+      });
+      if (!jobs.length) return $q.when();
+      O.loading = true;
+      return mapLimit(jobs, function (j) {
+        return post("/api/query/" + encodeURIComponent(j.metric.module) + "?$limit=1", pcp.metricQuery(j.metric))
+          .then(function (r) { O.counts[j.key] = (r && r["hydra:totalItems"] !== undefined) ? r["hydra:totalItems"] : members(r).length; },
+            function () { O.counts[j.key] = null; });
+      }).then(function () { O.at = Date.now(); }).finally(function () { O.loading = false; });
+    };
+    function playbookUuid(name) {
+      var R = $scope.readiness;
+      var known = R.activation && R.activation.playbooks && R.activation.playbooks[name];
+      if (known) return $q.when(known);
+      return post("/api/query/workflows?$limit=5", { logic: "AND", filters: [{ field: "name", operator: "eq", value: name }],
+        __selectFields: ["uuid", "name", "isActive"] }).then(function (resp) {
+        var w = members(resp).filter(function (x) { return x.name === name; })[0];
+        return w ? { uuid: w.uuid || pcp.uuidOfIri(w["@id"]), active: !!w.isActive } : null;
+      });
+    }
+    $scope.overviewRun = function (a) {
+      var O = $scope.overview;
+      if (O.run[a.playbook] && O.run[a.playbook].busy) return $q.when();
+      O.run[a.playbook] = { busy: true, ok: null, message: "" };
+      return playbookUuid(a.playbook).then(function (pb) {
+        if (!pb) throw new Error("the playbook was not found on this box");
+        if (!pb.active) throw new Error("the playbook is off; turn its use case on first");
+        return post("/api/triggers/1/notrigger/" + pb.uuid, pcp.runBody({}));
+      }).then(function () {
+        O.run[a.playbook] = { busy: false, ok: true, message: "Started. Follow it on the Runs tab." };
+        $scope.runs.filter.playbook = "all";
+      }, function (e) {
+        O.run[a.playbook] = { busy: false, ok: false, message: "Could not start: " + describe(e) };
+      });
     };
 
     // ------------------------------------------------------------- bulk run
@@ -604,7 +668,7 @@
     }
 
     $scope.loadRuns = function () {
-      var targets = $scope.runs.filter.playbook === "all" ? $scope.playbooks : $scope.playbooks.filter(function (p) { return p.uuid === $scope.runs.filter.playbook; });
+      var targets = $scope.runs.filter.playbook === "all" ? scoped() : scoped().filter(function (p) { return p.uuid === $scope.runs.filter.playbook; });
       $scope.runs.busy = true;
       var page = $scope.runs.page;
       return loadSchedules().then(function (sched) {
@@ -679,7 +743,7 @@
     $scope.openRun = function (run) {
       $scope.runs.open = { run: run, loading: true, steps: [], failedStep: null, failedError: null, inputRecords: [], outputRecords: [] };
       var pk = run.pk;
-      var pbDef = $scope.playbooks.filter(function (p) { return p.uuid === run.playbookUuid; })[0];
+      var pbDef = scoped().filter(function (p) { return p.uuid === run.playbookUuid; })[0];
       return runDetail(pk).then(function (d) {
         var sum = pcp.summarizeSteps(d);
         var kinds = pbDef ? pcp.stepKindsFromDefinitions(pbDef.steps) : {};
@@ -716,7 +780,7 @@
       return loadRunSample().then(function (sample) {
         return mapLimit(sample, function (run) {
           return openRunDetail(run).then(function (d) {
-            var pbDef = $scope.playbooks.filter(function (p) { return p.uuid === run.playbookUuid; })[0];
+            var pbDef = scoped().filter(function (p) { return p.uuid === run.playbookUuid; })[0];
             var kinds = pbDef ? pcp.stepKindsFromDefinitions(pbDef.steps) : {};
             run.records = pcp.inputRecordRefs(d).concat(pcp.outputRecordRefs(d, kinds));
             return run;
@@ -759,7 +823,7 @@
     }
 
     function loadRunSample() {
-      return mapLimit($scope.playbooks, function (pb) {
+      return mapLimit(scoped(), function (pb) {
         return $q.all([runsFor(pb, 1, "live"), runsFor(pb, 1, "historical")]).then(function (b) {
           var own = pcp.sortRunsNewestFirst(pcp.dedupeRuns(b[0].concat(b[1])));
           return own.slice(0, RECORD_RUNS_PER_PLAYBOOK);
@@ -828,7 +892,7 @@
     $scope.loadInputs = function () {
       $scope.inputs.busy = true;
       var pbUuids = {};
-      $scope.playbooks.forEach(function (p) { pbUuids[p.uuid] = p; });
+      scoped().forEach(function (p) { pbUuids[p.uuid] = p; });
       function list(flag) {
         return post("/api/wf/api/manual-wf-input/list_wfinput/?limit=200&offset=0", { assigned_to: "all", is_approval: false, unauthenticated_input: flag }).then(function (r) {
           return { unauthenticated: flag, rows: members(r) };
@@ -1103,6 +1167,8 @@
         openFailingGroups();
         gateSetup();
         R.cheapAt = Date.now();
+        if ($scope.isPanel("overview")) $scope.loadOverview();
+        if (R.useCases.length) adoptUseCasePlaybooks().catch(function () { /* the collection's own playbooks still show */ });
         R.loading = false;
         return runSlow(o).then(function () { openFailingGroups(); gateSetup(); });
       }).catch(function (e) {
@@ -1110,12 +1176,46 @@
       }).finally(function () { R.loading = false; });
     };
 
+    // Adopt the playbooks the chosen use cases name, wherever their collections are, so the
+    // other tabs cover the whole use case. A use case left off adds nothing.
+    function adoptUseCasePlaybooks() {
+      var R = $scope.readiness;
+      var det = (R.activation && R.activation.details) || {};
+      var own = {};
+      $scope.playbooks.forEach(function (p) { own[p.name] = true; });
+      var want = [];
+      (R.resolved || []).forEach(function (u) {
+        if (!R.chosen[u.id]) return;
+        u.playbooks.forEach(function (n) { if (!own[n] && want.indexOf(n) < 0 && det[n]) want.push(n); });
+      });
+      var keep = {};
+      $scope.adopted.forEach(function (p) { keep[p.uuid] = p; });
+      var next = want.map(function (n) {
+        var d = det[n];
+        var old = keep[d.uuid];
+        if (old) { old.active = d.active; return old; }
+        return { uuid: d.uuid, name: d.name, active: d.active, triggerStep: d.triggerStep, kind: null, steps: null, own: false };
+      }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+      var fresh = next.filter(function (p) { return !p.kind; });
+      return mapLimit(fresh, function (pb) {
+        if (!pb.triggerStep) { pb.kind = "unknown"; return null; }
+        return get(pb.triggerStep).then(function (st) {
+          pb.kind = pcp.triggerKind(st.stepType && st.stepType.name, null);
+          pb.triggerTitle = (st.stepType && st.stepType.displayName) || "";
+          pb.triggerArgs = st.arguments || {};
+        });
+      }).then(function () {
+        $scope.adopted = next;
+        loadActions();
+      });
+    }
+
     // The playbooks and schedules the use cases name, as found on the box. A playbook named
     // in this collection is read from it; a "collection:<name>" reference reads that
     // collection's playbooks; any other name missing here is looked up across the box.
     // Playbook: {uuid, active}. Schedule: {id, enabled}. collections: {name: [playbook names]}.
     function loadActivation(useCases) {
-      var state = { playbooks: {}, schedules: {}, collections: {} };
+      var state = { playbooks: {}, schedules: {}, collections: {}, details: {} };
       var refs = pcp.collectionRefNames(useCases);
       var wanted = [], schedNames = [];
       $scope.playbooks.forEach(function (p) {
@@ -1134,6 +1234,7 @@
             members(wr).forEach(function (w) {
               if (!w.name) return;
               names.push(w.name);
+              state.details[w.name] = { uuid: w.uuid || pcp.uuidOfIri(w["@id"]), name: w.name, active: !!w.isActive, triggerStep: w.triggerStep || null };
               if (!state.playbooks[w.name]) state.playbooks[w.name] = { uuid: w.uuid || pcp.uuidOfIri(w["@id"]), active: !!w.isActive };
             });
             state.collections[c.name] = names;
@@ -1143,9 +1244,10 @@
       return collectionsP.then(function () {
         var missing = wanted.filter(function (n) { return !state.playbooks[n]; });
         var boxP = missing.length ? post("/api/query/workflows?$limit=500", {
-          logic: "AND", filters: [{ field: "name", operator: "in", value: missing }], __selectFields: ["uuid", "name", "isActive"]
+          logic: "AND", filters: [{ field: "name", operator: "in", value: missing }], __selectFields: ["uuid", "name", "isActive", "triggerStep"]
         }).then(function (resp) {
           members(resp).forEach(function (w) {
+            if (w && w.name) state.details[w.name] = { uuid: w.uuid || pcp.uuidOfIri(w["@id"]), name: w.name, active: !!w.isActive, triggerStep: w.triggerStep || null };
             if (w && w.name && !state.playbooks[w.name]) {
               state.playbooks[w.name] = { uuid: w.uuid || pcp.uuidOfIri(w["@id"]), active: !!w.isActive };
             }
@@ -1611,6 +1713,7 @@
 
     // Tab label "Readiness 5/7" and the failing count on the Settings tab.
     $scope.tabLabel = function (p) {
+      if (p === "overview") return "Overview";
       if (p === "readiness") {
         var s = $scope.readinessSummary();
         return s.total ? "Readiness " + s.passing + "/" + s.total : "Readiness";

@@ -881,7 +881,11 @@ const CID_FEEDS = "dddddddd-0000-4000-8000-0000000000d1";
 const PB_C = "33333333-3333-4333-8333-333333333333";
 const UC_DECL = { v: 1,
   useCases: [
-    { id: "A", label: "Core work", summary: "The core.", default: "on", requires: [], playbooks: ["Alpha"], schedules: [] },
+    { id: "A", label: "Core work", summary: "The core.", default: "on", requires: [], playbooks: ["Alpha"], schedules: [],
+      overview: { metrics: [{ label: "All widgets", module: "gadgets" },
+        { label: "Broken", module: "gadgets", tone: "bad", filters: [{ field: "state.itemValue", value: "Broken" }] }],
+        actions: [{ playbook: "Alpha", label: "Run alpha" }],
+        steps: [{ title: "Look at the runs", text: "See what ran.", tab: "runs" }] } },
     { id: "B", label: "Pull", summary: "The pull.", default: "off", requires: ["A"], playbooks: ["Beta"], schedules: ["Nightly pull"] },
     { id: "C", label: "Feed", summary: "The feed.", default: "off", requires: [], playbooks: ["collection:Feeds"], schedules: [] }
   ],
@@ -908,6 +912,8 @@ function useCasePlatform(opts) {
           { uuid: PB_B, name: "Beta", isActive: wf[PB_B].isActive, triggerStep: "/api/3/workflow_steps/" + TRG_B }] })],
       ["GET", "/api/3/workflows/" + PB_A, () => ({ isActive: wf[PB_A].isActive, steps: ["/api/3/workflow_steps/" + STEP_A] })],
       ["GET", "/api/3/workflows/" + PB_B, () => ({ isActive: wf[PB_B].isActive, steps: ["/api/3/workflow_steps/" + STEP_B] })],
+      ["POST", "/api/query/gadgets", (u, b) => ({ "hydra:totalItems": b.filters.length ? 3 : 12, "hydra:member": [] })],
+      ["POST", "/api/triggers/1/notrigger/" + PB_A, () => ({})],
       ["PUT", "/api/3/workflows/" + PB_A, put(PB_A)],
       ["PUT", "/api/3/workflows/" + PB_B, put(PB_B)],
       ["PUT", "/api/3/workflows/" + PB_C, put(PB_C)],
@@ -925,6 +931,53 @@ function writesTo(p, method, prefix) {
 
 describe("use cases: the choice, the cascade, and the activation", () => {
   beforeEach(() => { window.sessionStorage.clear(); });
+
+  test("overview: the tab exists only for a chosen use case that declares one, counts come from its filters, and its action starts the playbook", () => {
+    const p = useCasePlatform({ activeA: true });
+    const ctx = setup(p, true, ["readiness", "settings"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    expect(s.panels).toContain("overview");
+    expect(s.active).toBe("readiness");
+    expect(s.panelShown("overview")).toBe(true);
+    expect(s.overviewCards().map((u) => u.id)).toEqual(["A"]);
+    s.setActive("overview");
+    settle(ctx);
+    expect(s.metricText("A", 0)).toBe("12");
+    expect(s.metricText("A", 1)).toBe("3");
+    const q = p.calls.filter((c) => c.method === "POST" && c.url.indexOf("/api/query/gadgets") === 0);
+    expect(q.map((c) => c.body.filters)).toEqual([[], [{ field: "state.itemValue", operator: "eq", value: "Broken" }]]);
+    s.overviewRun(s.overviewCards()[0].overview.actions[0]);
+    settle(ctx);
+    expect(writesTo(p, "POST", "/api/triggers/1/notrigger/" + PB_A).length).toBe(1);
+    expect(s.overview.run.Alpha.ok).toBe(true);
+  });
+
+  test("the other tabs follow the chosen use cases: a chosen use case's playbooks from another collection are adopted, an unchosen one's are not", () => {
+    const p = useCasePlatform({ activeA: true });
+    const ctx = setup(p, true, ["readiness", "settings"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    expect(s.adopted.map((x) => x.name)).toEqual([]);
+    s.useCaseToggle("C");
+    s.loadReadiness({});
+    settle(ctx);
+    expect(s.adopted.map((x) => x.name)).toEqual(["Gamma"]);
+    expect(s.playbooks.map((x) => x.name)).not.toContain("Gamma");
+    s.useCaseToggle("C");
+    s.loadReadiness({});
+    settle(ctx);
+    expect(s.adopted).toEqual([]);
+  });
+
+  test("overview: a use case that is switched off, or that declares none, adds no tab", () => {
+    const p = useCasePlatform();
+    const ctx = setup(p, true, ["readiness", "settings"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    s.useCaseToggle("A");
+    expect(s.panelShown("overview")).toBe(false);
+  });
 
   test("the schedule is found by name: the box gives its id as a token that is different on every read", () => {
     const p = useCasePlatform({ rotateSchedId: true });

@@ -10,7 +10,75 @@
       "playbooks": [
         "collection:00 - Policy Request Automation"
       ],
-      "schedules": []
+      "schedules": [],
+      "overview": {
+        "metrics": [
+          {
+            "label": "Policy Requests",
+            "module": "policy_requests"
+          },
+          {
+            "label": "In progress",
+            "module": "policy_requests",
+            "filters": [
+              {
+                "field": "automationStatus.itemValue",
+                "value": "In progress"
+              }
+            ]
+          },
+          {
+            "label": "Completed",
+            "module": "policy_requests",
+            "filters": [
+              {
+                "field": "automationStatus.itemValue",
+                "value": "Completed"
+              }
+            ],
+            "tone": "ok"
+          },
+          {
+            "label": "On hold or blocked",
+            "module": "policy_requests",
+            "filters": [
+              {
+                "field": "automationStatus.itemValue",
+                "value": "On Hold/Blocked"
+              }
+            ],
+            "tone": "warn"
+          },
+          {
+            "label": "Awaiting feedback",
+            "module": "policy_requests",
+            "filters": [
+              {
+                "field": "automationStatus.itemValue",
+                "value": "Awaiting Feedback"
+              }
+            ],
+            "tone": "bad"
+          }
+        ],
+        "steps": [
+          {
+            "title": "Add a Policy Request",
+            "text": "Create one under Policy Requests with the ADOM, the policy package and the policy JSON, then turn on Start Automation.",
+            "tab": "records"
+          },
+          {
+            "title": "Approve Push to Firewall",
+            "text": "The automation stops and asks a person before anything is installed.",
+            "tab": "inputs"
+          },
+          {
+            "title": "Follow the run",
+            "text": "Each step the automation took, and the one that failed if it did.",
+            "tab": "runs"
+          }
+        ]
+      }
     },
     {
       "id": "B",
@@ -26,7 +94,21 @@
       ],
       "schedules": [
         "NOC firewall rule pull (every 5 min)"
-      ]
+      ],
+      "overview": {
+        "steps": [
+          {
+            "title": "Check the pull ran",
+            "text": "The pull runs every 5 minutes; each approved change it finds starts its own run.",
+            "tab": "runs"
+          },
+          {
+            "title": "Answer anything it asks",
+            "text": "A change held at the FortiManager review gate waits for a person.",
+            "tab": "inputs"
+          }
+        ]
+      }
     },
     {
       "id": "C",
@@ -60,7 +142,30 @@
       "playbooks": [
         "collection:NOC Demo - Setup and Reset"
       ],
-      "schedules": []
+      "schedules": [],
+      "overview": {
+        "actions": [
+          {
+            "playbook": "NOC Demo - 00 Setup",
+            "label": "Setup"
+          },
+          {
+            "playbook": "NOC Demo - 10 Reset",
+            "label": "Reset"
+          },
+          {
+            "playbook": "NOC Demo - 20 Verify",
+            "label": "Verify"
+          }
+        ],
+        "steps": [
+          {
+            "title": "Reset, then Verify",
+            "text": "Reset puts the demo data back. Verify reports READY when the box can run the demo.",
+            "tab": "runs"
+          }
+        ]
+      }
     }
   ],
   "connectors": [

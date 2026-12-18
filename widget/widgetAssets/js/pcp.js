@@ -1568,13 +1568,62 @@
         defaultOn: !(u.default === "off" || u.default === false),
         requires: itemUseCases(u.requires),
         playbooks: nameList(u.playbooks),
-        schedules: nameList(u.schedules)
+        schedules: nameList(u.schedules),
+        overview: normalizeOverview(u.overview)
       });
     });
     out.forEach(function (u) {
       u.requires = u.requires.filter(function (r) { return r !== u.id && seen[r] === true; });
     });
     return out;
+  }
+
+  // A use case may carry an `overview`: what to show once it is set up. Nothing in it is
+  // specific to one pack; every name, module and filter comes from the declaration.
+  //   overview: { metrics: [{ label, module, filters: [{field, operator, value}], tone }],
+  //               actions: [playbook name | {playbook, label}],
+  //               steps:   [{ title, text, tab }] }
+  // A metric is a record count. A picklist field is filtered as "<field>.itemValue".
+  // tone is "ok", "warn" or "bad" and colours the number. A step's tab names a panel to open.
+  var OVERVIEW_TABS = ["readiness", "overview", "settings", "actions", "runs", "records", "inputs", "history"];
+  var OVERVIEW_TONES = ["ok", "warn", "bad"];
+  function str(v) { return typeof v === "string" ? v.trim() : ""; }
+  function normalizeOverview(raw) {
+    if (!isPlainObject(raw)) return null;
+    var metrics = [], actions = [], steps = [];
+    (Array.isArray(raw.metrics) ? raw.metrics : []).forEach(function (m) {
+      if (!isPlainObject(m) || !str(m.label) || !str(m.module)) return;
+      var filters = [];
+      (Array.isArray(m.filters) ? m.filters : []).forEach(function (f) {
+        if (!isPlainObject(f) || !str(f.field) || f.value === undefined) return;
+        filters.push({ field: str(f.field), operator: str(f.operator) || "eq", value: f.value });
+      });
+      metrics.push({ label: str(m.label), module: str(m.module), filters: filters,
+        tone: OVERVIEW_TONES.indexOf(m.tone) >= 0 ? m.tone : "" });
+    });
+    (Array.isArray(raw.actions) ? raw.actions : []).forEach(function (a) {
+      var name = typeof a === "string" ? str(a) : (isPlainObject(a) ? str(a.playbook) : "");
+      if (!name) return;
+      actions.push({ playbook: name, label: (isPlainObject(a) && str(a.label)) || name });
+    });
+    (Array.isArray(raw.steps) ? raw.steps : []).forEach(function (s) {
+      if (!isPlainObject(s) || !str(s.title)) return;
+      steps.push({ title: str(s.title), text: str(s.text), tab: OVERVIEW_TABS.indexOf(s.tab) >= 0 ? s.tab : "" });
+    });
+    if (!metrics.length && !actions.length && !steps.length) return null;
+    return { metrics: metrics, actions: actions, steps: steps };
+  }
+
+  // The chosen use cases that have something to show, in declaration order.
+  function overviewCards(useCases, chosen) {
+    return (useCases || []).filter(function (u) { return u.overview && (chosen || {})[u.id]; });
+  }
+
+  // The query body that counts one metric's records.
+  function metricQuery(metric) {
+    return { logic: "AND", filters: (metric.filters || []).map(function (f) {
+      return { field: f.field, operator: f.operator, value: f.value };
+    }) };
   }
 
   function useCaseById(useCases, id) {
@@ -1996,6 +2045,9 @@
   }
 
   var api = {
+    normalizeOverview: normalizeOverview,
+    overviewCards: overviewCards,
+    metricQuery: metricQuery,
     SCHEMA_VAR: SCHEMA_VAR,
     isJinja: isJinja,
     readSchema: readSchema,
