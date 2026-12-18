@@ -127,13 +127,19 @@
       try { $window.localStorage.setItem(LOOK_KEY, JSON.stringify({ tabs: $scope.look.tabs, wizard: $scope.look.wizard, panels: $scope.look.panels })); } catch (e) { /* storage off */ }
     };
     // Root classes: pcp-v-<panel>-<view> for every tab.
+    $scope.viewClassString = function () { return $scope.viewClasses().join(" "); };
     $scope.viewClasses = function () {
-      return $scope.lookPanels.map(function (p) { return "pcp-v-" + p + "-" + $scope.look.panels[p]; });
+      var cls = $scope.lookPanels.map(function (p) { return "pcp-v-" + p + "-" + $scope.look.panels[p]; });
+      if (!$scope.booted) cls.push("pcp-booting");
+      return cls;
     };
-    // How far the wizard is, for the progress bar.
+    // The progress bar shows how many checks are ready, not which step you are on.
+    $scope.wizardReady = function () {
+      return ($scope.wizard.list || []).filter(function (it) { return $scope.readinessPassing(it); }).length;
+    };
     $scope.wizardPct = function () {
       var n = ($scope.wizard.list || []).length;
-      return n ? Math.round(100 * ($scope.wizard.index + 1) / n) : 0;
+      return n ? Math.round(100 * $scope.wizardReady() / n) : 0;
     };
 
     $scope.setActive = function (p) {
@@ -182,9 +188,13 @@
     }
 
     // ------------------------------------------------------------- playbooks
+    // False until the first load has finished: the widget shows one loading line, then the
+    // finished view (wizard or tabs), never the half-filled steps in between.
+    $scope.booted = false;
     $scope.load = function () {
       if (!$scope.collection || !$scope.collection.uuid) {
         $scope.error = "No collection is configured. Open the widget settings and pick one.";
+        $scope.booted = true;
         return $q.when();
       }
       $scope.loading = true;
@@ -211,7 +221,7 @@
         return $scope.loadReadiness({});
       }).catch(function (e) {
         $scope.error = "Could not load the collection: " + describe(e);
-      }).finally(function () { $scope.loading = false; });
+      }).finally(function () { $scope.loading = false; $scope.booted = true; });
     };
 
     // The platform's own text for a failed request (kept only where a Details toggle shows it).
@@ -1711,9 +1721,16 @@
     $scope.useCaseCards = function () {
       var R = $scope.readiness;
       return (R.useCases || []).map(function (u) {
+        var res = (R.resolved || []).filter(function (x) { return x.id === u.id; })[0] || u;
         return { id: u.id, label: u.label, summary: u.summary, on: !!R.chosen[u.id], needs: useCaseNeeds(u),
-          requires: u.requires, defaultOn: u.defaultOn };
+          requires: u.requires, defaultOn: u.defaultOn, playbooks: res.playbooks || [], schedules: res.schedules || [] };
       });
+    };
+    // Which card's playbook list is open. Clicking a card opens it; the switch still turns it on or off.
+    $scope.ucOpen = {};
+    $scope.ucToggleOpen = function (id, ev) {
+      if (ev && ev.target && /^(input|label|button|a)$/i.test(ev.target.tagName || "")) return;
+      $scope.ucOpen[id] = !$scope.ucOpen[id];
     };
     function useCaseNeeds(u) {
       var R = $scope.readiness, out = [];

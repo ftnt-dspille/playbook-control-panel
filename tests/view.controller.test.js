@@ -570,6 +570,17 @@ describe("readiness panel", () => {
     expect(window.sessionStorage.getItem("pcp.readiness.cccccccc-0000-4000-8000-0000000000c1")).not.toBeNull();
   });
 
+  test("the widget shows only a loading line until the first load is done", () => {
+    const p = readyPlatform({ defaultFlag: true, recordCount: 1 });
+    const ctx = setup(p, true);
+    expect(ctx.$scope.booted).toBe(false);
+    expect(ctx.$scope.viewClasses()).toContain("pcp-booting");
+    expect(ctx.$scope.viewClassString()).toMatch(/pcp-booting/);
+    settle(ctx);
+    expect(ctx.$scope.booted).toBe(true);
+    expect(ctx.$scope.viewClasses()).not.toContain("pcp-booting");
+  });
+
   test("a passed check is not asked again until Re-check all", () => {
     const p = readyPlatform({ defaultFlag: true, recordCount: 1 });
     const ctx = setup(p, true);
@@ -995,6 +1006,23 @@ describe("use cases: the choice, the cascade, and the activation", () => {
     expect(l.panels).toEqual({ overview: "cards", readiness: "table", settings: "table", actions: "list", runs: "table", records: "table", inputs: "table", history: "table" });
     expect(ctx.$scope.viewClasses()).toContain("pcp-v-runs-table");
     expect(ctx.$scope.wizardPct()).toBeGreaterThanOrEqual(0);
+  });
+
+  test("use case cards list the playbooks they turn on and open on a click; the bar counts ready checks", () => {
+    const ctx = setup(useCasePlatform({ activeA: true }), true, ["readiness"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    const a = s.useCaseCards().filter((c) => c.id === "A")[0];
+    expect(a.playbooks.length).toBeGreaterThan(0);
+    expect(s.ucOpen.A).toBeFalsy();
+    s.ucToggleOpen("A", { target: { tagName: "DIV" } });
+    expect(s.ucOpen.A).toBe(true);
+    s.ucToggleOpen("A", { target: { tagName: "INPUT" } });
+    expect(s.ucOpen.A).toBe(true);
+    s.wizard.list = [{ id: "x" }, { id: "y" }];
+    s.readinessPassing = (it) => it.id === "x";
+    expect(s.wizardReady()).toBe(1);
+    expect(s.wizardPct()).toBe(50);
   });
 
   test("overview: a use case that is switched off, or that declares none, adds no tab", () => {

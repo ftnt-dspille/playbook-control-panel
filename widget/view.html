@@ -339,6 +339,9 @@
 .pcp-widget .pcp-rd-check { min-width: 190px; }
 .pcp-widget .pcp-gate-warn { margin: 12px 18px 0; align-items: flex-start; }
 .pcp-widget .pcp-gate-warn .pcp-btn { margin-left: auto; }
+/* Until the first load is done only the header and the loading line show. */
+.pcp-widget.pcp-booting > :not(.pcp-header):not(.pcp-booting-note):not(.pcp-look-panel):not([data-testid="pcp-error"]) { display: none; }
+.pcp-widget.pcp-tabs-rail > .pcp-booting-note { grid-column: 1 / -1; }
 /* The skipped-setup banner sits on the widget itself: full width, a gap before the tabs. */
 .pcp-widget > .pcp-gate-warn { margin: 0 0 16px; align-items: center; }
 .pcp-widget .pcp-rd-note { font-size: 11.5px; color: var(--text-dim); margin-top: 4px; }
@@ -402,6 +405,13 @@
 .pcp-widget .pcp-uc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin: 12px 0; }
 .pcp-widget .pcp-uc-card { display: flex; flex-direction: column; gap: 8px; padding: 14px; background: var(--bg-0, var(--surface)); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .pcp-widget .pcp-uc-card.is-on { border-color: var(--accent-line); }
+.pcp-widget .pcp-uc-card { cursor: pointer; }
+.pcp-widget .pcp-uc-card:hover { border-color: var(--border-hi); }
+.pcp-widget .pcp-uc-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pcp-widget .pcp-uc-more { color: var(--accent-text); margin-top: auto; }
+.pcp-widget .pcp-uc-detail { border-top: 1px solid var(--border); padding-top: 8px; max-height: 260px; overflow-y: auto; cursor: default; }
+.pcp-widget .pcp-uc-detail ul { margin: 4px 0 8px; padding-left: 18px; font-size: 12px; color: var(--text-dim); }
+.pcp-widget .pcp-uc-card.is-open { grid-column: span 2; }
 .pcp-widget .pcp-uc-head { display: flex; align-items: center; gap: 8px; }
 .pcp-widget .pcp-uc-badge { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 999px; font-size: 11px; font-weight: 700; color: var(--text-dim); border: 1px solid var(--border); flex: none; }
 .pcp-widget .pcp-uc-card.is-on .pcp-uc-badge { color: var(--accent-text); background: var(--accent-dim); border-color: var(--accent-line); }
@@ -421,12 +431,12 @@
 .pcp-widget .pcp-btn.ghost[disabled] { opacity: .5; }
 </style>
 
-<div class="pcp-widget pcp-tabs-{{ look.tabs }} pcp-wiz-{{ look.wizard }}" data-ng-class="viewClasses()" data-testid="pcp-root">
+<div class="pcp-widget pcp-tabs-{{ look.tabs }} pcp-wiz-{{ look.wizard }} {{ viewClassString() }}" data-testid="pcp-root">
   <div class="pcp-header">
     <div class="pcp-title"><span class="pcp-title-dot" aria-hidden="true"></span><span data-testid="pcp-title">{{ collection.name || 'Playbook Control Panel' }}</span></div>
     <div class="pcp-header-actions">
       <button type="button" class="pcp-btn" data-ng-if="look.picker" data-ng-click="look.open = !look.open" data-testid="pcp-look-toggle">Layout</button>
-      <span class="pcp-meta" data-testid="pcp-count">{{ playbooks.length + adopted.length }} playbook(s)</span>
+      <span class="pcp-meta" data-ng-if="booted" data-testid="pcp-count">{{ playbooks.length + adopted.length }} playbook(s)</span>
       <button type="button" class="pcp-btn" data-testid="pcp-reload" data-ng-click="load()" data-ng-disabled="loading">
         <i class="pcp-ic pcp-ic-refresh" aria-hidden="true"></i>Reload
       </button>
@@ -438,6 +448,7 @@
     <label data-ng-repeat="p in lookPanels">{{ tabLabel(p) }} <select data-ng-model="look.panels[p]" data-ng-change="lookChanged()" data-testid="pcp-look-{{ p }}"><option data-ng-repeat="o in lookViews[p]" value="{{ o.id }}">{{ o.label }}</option></select></label>
   </div>
 
+  <div class="pcp-loading pcp-booting-note" data-ng-if="!booted && !error" data-testid="pcp-booting">Loading</div>
   <div class="pcp-banner" role="alert" data-ng-if="error" data-testid="pcp-error"><i class="pcp-ic pcp-ic-alert" aria-hidden="true"></i><span>{{ error }}</span></div>
   <div class="pcp-empty" data-ng-if="!error && !loading && !collection" data-testid="pcp-unconfigured">
     <i class="pcp-ic pcp-ic-list" aria-hidden="true"></i>
@@ -467,7 +478,7 @@
           <div class="pcp-small" data-ng-if="gate.on">These checks make sure the playbooks can run. The other tabs open when setup is done.</div>
         </div>
         <div class="pcp-wizard-headactions">
-          <span class="pcp-small" data-testid="pcp-wizard-progress" data-ng-if="wizardStage() === 'check' && !wizardDone()">Step {{ wizard.index + 1 }} of {{ wizard.list.length }}</span>
+          <span class="pcp-small" data-testid="pcp-wizard-progress" data-ng-if="wizardStage() === 'check' && !wizardDone()">Step {{ wizard.index + 1 }} of {{ wizard.list.length }} · {{ wizardReady() }} ready</span>
           <span class="pcp-small" data-ng-if="wizardStage() === 'choose'" data-testid="pcp-wizard-stage">Use cases</span>
           <span class="pcp-small" data-ng-if="wizardStage() === 'summary' || (wizardDone() && useCaseMode())" data-testid="pcp-wizard-stage-summary">Summary</span>
           <span class="pcp-small" data-ng-if="wizardDone() && !useCaseMode()">Done</span>
@@ -539,8 +550,9 @@
         <h4 class="pcp-wizard-title" data-testid="pcp-usecases-title">What do you want to set up?</h4>
         <p class="pcp-small">Turn on only what you need. Anything left off is not asked for, not counted, and its playbooks and schedules stay off.</p>
         <div class="pcp-uc-grid">
-          <div class="pcp-uc-card" data-ng-repeat="c in useCaseCards() track by c.id" data-ng-class="{'is-on': c.on}"
-               data-testid="pcp-usecase-card-{{ c.id }}">
+          <div class="pcp-uc-card" data-ng-repeat="c in useCaseCards() track by c.id" data-ng-class="{'is-on': c.on, 'is-open': ucOpen[c.id]}"
+               data-ng-click="ucToggleOpen(c.id, $event)" role="button" tabindex="0" data-ng-keydown="$event.keyCode === 13 && ucToggleOpen(c.id)"
+               data-ng-attr-aria-expanded="{{ ucOpen[c.id] ? 'true' : 'false' }}" data-testid="pcp-usecase-card-{{ c.id }}">
             <div class="pcp-uc-head">
               <span class="pcp-uc-badge" aria-hidden="true">{{ c.id }}</span>
               <strong class="pcp-uc-title">{{ c.label }}</strong>
@@ -556,6 +568,13 @@
               <li data-ng-if="!c.needs.length">Nothing to configure.</li>
             </ul>
             <p class="pcp-small" data-ng-if="c.requires.length" data-testid="pcp-usecase-requires-{{ c.id }}">Needs {{ c.requires.join(', ') }}. Turning this on turns those on too.</p>
+            <div class="pcp-uc-more pcp-small" data-ng-if="c.playbooks.length || c.schedules.length">{{ ucOpen[c.id] ? 'Hide details' : 'Show the ' + c.playbooks.length + ' playbook(s)' + (c.schedules.length ? ' and schedule' : '') }}</div>
+            <div class="pcp-uc-detail" data-ng-if="ucOpen[c.id]" data-testid="pcp-usecase-detail-{{ c.id }}">
+              <strong class="pcp-small" data-ng-if="c.playbooks.length">Playbooks turned on</strong>
+              <ul><li data-ng-repeat="n in c.playbooks track by $index">{{ n }}</li></ul>
+              <strong class="pcp-small" data-ng-if="c.schedules.length">Schedules turned on</strong>
+              <ul data-ng-if="c.schedules.length"><li data-ng-repeat="n in c.schedules track by $index">{{ n }}</li></ul>
+            </div>
           </div>
         </div>
         <div class="pcp-uc-plan" data-testid="pcp-usecase-plan">
