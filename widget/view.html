@@ -463,7 +463,7 @@
 
   <div class="pcp-tabs" role="tablist" data-testid="pcp-tabs" data-ng-if="!gate.on">
     <button type="button" role="tab" class="pcp-tab" data-ng-repeat="p in panels" data-ng-if="panelShown(p)" data-ng-class="{active: isPanel(p)}"
-            data-ng-click="setActive(p)" data-ng-attr-aria-selected="{{ isPanel(p) ? 'true' : 'false' }}" data-testid="pcp-tab-{{ p }}">{{ tabLabel(p) }}<span class="pcp-tab-badge" data-ng-if="tabBadge(p)" data-testid="pcp-tab-badge-{{ p }}">{{ tabBadge(p) }}</span></button>
+            data-ng-click="setActive(p)" data-ng-attr-aria-selected="{{ isPanel(p) ? 'true' : 'false' }}" data-testid="pcp-tab-{{ p }}">{{ tabLabel(p) }}<span class="pcp-tab-badge" data-ng-if="tabBadge(p)" data-ng-attr-title="{{ tabBadgeTitle() }}" data-testid="pcp-tab-badge-{{ p }}">{{ tabBadge(p) }}</span></button>
   </div>
 
   <!-- 0. READINESS: the checklist, and the setup wizard that walks the same checks -->

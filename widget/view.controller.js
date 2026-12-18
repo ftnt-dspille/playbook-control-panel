@@ -1871,7 +1871,15 @@
     $scope.tabBadge = function (p) {
       if (p !== "settings") return "";
       var s = $scope.readinessSummary();
-      return s.failing ? String(s.failing) : "";
+      return s.failing ? s.failing + " not ready" : "";
+    };
+    // Hover text for the Settings badge: which checks are failing.
+    $scope.tabBadgeTitle = function () {
+      var names = ($scope.readiness.items || []).filter(function (it) {
+        var r = $scope.readiness.results[it.id];
+        return r && r.state !== "pass" && r.state !== "pending";
+      }).map(function (it) { return it.label || it.id; });
+      return names.length ? "Setup checks that are not ready: " + names.join("; ") : "";
     };
 
     // ------------------------------------------------------- setup wizard
