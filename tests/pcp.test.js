@@ -1091,3 +1091,10 @@ test("authored links become app paths, with or without the #", () => {
   expect(pcp.appPath("/modules/alerts")).toBe("/modules/alerts");
   expect(pcp.appPath("connectors")).toBe("/connectors");
 });
+
+describe("triggerKind", () => {
+  test("a Reference-a-Playbook trigger is called by a playbook, not a manual button", () => {
+    expect(pcp.triggerKind("cybersponse.abstract_trigger", null)).toBe("referenced");
+    expect(pcp.triggerKind("cybersponse.action", null)).toBe("manual");
+  });
+});

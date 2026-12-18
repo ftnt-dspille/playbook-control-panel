@@ -307,7 +307,8 @@
   // as-is so the UI can show them rather than guessing.
   var TRIGGER_KIND = {
     "cybersponse.action": "manual",
-    "cybersponse.abstract_trigger": "manual",
+    // "Reference a Playbook": started only by another playbook, never from a button.
+    "cybersponse.abstract_trigger": "referenced",
     "cybersponse.post_create": "on-create",
     "cybersponse.post_update": "on-update",
     "cybersponse.schedule": "schedule",
