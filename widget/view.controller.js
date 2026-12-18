@@ -60,6 +60,7 @@
     // Playbooks of the chosen use cases that live outside this collection. Actions, Runs,
     // Records and Inputs cover them too; Settings and the checks stay on the collection.
     $scope.adopted = [];
+    $scope.scopedPlaybooks = function () { return scoped(); };
     function scoped() { return $scope.adopted.length ? $scope.playbooks.concat($scope.adopted) : $scope.playbooks; }
     $scope.canSave = canUpdatePlaybooks();
     // Settings are locked: `editing` is false until the pencil is clicked. `drafts`

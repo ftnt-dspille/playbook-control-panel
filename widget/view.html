@@ -792,7 +792,7 @@
       <select class="pcp-input" data-testid="pcp-runs-playbook"
               data-ng-model="runs.filter.playbook" data-ng-change="setRunFilter()">
         <option value="all">All playbooks</option>
-        <option data-ng-repeat="p in playbooks" value="{{ p.uuid }}">{{ p.name }}</option>
+        <option data-ng-repeat="p in scopedPlaybooks()" value="{{ p.uuid }}">{{ p.name }}</option>
       </select>
       <select class="pcp-input" data-testid="pcp-runs-status"
               data-ng-model="runs.filter.status" data-ng-change="setRunFilter()">
