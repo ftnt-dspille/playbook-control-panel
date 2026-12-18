@@ -274,6 +274,28 @@
 .pcp-widget .pcp-wizard-footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 14px; padding: 12px 18px; border-top: 1px solid var(--border); }
 .pcp-widget .pcp-wizard-warn { margin-top: 10px; margin-bottom: 0; }
 .pcp-widget .pcp-wizard-open { margin: 6px 0 0; padding-left: 18px; color: var(--text-dim); }
+/* Use cases: the choice cards, the plan, the summary. Scoped under the widget root like the rest. */
+.pcp-widget .pcp-uc-top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.pcp-widget .pcp-uc-status { margin: 6px 0 0; color: var(--text); }
+.pcp-widget .pcp-uc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin: 12px 0; }
+.pcp-widget .pcp-uc-card { display: flex; flex-direction: column; gap: 8px; padding: 14px; background: var(--bg-0, var(--surface)); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.pcp-widget .pcp-uc-card.is-on { border-color: var(--accent-line); }
+.pcp-widget .pcp-uc-head { display: flex; align-items: center; gap: 8px; }
+.pcp-widget .pcp-uc-badge { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 999px; font-size: 11px; font-weight: 700; color: var(--text-dim); border: 1px solid var(--border); flex: none; }
+.pcp-widget .pcp-uc-card.is-on .pcp-uc-badge { color: var(--accent-text); background: var(--accent-dim); border-color: var(--accent-line); }
+.pcp-widget .pcp-uc-title { flex: 1 1 auto; font-size: 13px; color: var(--text); }
+.pcp-widget .pcp-uc-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-dim); cursor: pointer; flex: none; }
+.pcp-widget .pcp-uc-summary { margin: 0; }
+.pcp-widget .pcp-uc-needs { margin: 0; padding-left: 18px; font-size: 12px; color: var(--text-dim); }
+.pcp-widget .pcp-uc-needs li, .pcp-widget .pcp-uc-list li { color: inherit; }
+.pcp-widget .pcp-uc-plan { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; margin-top: 8px; background: var(--wash-lo); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.pcp-widget .pcp-uc-result { margin-top: 4px; }
+.pcp-widget .pcp-uc-result.is-ok { color: var(--ok-text); }
+.pcp-widget .pcp-uc-result.is-bad { color: var(--bad-text); }
+.pcp-widget .pcp-uc-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin: 10px 0 14px; }
+.pcp-widget .pcp-uc-colhead { margin: 10px 0 6px; font-size: 10.5px; font-weight: 500; letter-spacing: .05em; text-transform: uppercase; color: var(--text-dim); }
+.pcp-widget .pcp-uc-list { margin: 0; padding-left: 18px; font-size: 13px; color: var(--text); }
+.pcp-widget .pcp-uc-list li { margin-bottom: 4px; }
 .pcp-widget .pcp-btn.ghost[disabled] { opacity: .5; }
 </style>
 
@@ -317,8 +339,10 @@
           <div class="pcp-small" data-ng-if="gate.on">These checks make sure the playbooks can run. The other tabs open when setup is done.</div>
         </div>
         <div class="pcp-wizard-headactions">
-          <span class="pcp-small" data-testid="pcp-wizard-progress" data-ng-if="!wizardDone()">Step {{ wizard.index + 1 }} of {{ wizard.list.length }}</span>
-          <span class="pcp-small" data-ng-if="wizardDone()">Done</span>
+          <span class="pcp-small" data-testid="pcp-wizard-progress" data-ng-if="wizardStage() === 'check' && !wizardDone()">Step {{ wizard.index + 1 }} of {{ wizard.list.length }}</span>
+          <span class="pcp-small" data-ng-if="wizardStage() === 'choose'" data-testid="pcp-wizard-stage">Use cases</span>
+          <span class="pcp-small" data-ng-if="wizardStage() === 'summary' || (wizardDone() && useCaseMode())" data-testid="pcp-wizard-stage-summary">Summary</span>
+          <span class="pcp-small" data-ng-if="wizardDone() && !useCaseMode()">Done</span>
           <button type="button" class="pcp-btn ghost" data-ng-if="gate.on && !gate.confirm" data-ng-click="gateSkip()" data-testid="pcp-gate-skip">Skip setup</button>
           <button type="button" class="pcp-btn ghost" data-ng-if="!gate.on" data-testid="pcp-wizard-close" data-ng-click="closeWizard()">Back to checklist</button>
         </div>
@@ -338,7 +362,15 @@
       </div>
 
       <!-- One node per group of checks (a connector's product, FortiSOAR, To confirm), with its state and count. -->
-      <ol class="pcp-stepper" data-ng-if="!wizardDone()" data-testid="pcp-stepper">
+      <ol class="pcp-stepper" data-ng-if="!wizardDone() || useCaseMode()" data-testid="pcp-stepper">
+        <li class="pcp-step" data-ng-if="useCaseMode()" data-ng-class="'is-' + wizardChooseState()" data-testid="pcp-step-usecases">
+          <button type="button" class="pcp-step-node" data-ng-click="wizardToChoose()" title="Use cases" aria-label="Use cases"
+                  data-ng-attr-aria-current="{{ wizardStage() === 'choose' ? 'step' : undefined }}" data-testid="pcp-step-node-usecases">
+            <i class="pcp-ic pcp-ic-check" data-ng-if="wizardChooseState() === 'done'" aria-hidden="true"></i>
+            <span class="pcp-step-dot" data-ng-if="wizardChooseState() !== 'done'" aria-hidden="true"></span>
+          </button>
+          <span class="pcp-step-label" data-testid="pcp-step-label-usecases">Use cases</span>
+        </li>
         <li class="pcp-step" data-ng-repeat="g in wizard.groups track by $index" data-ng-class="'is-' + wizardGroupState($index)"
             data-testid="pcp-step-{{ $index + 1 }}">
           <button type="button" class="pcp-step-node" data-ng-disabled="!wizardGroupClickable($index)" data-ng-click="wizardGroupGoto($index)"
@@ -351,9 +383,16 @@
           <span class="pcp-step-label" data-testid="pcp-step-label-{{ $index + 1 }}" title="{{ g.name }}">{{ g.name }}</span>
           <span class="pcp-step-count" data-testid="pcp-step-count-{{ $index + 1 }}">{{ wizardGroupCount($index).passing }}/{{ wizardGroupCount($index).total }}</span>
         </li>
+        <li class="pcp-step" data-ng-if="useCaseMode()" data-ng-class="'is-' + wizardSummaryState()" data-testid="pcp-step-summary">
+          <button type="button" class="pcp-step-node" data-ng-click="wizardToSummary()" title="Summary" aria-label="Summary"
+                  data-ng-attr-aria-current="{{ wizardStage() === 'summary' ? 'step' : undefined }}" data-testid="pcp-step-node-summary">
+            <span class="pcp-step-dot" aria-hidden="true"></span>
+          </button>
+          <span class="pcp-step-label" data-testid="pcp-step-label-summary">Summary</span>
+        </li>
       </ol>
       <!-- The current group's checks, each with its own state. -->
-      <ul class="pcp-step-checks" data-ng-if="!wizardDone() && wizardGroupItems().length" data-testid="pcp-step-checks">
+      <ul class="pcp-step-checks" data-ng-if="wizardStage() === 'check' && !wizardDone() && wizardGroupItems().length" data-testid="pcp-step-checks">
         <li data-ng-repeat="i in wizardGroupItems() track by $index" data-ng-class="'is-' + wizardNodeState(i)" data-testid="pcp-step-check-{{ i + 1 }}">
           <button type="button" class="pcp-step-check" data-ng-disabled="!wizardNodeClickable(i)" data-ng-click="wizardGoto(i)"
                   data-testid="pcp-step-check-btn-{{ i + 1 }}" title="{{ wizard.list[i].label }}">
@@ -364,7 +403,86 @@
         </li>
       </ul>
 
-      <div class="pcp-wizard-panel" data-ng-if="!wizardDone() && wizardItem()" data-testid="pcp-wizard-step">
+      <!-- Use cases: what to set up. A card per use case, the plan for the switch, then Save or Continue. -->
+      <div class="pcp-wizard-panel" data-ng-if="useCaseMode() && wizardStage() === 'choose'" data-testid="pcp-usecases">
+        <h4 class="pcp-wizard-title" data-testid="pcp-usecases-title">What do you want to set up?</h4>
+        <p class="pcp-small">Turn on only what you need. Anything left off is not asked for, not counted, and its playbooks and schedules stay off.</p>
+        <div class="pcp-uc-grid">
+          <div class="pcp-uc-card" data-ng-repeat="c in useCaseCards() track by c.id" data-ng-class="{'is-on': c.on}"
+               data-testid="pcp-usecase-card-{{ c.id }}">
+            <div class="pcp-uc-head">
+              <span class="pcp-uc-badge" aria-hidden="true">{{ c.id }}</span>
+              <strong class="pcp-uc-title">{{ c.label }}</strong>
+              <label class="pcp-uc-switch">
+                <input type="checkbox" data-ng-checked="useCaseChosen(c.id)" data-ng-click="useCaseToggle(c.id)" data-ng-disabled="useCaseRun.busy"
+                       aria-label="Set up {{ c.label }}" data-testid="pcp-usecase-toggle-{{ c.id }}">
+                <span data-testid="pcp-usecase-state-{{ c.id }}">{{ useCaseChosen(c.id) ? 'On' : 'Off' }}</span>
+              </label>
+            </div>
+            <p class="pcp-small pcp-uc-summary">{{ c.summary }}</p>
+            <ul class="pcp-uc-needs" data-testid="pcp-usecase-needs-{{ c.id }}">
+              <li data-ng-repeat="n in c.needs track by $index">{{ n }}</li>
+              <li data-ng-if="!c.needs.length">Nothing to configure.</li>
+            </ul>
+            <p class="pcp-small" data-ng-if="c.requires.length" data-testid="pcp-usecase-requires-{{ c.id }}">Needs {{ c.requires.join(', ') }}. Turning this on turns those on too.</p>
+          </div>
+        </div>
+        <div class="pcp-uc-plan" data-testid="pcp-usecase-plan">
+          <strong data-testid="pcp-usecase-plan-text">{{ useCasePlan().text }}</strong>
+          <div class="pcp-small" data-ng-if="useCaseMissingText()" data-testid="pcp-usecase-missing">{{ useCaseMissingText() }}</div>
+          <div class="pcp-small" data-ng-if="useCaseDirty()" data-testid="pcp-usecase-unsaved">Your choice is not saved yet.</div>
+          <div class="pcp-wizard-actions">
+            <button type="button" class="pcp-btn primary" data-ng-click="useCaseApply()" data-testid="pcp-usecase-apply"
+                    data-ng-disabled="useCaseRun.busy || !canSave || useCasePlanEmpty()"
+                    title="{{ canSave ? '' : 'You need permission to update playbooks to turn these on.' }}">Turn these on</button>
+          </div>
+          <div class="pcp-small pcp-uc-result" data-ng-if="useCaseRun.result" data-ng-class="useCaseRun.result.ok ? 'is-ok' : 'is-bad'"
+               role="status" data-testid="pcp-usecase-result">{{ useCaseRun.result.text }}</div>
+        </div>
+        <div class="pcp-wizard-actions">
+          <button type="button" class="pcp-btn" data-ng-click="useCaseSave()" data-ng-disabled="useCaseRun.busy || !useCaseDirty()"
+                  data-testid="pcp-usecase-save">Save choice</button>
+          <button type="button" class="pcp-btn primary" data-ng-click="wizardContinue()" data-ng-disabled="wizard.busy || useCaseRun.busy"
+                  data-testid="pcp-usecase-continue">{{ wizard.busy ? 'Saving...' : 'Continue' }}</button>
+        </div>
+        <div class="pcp-banner pcp-wizard-warn" role="status" data-ng-if="wizard.message" data-testid="pcp-usecase-message">{{ wizard.message }}</div>
+      </div>
+
+      <!-- The summary: what is on, what is off, and what each person must do now. -->
+      <div class="pcp-wizard-panel" data-ng-if="wizardStage() === 'summary' || (wizardDone() && useCaseMode())" data-testid="pcp-usecase-summary">
+        <h4 class="pcp-wizard-title" data-testid="pcp-summary-title">Summary</h4>
+        <p class="pcp-small pcp-uc-status" data-testid="pcp-summary-status">{{ useCaseStatusText() }}</p>
+        <div class="pcp-uc-cols">
+          <div>
+            <div class="pcp-uc-colhead">On</div>
+            <ul class="pcp-uc-list" data-testid="pcp-summary-on">
+              <li data-ng-repeat="c in useCaseCards() track by c.id" data-ng-if="c.on" data-testid="pcp-summary-on-{{ c.id }}">
+                <strong>{{ c.id }}. {{ c.label }}</strong> <span class="pcp-small">{{ useCaseCardStatus(c) }}</span>
+              </li>
+              <li data-ng-if="!useCaseStatus().ready.length && !useCaseStatus().open.length" class="pcp-small">Nothing is on.</li>
+            </ul>
+          </div>
+          <div>
+            <div class="pcp-uc-colhead">Off</div>
+            <ul class="pcp-uc-list" data-testid="pcp-summary-off">
+              <li data-ng-repeat="c in useCaseCards() track by c.id" data-ng-if="!c.on" data-testid="pcp-summary-off-{{ c.id }}">
+                <strong>{{ c.id }}. {{ c.label }}</strong>
+              </li>
+            </ul>
+          </div>
+        </div>
+        <div class="pcp-uc-colhead">What each person must do now</div>
+        <ul class="pcp-uc-list" data-testid="pcp-summary-todo">
+          <li data-ng-repeat="t in summaryTodo() track by t.id" data-testid="pcp-summary-todo-{{ t.id }}"><strong>{{ t.who }}:</strong> {{ t.text }}</li>
+          <li data-ng-if="!summaryTodo().length" class="pcp-small" data-testid="pcp-summary-todo-none">Nothing. Every check passes.</li>
+        </ul>
+        <div class="pcp-wizard-actions">
+          <button type="button" class="pcp-btn" data-ng-click="wizardToChoose()" data-testid="pcp-summary-change">Change use cases</button>
+          <button type="button" class="pcp-btn" data-ng-click="loadReadiness({force: true})" data-testid="pcp-summary-recheck">Re-check</button>
+        </div>
+      </div>
+
+      <div class="pcp-wizard-panel" data-ng-if="wizardStage() === 'check' && !wizardDone() && wizardItem()" data-testid="pcp-wizard-step">
         <div class="pcp-wizard-phead">
           <h4 class="pcp-wizard-title" data-testid="pcp-wizard-title">{{ wizardItem().label }}</h4>
           <span class="pcp-rd-state" data-ng-class="readinessTone(wizardItem())" data-testid="pcp-wizard-state">{{ readinessWord(wizardItem()) }}</span>
@@ -382,20 +500,20 @@
           <button type="button" class="pcp-btn" data-ng-if="wizardItem().kind === 'manual'" data-ng-click="readinessTick(wizardItem())"
                   data-ng-disabled="!!readinessBlocked(wizardItem()) || readiness.busy[wizardItem().id]"
                   title="{{ readinessBlocked(wizardItem()) }}" data-testid="pcp-wizard-tick">{{ readinessResult(wizardItem()).state === 'pass' ? 'Undo' : 'I did it' }}</button>
-          <button type="button" class="pcp-btn" data-ng-if="wizardItem().target === 'settings' || wizardItem().linkUrl" data-ng-click="readinessGo(wizardItem())"
-                  data-testid="pcp-wizard-go">{{ wizardItem().target === 'settings' ? 'Take me to the field' : (wizardItem().linkLabel || 'Take me there') }}</button>
+          <button type="button" class="pcp-btn" data-ng-if="wizardItem().target === 'settings' || wizardItem().target === 'usecases' || wizardItem().linkUrl" data-ng-click="readinessGo(wizardItem())"
+                  data-testid="pcp-wizard-go">{{ wizardItem().target === 'settings' ? 'Take me to the field' : (wizardItem().target === 'usecases' ? 'Choose use cases' : (wizardItem().linkLabel || 'Take me there')) }}</button>
         </div>
         <p class="pcp-small pcp-rd-note" data-ng-if="readiness.notes[wizardItem().id]" data-testid="pcp-wizard-note">{{ readiness.notes[wizardItem().id] }}</p>
         <div class="pcp-banner pcp-wizard-warn" role="status" data-ng-if="wizard.message" data-testid="pcp-wizard-message">{{ wizard.message }}</div>
       </div>
 
-      <div class="pcp-wizard-footer" data-ng-if="!wizardDone()" data-testid="pcp-wizard-footer">
+      <div class="pcp-wizard-footer" data-ng-if="wizardStage() === 'check' && !wizardDone()" data-testid="pcp-wizard-footer">
         <button type="button" class="pcp-btn" data-ng-click="wizardBack()" data-ng-disabled="wizard.index === 0 || wizard.busy" data-testid="pcp-wizard-back">Back</button>
         <button type="button" class="pcp-btn" data-ng-click="wizardNext(true)" data-ng-disabled="wizard.busy" data-testid="pcp-wizard-skip">Skip for now</button>
         <button type="button" class="pcp-btn primary" data-ng-click="wizardNext(false)" data-ng-disabled="wizard.busy || readiness.loading" data-testid="pcp-wizard-next">{{ wizard.busy ? 'Checking...' : (wizardIsLast() ? 'Finish' : 'Re-check and next') }}</button>
       </div>
 
-      <div class="pcp-wizard-panel" data-ng-if="wizardDone()" data-testid="pcp-wizard-ready">
+      <div class="pcp-wizard-panel" data-ng-if="wizardDone() && !useCaseMode()" data-testid="pcp-wizard-ready">
         <div data-ng-if="!wizardOpenItems().length">
           <h4 class="pcp-wizard-title" data-testid="pcp-wizard-ready-title">Ready</h4>
           <p class="pcp-small">Every check passes. The collection can run.</p>
@@ -417,6 +535,10 @@
     </div>
 
     <div data-ng-if="!wizard.open">
+      <div class="pcp-uc-top" data-ng-if="useCaseMode()" data-testid="pcp-usecase-top">
+        <span class="pcp-small" data-testid="pcp-usecase-status">{{ useCaseStatusText() }}</span>
+        <button type="button" class="pcp-btn" data-testid="pcp-usecase-change" data-ng-click="openUseCases()">Change use cases</button>
+      </div>
       <div class="pcp-rd-top">
         <span class="pcp-small" data-testid="pcp-readiness-stamp">
           <span data-ng-if="readiness.loading">Checking the box...</span>
@@ -480,8 +602,8 @@
                 <button type="button" class="pcp-btn" data-ng-if="it.kind === 'manual'" data-ng-click="readinessTick(it)"
                         data-ng-disabled="!!readinessBlocked(it) || readiness.busy[it.id]"
                         title="{{ readinessBlocked(it) }}" data-testid="pcp-readiness-tick-{{ it.id }}">{{ readiness.state[it.id] ? 'Undo' : 'I did it' }}</button>
-                <button type="button" class="pcp-btn ghost" data-ng-if="readinessResult(it).state === 'fail' && (it.target === 'settings' || it.linkUrl)"
-                        data-ng-click="readinessGo(it)" data-testid="pcp-readiness-go-{{ it.id }}">{{ it.target === 'settings' ? 'Take me to the field' : (it.linkLabel || 'Take me there') }}</button>
+                <button type="button" class="pcp-btn ghost" data-ng-if="readinessResult(it).state === 'fail' && (it.target === 'settings' || it.target === 'usecases' || it.linkUrl)"
+                        data-ng-click="readinessGo(it)" data-testid="pcp-readiness-go-{{ it.id }}">{{ it.target === 'settings' ? 'Take me to the field' : (it.target === 'usecases' ? 'Choose use cases' : (it.linkLabel || 'Take me there')) }}</button>
                 <button type="button" class="pcp-btn ghost" data-ng-if="!readinessPending(it) && it.kind !== 'manual'"
                         data-ng-click="readinessRecheck(it)" data-ng-disabled="readiness.loading || readiness.busy[it.id]"
                         data-testid="pcp-readiness-recheck-{{ it.id }}">Re-check</button>

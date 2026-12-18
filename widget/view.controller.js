@@ -952,7 +952,10 @@
     // paint, with a spinner per row, and are cached for the session.
     $scope.readiness = { items: [], results: {}, state: {}, ctx: null, connectors: {}, merged: null,
       loading: false, slowBusy: false, busy: {}, notes: {}, error: null, cheapAt: null, slowAt: null,
-      groups: [], open: {}, toggled: {} };
+      groups: [], open: {}, toggled: {},
+      // Use cases: the declared list, the choice in effect (chosen, a map), whether it is
+      // unsaved (dirty), the saved state, the playbook refs resolved, the activation state on the box.
+      useCases: [], chosen: {}, dirty: false, saved: null, useCaseHome: null, resolved: null, activation: null, allItems: [] };
     // seen: checks the operator has stood on (a stepper node that can be clicked back to); skipped: checks skipped for now.
     $scope.wizard = { open: false, index: 0, list: [], groups: [], groupOf: [], busy: false, message: "", seen: {}, skipped: {}, moved: false };
     // Details toggles (check id -> open): the platform's own text for a failed check, behind a "Details" link.
@@ -968,7 +971,8 @@
         return {
           playbook: { uuid: pb.uuid, name: pb.name, stepUuid: cfgStep.uuid },
           decl: pcp.readReadinessDecl(cfgStep.arguments),
-          state: pcp.readReadinessState(cfgStep.arguments)
+          state: pcp.readReadinessState(cfgStep.arguments),
+          useCaseState: pcp.readUseCaseState(cfgStep.arguments)
         };
       }).filter(function (p) { return p && p.decl; });
     }
@@ -1042,10 +1046,15 @@
       var o = opts || {};
       var merged = pcp.mergeReadiness(readinessInputs());
       R.merged = merged;
-      R.items = pcp.orderReadiness(pcp.expandReadiness(merged));
       R.state = merged.state || {};
       R.error = null;
-      if (!R.items.length) {
+      R.useCases = merged.useCases || [];
+      R.useCaseHome = merged.useCaseHome;
+      R.saved = merged.useCaseSaved;
+      // The choice in effect: the operator's unsaved draft, else the saved one (or the defaults).
+      if (!R.dirty) R.chosen = pcp.chosenFrom(R.useCases, R.saved ? R.saved.chosen : null);
+      R.items = pcp.visibleItems(pcp.orderReadiness(pcp.expandReadiness(merged)), R.useCases, R.chosen);
+      if (!R.items.length && !R.useCases.length) {
         R.results = {}; R.ctx = null; R.connectors = {}; R.cheapAt = null; R.slowAt = null;
         return $q.when();
       }
@@ -1065,13 +1074,23 @@
         }) : $q.when([]),
         counts: mapLimit(records, function (it) {
           return countRecords(it).then(function (r) { return [it.id, r]; });
-        })
+        }),
+        activation: R.useCases.length ? loadActivation(R.useCases).catch(function (e) {
+          failed.activation = rawOf(e); return { playbooks: {}, schedules: {}, collections: {} };
+        }) : $q.when(null)
       }).then(function (parts) {
         var counts = {};
         (parts.counts || []).forEach(function (pair) { if (pair && pair[0]) counts[pair[0]] = pair[1]; });
+        // The use cases' playbook references resolved, the activation items built from them,
+        // and the visible list recomputed with them.
+        var act = parts.activation || { playbooks: {}, schedules: {}, collections: {} };
+        R.activation = act;
+        R.resolved = pcp.resolveCollectionRefs(R.useCases, act.collections);
+        R.allItems = pcp.orderReadiness(pcp.activationItems(R.resolved).concat(pcp.expandReadiness(merged)));
+        R.items = pcp.visibleItems(R.allItems, R.useCases, R.chosen);
         var ctx = {
           connectors: pcp.indexConnectors(parts.connectors), records: counts, settings: parts.settings,
-          fields: fieldsByName(), state: R.state, failed: failed
+          fields: fieldsByName(), state: R.state, failed: failed, activation: act
         };
         R.ctx = ctx;
         R.connectors = ctx.connectors;
@@ -1090,6 +1109,56 @@
         R.error = "Could not read the box: " + describe(e);
       }).finally(function () { R.loading = false; });
     };
+
+    // The playbooks and schedules the use cases name, as found on the box. A playbook named
+    // in this collection is read from it; a "collection:<name>" reference reads that
+    // collection's playbooks; any other name missing here is looked up across the box.
+    // Playbook: {uuid, active}. Schedule: {id, enabled}. collections: {name: [playbook names]}.
+    function loadActivation(useCases) {
+      var state = { playbooks: {}, schedules: {}, collections: {} };
+      var refs = pcp.collectionRefNames(useCases);
+      var wanted = [], schedNames = [];
+      $scope.playbooks.forEach(function (p) {
+        if (p.name && !state.playbooks[p.name]) state.playbooks[p.name] = { uuid: p.uuid, active: !!p.active };
+      });
+      useCases.forEach(function (u) {
+        u.playbooks.forEach(function (n) { if (!/^collection:/.test(n) && wanted.indexOf(n) < 0) wanted.push(n); });
+        u.schedules.forEach(function (n) { if (schedNames.indexOf(n) < 0) schedNames.push(n); });
+      });
+      var collectionsP = refs.length ? get("/api/3/workflow_collections?$limit=500").then(function (resp) {
+        var cols = members(resp).filter(function (c) { return refs.indexOf(c.name) >= 0; });
+        return mapLimit(cols, function (c) {
+          var iri = "/api/3/workflow_collections/" + (c.uuid || pcp.uuidOfIri(c["@id"]));
+          return get("/api/3/workflows?collection=" + encodeURIComponent(iri) + "&$limit=500").then(function (wr) {
+            var names = [];
+            members(wr).forEach(function (w) {
+              if (!w.name) return;
+              names.push(w.name);
+              if (!state.playbooks[w.name]) state.playbooks[w.name] = { uuid: w.uuid || pcp.uuidOfIri(w["@id"]), active: !!w.isActive };
+            });
+            state.collections[c.name] = names;
+          });
+        });
+      }) : $q.when();
+      return collectionsP.then(function () {
+        var missing = wanted.filter(function (n) { return !state.playbooks[n]; });
+        var boxP = missing.length ? post("/api/query/workflows?$limit=500", {
+          logic: "AND", filters: [{ field: "name", operator: "in", value: missing }], __selectFields: ["uuid", "name", "isActive"]
+        }).then(function (resp) {
+          members(resp).forEach(function (w) {
+            if (w && w.name && !state.playbooks[w.name]) {
+              state.playbooks[w.name] = { uuid: w.uuid || pcp.uuidOfIri(w["@id"]), active: !!w.isActive };
+            }
+          });
+        }) : $q.when();
+        var schedP = schedNames.length ? get("/api/wf/api/scheduled/?format=json&limit=500").then(function (resp) {
+          members(resp).forEach(function (r) {
+            if (r && r.name && !state.schedules[r.name]) state.schedules[r.name] = { id: r.id, enabled: !!r.enabled };
+          });
+        }) : $q.when();
+        return $q.all([boxP, schedP]).then(function () { return state; });
+      });
+    }
 
     // The slow checks, through the session cache. A full run stamps the cache; a
     // named re-check only merges its own results into it.
@@ -1278,6 +1347,7 @@
     // "Take me there": a settings field, or a link (the connector page, the settings page).
     $scope.readinessGo = function (it) {
       if (it.target === "settings") { $scope.setActive("settings"); return; }
+      if (it.target === "usecases") { $scope.openUseCases(); return; }
       if (!it.linkUrl) return;
       var path = pcp.appPath(it.linkUrl);
       var loc = $injector.has("$location") ? $injector.get("$location") : null;
@@ -1362,6 +1432,182 @@
       }).finally(function () { R.busy[it.id] = false; });
     };
 
+    // ------------------------------------------------------------ use cases
+    // What the operator sets up. The choice is a draft until Save; the playbooks and
+    // schedules of the chosen use cases go on and those of the others go off (apply).
+    // Playbooks: PUT /api/3/workflows/<uuid> {isActive}. Schedules: a full-record PUT on
+    // the scheduled task (the wf API has no PATCH). On: playbooks, then schedules. Off:
+    // schedules, then playbooks. Every change is read back before the result is shown.
+    $scope.useCaseRun = { busy: false, result: null };
+    $scope.useCaseMode = function () { return $scope.readiness.useCases.length > 0; };
+    $scope.useCaseChosen = function (id) { return !!$scope.readiness.chosen[id]; };
+    $scope.useCaseDirty = function () { return !!$scope.readiness.dirty; };
+    $scope.useCaseToggle = function (id) {
+      var R = $scope.readiness;
+      if (!R.useCases.length || $scope.useCaseRun.busy) return;
+      R.chosen = pcp.setUseCase(R.useCases, R.chosen, id, !R.chosen[id]);
+      R.dirty = true;
+      $scope.useCaseRun.result = null;
+    };
+    $scope.useCasePlan = function () {
+      var R = $scope.readiness;
+      return pcp.activationPlan(R.resolved || R.useCases, R.chosen, R.activation || {});
+    };
+    $scope.useCaseStatus = function () {
+      var R = $scope.readiness;
+      return pcp.useCaseStatus(R.resolved || R.useCases, R.chosen, R.items, R.results);
+    };
+    // Open the wizard on the use-case step (from the Readiness tab or a use-case check).
+    $scope.openUseCases = function () {
+      $scope.setActive("readiness");
+      $scope.openWizard();
+      $scope.wizardToChoose();
+    };
+    $scope.useCasePlanEmpty = function () { return pcp.planIsEmpty($scope.useCasePlan()); };
+    $scope.useCaseMissingText = function () {
+      var m = $scope.useCasePlan().missing;
+      var all = m.playbooks.concat(m.schedules);
+      return all.length ? "Not on this box: " + all.join(", ") + "." : "";
+    };
+    $scope.useCaseCardStatus = function (c) {
+      if (!c.on) return "Off";
+      return $scope.useCaseStatus().ready.indexOf(c.id) >= 0 ? "Ready" : "Still open";
+    };
+    $scope.useCaseStatusText = function () { return $scope.readiness.useCases.length ? $scope.useCaseStatus().text : ""; };
+    // The cards: what each use case is, and what it needs, in plain words.
+    $scope.useCaseCards = function () {
+      var R = $scope.readiness;
+      return (R.useCases || []).map(function (u) {
+        return { id: u.id, label: u.label, summary: u.summary, on: !!R.chosen[u.id], needs: useCaseNeeds(u),
+          requires: u.requires, defaultOn: u.defaultOn };
+      });
+    };
+    function useCaseNeeds(u) {
+      var R = $scope.readiness, out = [];
+      var mine = (R.allItems || []).filter(function (it) { return (it.ucs || []).indexOf(u.id) >= 0; });
+      var conns = [];
+      mine.forEach(function (it) { if (it.connector && conns.indexOf(it.connector) < 0) conns.push(it.connector); });
+      if (conns.length) out.push("Connectors: " + conns.map(function (c) { return pcp.productName(c, null); }).join(", "));
+      mine.forEach(function (it) { if (it.kind === "system_setting") out.push("Setting: " + it.label); });
+      var resolved = (R.resolved || []).filter(function (x) { return x.id === u.id; })[0] || u;
+      var pbs = resolved.playbooks.length, scs = resolved.schedules.length;
+      if (pbs || scs) out.push("Playbooks and schedules: " + pcp.countsText(pbs, scs));
+      return out;
+    }
+
+    // Write the chosen use cases to the home Configuration step, then read them back.
+    function saveUseCaseChoice() {
+      var R = $scope.readiness;
+      if (!R.useCaseHome || !R.useCaseHome.stepUuid) return $q.when();
+      var url = "/api/3/workflow_steps/" + R.useCaseHome.stepUuid;
+      var ids = pcp.chosenIds(R.useCases, R.chosen);
+      var stamp = new Date().toISOString();
+      return get(url).then(function (step) {
+        var args = pcp.argsWithUseCaseState(step.arguments, { chosen: ids, by: $scope.readinessActor, at: stamp });
+        return put(url, { arguments: args }).then(function () { return get(url); }).then(function (back) {
+          var got = pcp.readUseCaseState(back.arguments);
+          if (!got || got.chosen.join(",") !== ids.join(",")) throw new Error("the box did not keep the choice");
+          R.saved = got;
+          R.dirty = false;
+          // The loaded copy of the home step holds the saved choice now, so a reload reads it.
+          $scope.playbooks.forEach(function (pb) {
+            if (pb.uuid !== R.useCaseHome.uuid) return;
+            (pb.steps || []).forEach(function (st) { if (st.uuid === R.useCaseHome.stepUuid) st.arguments = back.arguments; });
+          });
+          return got;
+        });
+      });
+    }
+    $scope.useCaseSave = function () {
+      var run = $scope.useCaseRun;
+      run.busy = true; run.result = null;
+      return saveUseCaseChoice().then(function () {
+        run.result = { ok: true, text: "Saved. " + $scope.useCaseStatus().text + "." };
+        return $scope.loadReadiness({});
+      }).catch(function (e) {
+        run.result = { ok: false, text: "Not saved: " + describe(e) };
+      }).finally(function () { run.busy = false; });
+    };
+
+    function seqRun(list, fn) {
+      return (list || []).reduce(function (p, item) { return p.then(function () { return fn(item); }); }, $q.when());
+    }
+    function setPlaybook(p, on) {
+      return put("/api/3/workflows/" + p.uuid, { isActive: on }).then(function () {
+        $scope.playbooks.forEach(function (x) { if (x.uuid === p.uuid) x.active = on; });
+      });
+    }
+    // The scheduled task as the box holds it, with enabled set. The list is read first, so the PUT carries the whole row.
+    function setSchedule(s, on) {
+      return get("/api/wf/api/scheduled/?format=json&limit=500").then(function (resp) {
+        var row = members(resp).filter(function (r) { return r && r.id === s.id; })[0];
+        if (!row) throw new Error("the scheduled task " + s.name + " is no longer on the box");
+        var body = JSON.parse(JSON.stringify(row));
+        body.enabled = on;
+        return put("/api/wf/api/scheduled/" + s.id + "/?format=json", body);
+      });
+    }
+    // Every planned change, read back: the playbook's isActive, the task's enabled. Returns the names that did not change.
+    function readBackPlan(plan) {
+      var bad = [];
+      var todo = [];
+      plan.turnOn.playbooks.forEach(function (p) { todo.push({ pb: p, on: true }); });
+      plan.turnOff.playbooks.forEach(function (p) { todo.push({ pb: p, on: false }); });
+      var pbChecks = seqRun(todo, function (t) {
+        return get("/api/3/workflows/" + t.pb.uuid).then(function (w) {
+          if (!!w.isActive !== t.on) bad.push(t.pb.name);
+        });
+      });
+      var scheds = plan.turnOn.schedules.map(function (s) { return { s: s, on: true }; })
+        .concat(plan.turnOff.schedules.map(function (s) { return { s: s, on: false }; }));
+      var schedChecks = scheds.length ? get("/api/wf/api/scheduled/?format=json&limit=500").then(function (resp) {
+        scheds.forEach(function (t) {
+          var row = members(resp).filter(function (r) { return r && r.id === t.s.id; })[0];
+          if (!row || !!row.enabled !== t.on) bad.push(t.s.name);
+        });
+      }) : $q.when();
+      return pbChecks.then(function () { return schedChecks; }).then(function () { return bad; });
+    }
+    // Turn the plan on: save the choice if it changed, then switch each playbook and schedule, then read back.
+    $scope.useCaseApply = function () {
+      var run = $scope.useCaseRun;
+      var plan = $scope.useCasePlan();
+      if (run.busy || !$scope.canSave || pcp.planIsEmpty(plan)) return $q.when();
+      run.busy = true; run.result = null;
+      var chain = (($scope.readiness.dirty) ? saveUseCaseChoice() : $q.when())
+        .then(function () { return seqRun(plan.turnOff.schedules, function (s) { return setSchedule(s, false); }); })
+        .then(function () { return seqRun(plan.turnOff.playbooks, function (p) { return setPlaybook(p, false); }); })
+        .then(function () { return seqRun(plan.turnOn.playbooks, function (p) { return setPlaybook(p, true); }); })
+        .then(function () { return seqRun(plan.turnOn.schedules, function (s) { return setSchedule(s, true); }); })
+        .then(function () { return readBackPlan(plan); });
+      return chain.then(function (bad) {
+        if (bad.length) {
+          run.result = { ok: false, text: "The box did not keep " + bad.join(", ") + ". Check it on the Collections page." };
+        } else {
+          var on = pcp.countsText(plan.turnOn.playbooks.length, plan.turnOn.schedules.length);
+          var off = pcp.countsText(plan.turnOff.playbooks.length, plan.turnOff.schedules.length);
+          run.result = { ok: true, text: (on ? "Turned on " + on + ". " : "") + (off ? "Turned off " + off + ". " : "") + "Read back: as planned." };
+        }
+      }, function (e) {
+        run.result = { ok: false, text: "Not all changes were made: " + describe(e) };
+      }).then(function () {
+        run.busy = false;
+        return $scope.loadReadiness({ force: true });
+      });
+    };
+
+    // The summary's "what each person must do now": every check that is not passing, with its owner.
+    $scope.summaryTodo = function () {
+      var R = $scope.readiness;
+      return R.items.filter(function (it) {
+        var r = R.results[it.id];
+        return !r || r.state !== "pass";
+      }).map(function (it) {
+        var t = pcp.todoFor(it);
+        return { id: it.id, who: t.who, text: t.text };
+      });
+    };
+
     // Tab label "Readiness 5/7" and the failing count on the Settings tab.
     $scope.tabLabel = function (p) {
       if (p === "readiness") {
@@ -1399,6 +1645,8 @@
     $scope.openWizard = function () {
       var W = $scope.wizard;
       W.list = $scope.readiness.items.slice();
+      // A collection with use cases starts on the choice until one is saved; then it starts on the checks.
+      W.stage = ($scope.readiness.useCases.length && !$scope.readiness.saved) ? "choose" : "check";
       // The stepper's nodes are the Readiness tab's groups; groupOf maps each check to its node.
       W.groups = pcp.wizardGroups(W.list, $scope.readiness.connectors);
       W.groupOf = [];
@@ -1441,7 +1689,41 @@
     // is on one of its checks, else the worst of its visited checks (not ready, or skipped).
     $scope.wizardGroupCurrent = function () {
       var W = $scope.wizard;
+      if (W.stage && W.stage !== "check") return -1;
       return W.groupOf && W.groupOf[W.index] !== undefined ? W.groupOf[W.index] : -1;
+    };
+    // The wizard's stage: "choose" (what to set up), "check" (the checks, one per screen), "summary".
+    $scope.wizardStage = function () { return $scope.wizard.stage || "check"; };
+    $scope.wizardToChoose = function () {
+      $scope.wizard.stage = "choose";
+      $scope.wizard.message = "";
+      $scope.useCaseRun.result = null;
+    };
+    $scope.wizardToSummary = function () {
+      $scope.wizard.stage = "summary";
+      $scope.wizard.message = "";
+    };
+    // Save the choice (when changed), recompute the checks it leaves, and start on the first open check.
+    $scope.wizardContinue = function () {
+      var W = $scope.wizard;
+      W.busy = true;
+      W.message = "";
+      return (($scope.readiness.dirty) ? saveUseCaseChoice() : $q.when()).then(function () {
+        return $scope.loadReadiness({});
+      }).then(function () {
+        $scope.useCaseRun.result = null;
+        $scope.openWizard();
+      }).catch(function (e) {
+        W.message = "Not saved: " + describe(e);
+      }).finally(function () { W.busy = false; });
+    };
+    // The "Use cases" and "Summary" nodes of the stepper.
+    $scope.wizardChooseState = function () {
+      if ($scope.wizardStage() === "choose") return "current";
+      return $scope.readiness.saved ? "done" : "pending";
+    };
+    $scope.wizardSummaryState = function () {
+      return $scope.wizardStage() === "summary" ? "current" : "pending";
     };
     $scope.wizardGroupCount = function (g) {
       var grp = $scope.wizard.groups[g];
@@ -1465,7 +1747,7 @@
       var grp = $scope.wizard.groups[g];
       if (!grp || $scope.wizardGroupCurrent() === g) return;
       var seen = grp.indexes.filter(function (i) { return $scope.wizard.seen[$scope.wizard.list[i].id]; })[0];
-      if (seen !== undefined) wizardStep(seen);
+      if (seen !== undefined) { $scope.wizard.stage = "check"; wizardStep(seen); }
     };
     $scope.wizardGroupClickable = function (g) {
       var grp = $scope.wizard.groups[g];

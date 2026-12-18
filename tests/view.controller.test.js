@@ -873,3 +873,202 @@ describe("readiness panel", () => {
     expect(p.calls.some((c) => c.url.indexOf("/api/3/system_settings") === 0)).toBe(false);
   });
 });
+
+// ---------------------------------------------------------------- use cases
+// A collection that declares use cases: A (core, on by default) is the only one
+// on; B (the pull, with a schedule) needs A; C (a feed in another collection) is off.
+const CID_FEEDS = "dddddddd-0000-4000-8000-0000000000d1";
+const PB_C = "33333333-3333-4333-8333-333333333333";
+const UC_DECL = { v: 1,
+  useCases: [
+    { id: "A", label: "Core work", summary: "The core.", default: "on", requires: [], playbooks: ["Alpha"], schedules: [] },
+    { id: "B", label: "Pull", summary: "The pull.", default: "off", requires: ["A"], playbooks: ["Beta"], schedules: ["Nightly pull"] },
+    { id: "C", label: "Feed", summary: "The feed.", default: "off", requires: [], playbooks: ["collection:Feeds"], schedules: [] }
+  ],
+  checks: [
+    { id: "gv", kind: "manual", label: "Globals filled", useCase: "A" },
+    { id: "feed", kind: "manual", label: "Feed URL set", useCase: "C" }
+  ] };
+
+// Playbooks, the Feeds collection and the scheduled task, all switched through the platform's own routes.
+function useCasePlatform(opts) {
+  const o = Object.assign({ activeA: false, activeB: false, schedOn: false }, opts || {});
+  const wf = { [PB_A]: { name: "Alpha", isActive: o.activeA }, [PB_B]: { name: "Beta", isActive: o.activeB }, [PB_C]: { name: "Gamma", isActive: false } };
+  const sched = { 9: { id: 9, name: "Nightly pull", enabled: o.schedOn, task: "workflow.tasks.periodic_task" } };
+  const put = (uuid) => (u, b) => { wf[uuid].isActive = b.isActive; return { uuid, isActive: b.isActive }; };
+  const p = makePlatform({
+    stepArgsA: { sase_group: "G1", threshold: "5", _readiness: JSON.stringify(UC_DECL), _readiness_state: "{}" },
+    extraRoutes: [
+      ["GET", "/api/3/workflow_collections", () => ({ "hydra:member": [{ uuid: CID_FEEDS, name: "Feeds" }] })],
+      ["GET", "/api/3/workflows", (url) => (url.indexOf(encodeURIComponent("/api/3/workflow_collections/" + CID_FEEDS)) >= 0
+        ? { "hydra:member": [{ uuid: PB_C, name: "Gamma", isActive: wf[PB_C].isActive }] }
+        : { "hydra:member": [
+          { uuid: PB_A, name: "Alpha", isActive: wf[PB_A].isActive, triggerStep: "/api/3/workflow_steps/" + TRG_A },
+          { uuid: PB_B, name: "Beta", isActive: wf[PB_B].isActive, triggerStep: "/api/3/workflow_steps/" + TRG_B }] })],
+      ["GET", "/api/3/workflows/" + PB_A, () => ({ isActive: wf[PB_A].isActive, steps: ["/api/3/workflow_steps/" + STEP_A] })],
+      ["GET", "/api/3/workflows/" + PB_B, () => ({ isActive: wf[PB_B].isActive, steps: ["/api/3/workflow_steps/" + STEP_B] })],
+      ["PUT", "/api/3/workflows/" + PB_A, put(PB_A)],
+      ["PUT", "/api/3/workflows/" + PB_B, put(PB_B)],
+      ["PUT", "/api/3/workflows/" + PB_C, put(PB_C)],
+      ["GET", "/api/wf/api/scheduled/", () => ({ "hydra:member": Object.keys(sched).map((k) => sched[k]) })],
+      ["PUT", "/api/wf/api/scheduled/9/", (u, b) => { sched[9].enabled = b.enabled; return sched[9]; }]
+    ]
+  });
+  p.wf = wf; p.sched = sched;
+  return p;
+}
+
+function writesTo(p, method, prefix) {
+  return p.calls.filter((c) => c.method === method && c.url.split("?")[0] === prefix);
+}
+
+describe("use cases: the choice, the cascade, and the activation", () => {
+  beforeEach(() => { window.sessionStorage.clear(); });
+
+  test("only the default choice is set up: B and C are not shown, counted, or asked for", () => {
+    const p = useCasePlatform();
+    const ctx = setup(p, true, ["readiness", "settings"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    expect(s.useCaseMode()).toBe(true);
+    expect(s.readiness.useCases.map((u) => u.id)).toEqual(["A", "B", "C"]);
+    expect(s.useCaseChosen("A")).toBe(true);
+    expect(s.useCaseChosen("B")).toBe(false);
+    const ids = s.readiness.items.map((i) => i.id);
+    expect(ids).toEqual(expect.arrayContaining(["gv", "uc:A:activate"]));
+    expect(ids).not.toContain("feed");
+    expect(ids.filter((id) => /^uc:(B|C):/.test(id))).toEqual([]);
+    // Not counted: the tab label totals only what is set up.
+    expect(s.readinessSummary().total).toBe(ids.length);
+    // No saved choice yet, so the wizard opens on the use-case step.
+    expect(s.wizard.stage).toBe("choose");
+    // A's globals check is not ticked yet, so A is still open.
+    expect(s.useCaseStatusText()).toBe("Not ready for any use case yet (B, C not selected). Still open: A");
+  });
+
+  test("turning B on turns A on too; saving writes the choice to the home step and reads it back", () => {
+    const p = useCasePlatform();
+    const ctx = setup(p, true, ["readiness", "settings"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    s.useCaseToggle("B");
+    expect(s.useCaseChosen("A")).toBe(true);
+    expect(s.useCaseChosen("B")).toBe(true);
+    expect(s.useCaseDirty()).toBe(true);
+    s.useCaseSave();
+    settle(ctx);
+    const put = p.calls.filter((c) => c.method === "PUT" && c.url === "/api/3/workflow_steps/" + STEP_A)[0];
+    expect(JSON.parse(put.body.arguments._use_cases_state).chosen).toEqual(["A", "B"]);
+    expect(put.body.arguments.sase_group).toBe("G1");
+    expect(put.body.arguments._readiness).toBeDefined();
+    expect(s.useCaseDirty()).toBe(false);
+    expect(s.readiness.saved.chosen).toEqual(["A", "B"]);
+    expect(s.readiness.items.map((i) => i.id)).toEqual(expect.arrayContaining(["uc:B:activate"]));
+  });
+
+  test("the plan says what turns on; Turn these on switches the playbooks, then the schedule, and reads back", () => {
+    const p = useCasePlatform();
+    const ctx = setup(p, true, ["readiness", "settings"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    s.useCaseToggle("B");
+    expect(s.useCasePlan().text).toBe("Will turn on 2 playbooks and 1 schedule.");
+    s.useCaseApply();
+    settle(ctx);
+    const pbPuts = p.calls.filter((c) => c.method === "PUT" && /^\/api\/3\/workflows\//.test(c.url));
+    expect(pbPuts.map((c) => [c.url, c.body])).toEqual([
+      ["/api/3/workflows/" + PB_A, { isActive: true }],
+      ["/api/3/workflows/" + PB_B, { isActive: true }]
+    ]);
+    const schedIdx = p.calls.findIndex((c) => c.method === "PUT" && c.url.indexOf("/api/wf/api/scheduled/9/") === 0);
+    const lastPbIdx = p.calls.lastIndexOf(pbPuts[pbPuts.length - 1]);
+    expect(schedIdx).toBeGreaterThan(lastPbIdx);
+    expect(p.calls[schedIdx].body.enabled).toBe(true);
+    expect(p.sched[9].enabled).toBe(true);
+    expect(p.wf[PB_B].isActive).toBe(true);
+    expect(s.useCaseRun.result.ok).toBe(true);
+    expect(s.useCaseRun.result.text).toBe("Turned on 2 playbooks and 1 schedule. Read back: as planned.");
+    // The choice was saved first, because it had changed.
+    expect(p.calls.some((c) => c.method === "PUT" && c.url === "/api/3/workflow_steps/" + STEP_A)).toBe(true);
+    // Activation now passes for B, so the checks read ready for it.
+    expect(s.readinessResult({ id: "uc:B:activate" }).state).toBe("pass");
+  });
+
+  test("turning B off switches its playbook and schedule off and leaves A on", () => {
+    const p = useCasePlatform({ activeA: true, activeB: true, schedOn: true });
+    const ctx = setup(p, true, ["readiness", "settings"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    s.useCaseToggle("B");
+    s.useCaseToggle("B");
+    expect(s.useCaseChosen("B")).toBe(false);
+    expect(s.useCasePlan().text).toBe("Nothing to turn on. Will turn off 1 playbook and 1 schedule.");
+    s.useCaseApply();
+    settle(ctx);
+    expect(p.wf[PB_B].isActive).toBe(false);
+    expect(p.sched[9].enabled).toBe(false);
+    expect(p.wf[PB_A].isActive).toBe(true);
+    expect(writesTo(p, "PUT", "/api/3/workflows/" + PB_A)).toHaveLength(0);
+  });
+
+  test("a use case left off is never switched on: the Feeds playbook stays off until C is chosen", () => {
+    const p = useCasePlatform();
+    const ctx = setup(p, true, ["readiness", "settings"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    s.useCaseApply();
+    settle(ctx);
+    expect(writesTo(p, "PUT", "/api/3/workflows/" + PB_C)).toHaveLength(0);
+    expect(writesTo(p, "PUT", "/api/3/workflows/" + PB_B)).toHaveLength(0);
+    expect(p.wf[PB_C].isActive).toBe(false);
+  });
+
+  test("C is chosen: its playbooks come from the Feeds collection and its operator check is asked", () => {
+    const p = useCasePlatform();
+    const ctx = setup(p, true, ["readiness", "settings"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    s.useCaseToggle("C");
+    s.useCaseSave();
+    settle(ctx);
+    // A is on by default and its Alpha playbook is still off, so the plan turns it on with C's Gamma.
+    expect(s.useCasePlan().text).toBe("Will turn on 2 playbooks.");
+    expect(s.readiness.items.map((i) => i.id)).toEqual(expect.arrayContaining(["feed", "uc:C:activate"]));
+    expect(s.summaryTodo().map((t) => t.who)).toEqual(expect.arrayContaining(["Operator"]));
+  });
+
+  test("turning on is refused without playbook update permission and writes nothing", () => {
+    const p = useCasePlatform();
+    const ctx = setup(p, false, ["readiness", "settings"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    s.useCaseToggle("B");
+    s.useCaseApply();
+    settle(ctx);
+    expect(writesTo(p, "PUT", "/api/3/workflows/" + PB_B)).toHaveLength(0);
+    expect(p.wf[PB_B].isActive).toBe(false);
+  });
+
+  test("Continue saves a changed choice and starts the checks; the wizard then opens on the first open check", () => {
+    const p = useCasePlatform();
+    const ctx = setup(p, true, ["readiness", "settings"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    s.useCaseToggle("B");
+    s.wizardContinue();
+    settle(ctx);
+    expect(s.wizardStage()).toBe("check");
+    expect(s.readiness.saved.chosen).toEqual(["A", "B"]);
+  });
+
+  test("a collection without use cases opens on its checks, with no use-case or activation requests", () => {
+    const p = readyPlatform();
+    const ctx = setup(p, true, ["readiness", "settings"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    expect(s.useCaseMode()).toBe(false);
+    expect(s.wizardStage()).toBe("check");
+    expect(p.calls.some((c) => c.url.indexOf("/api/wf/api/scheduled/") === 0)).toBe(false);
+    expect(p.calls.some((c) => c.url.indexOf("/api/3/workflow_collections") === 0)).toBe(false);
+  });
+});
