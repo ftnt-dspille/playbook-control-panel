@@ -7,7 +7,9 @@
       "summary": "Builds a FortiManager policy from each Policy Request. A person approves Push to Firewall before anything is installed.",
       "default": "on",
       "requires": [],
-      "playbooks": ["collection:00 - Policy Request Automation"],
+      "playbooks": [
+        "collection:00 - Policy Request Automation"
+      ],
       "schedules": []
     },
     {
@@ -15,26 +17,38 @@
       "label": "ServiceNow approved-change pull",
       "summary": "Reads approved firewall-rule changes every 5 minutes and starts each one when its maintenance window opens.",
       "default": "off",
-      "requires": ["A"],
-      "playbooks": ["collection:NOC Firewall Rule Change"],
-      "schedules": ["NOC firewall rule pull (every 5 min)"]
+      "requires": [
+        "A"
+      ],
+      "playbooks": [
+        "collection:NOC Firewall Rule Change",
+        "NOC - Change window guard"
+      ],
+      "schedules": [
+        "NOC firewall rule pull (every 5 min)"
+      ]
     },
     {
       "id": "C",
-      "label": "Threat feed for quarantined devices",
+      "label": "Threat feed to FortiGates (STIX/TAXII)",
       "summary": "Publishes ServiceNow devices in quarantine as a STIX/TAXII feed that the FortiGates block from.",
       "default": "off",
       "requires": [],
-      "playbooks": ["collection:ServiceNow Asset Threat Feeds"],
+      "playbooks": [
+        "collection:ServiceNow Asset Threat Feeds"
+      ],
       "schedules": []
     },
     {
       "id": "D",
-      "label": "Device-down incidents and standard changes",
+      "label": "Device-down incident and standard change automation",
       "summary": "Opens an incident when a device goes down, and raises a standard change for the fix in ServiceNow.",
       "default": "off",
       "requires": [],
-      "playbooks": ["collection:ServiceNow NOC Use Cases"],
+      "playbooks": [
+        "NOC - Standard change automation",
+        "NOC - Device down incident"
+      ],
       "schedules": []
     },
     {
@@ -43,7 +57,9 @@
       "summary": "Seeds the demo data and resets it. Only for a demo box.",
       "default": "off",
       "requires": [],
-      "playbooks": ["collection:NOC Demo - Setup and Reset", "collection:NOC FortiAgent Tools"],
+      "playbooks": [
+        "collection:NOC Demo - Setup and Reset"
+      ],
       "schedules": []
     }
   ],
@@ -52,23 +68,51 @@
       "name": "fortinet-fortimanager-json-rpc",
       "version": "1.2.10",
       "configs": [],
-      "useCase": ["A", "B"]
+      "useCase": [
+        "A",
+        "B"
+      ]
     },
     {
       "name": "servicenow",
       "version": "3.7.0",
       "configs": [],
-      "useCase": ["B", "D"]
+      "useCase": [
+        "B",
+        "D"
+      ]
     }
   ],
   "checks": [
     {
       "id": "noc-global-variables",
       "kind": "manual",
-      "label": "The NOC_* global variables are filled in",
-      "help": "Set NOC_FMG_Manager, NOC_FMG_ADOM, NOC_FMG_Package, NOC_FMG_Device and NOC_SNOW_Std_Template_ID in System Configuration > Global Variables.",
-      "useCase": ["A", "B"],
+      "label": "The five NOC_* global variables are filled in",
+      "help": "Set NOC_FMG_Manager, NOC_FMG_ADOM, NOC_FMG_Package, NOC_FMG_Device and NOC_SNOW_Std_Template_ID under Global Variables. The pack ships placeholders.",
+      "useCase": [
+        "A",
+        "B"
+      ],
       "group": "FortiSOAR"
+    },
+    {
+      "id": "noc-role",
+      "kind": "manual",
+      "label": "NOC Policy Request Operator role is given to the people who work Policy Requests",
+      "help": "Under Users, give the role NOC Policy Request Operator to each person who works Policy Requests.",
+      "useCase": "A",
+      "group": "To confirm"
+    },
+    {
+      "id": "noc-full-app-permissions",
+      "kind": "manual",
+      "label": "Full App Permissions can work Policy Requests",
+      "help": "Under Roles, open Full App Permissions and tick Create, Read, Update, Delete and Execute on Policy Requests. Scheduled playbooks fail with 403 without it.",
+      "useCase": [
+        "A",
+        "B"
+      ],
+      "group": "To confirm"
     },
     {
       "id": "taxii-server",
