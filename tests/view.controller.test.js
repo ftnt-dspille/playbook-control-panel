@@ -530,7 +530,7 @@ function countCalls(p, method, prefix) {
 }
 
 describe("readiness panel", () => {
-  beforeEach(() => { window.sessionStorage.clear(); });
+  beforeEach(() => { window.sessionStorage.clear(); window.localStorage.clear(); });
 
   test("the tab label counts the passing checks; the healthcheck runs after the cheap batch", () => {
     const p = readyPlatform();
@@ -568,6 +568,23 @@ describe("readiness panel", () => {
     expect(countCalls(p, "GET", "/api/integration/connectors/healthcheck/")).toBe(1);
     expect(ctx.$scope.readinessResult({ id: "conn:conn-a:health" }).state).toBe("pass");
     expect(window.sessionStorage.getItem("pcp.readiness.cccccccc-0000-4000-8000-0000000000c1")).not.toBeNull();
+  });
+
+  test("a passed check is not asked again until Re-check all", () => {
+    const p = readyPlatform({ defaultFlag: true, recordCount: 1 });
+    const ctx = setup(p, true);
+    settle(ctx);
+    const records = () => countCalls(p, "GET", "/api/3/system_settings");
+    const first = records();
+    expect(ctx.$scope.readinessResult({ id: "conn:conn-a:config" }).state).toBe("pass");
+    ctx.$scope.loadReadiness({});
+    settle(ctx);
+    expect(records()).toBe(first);
+    expect(ctx.$scope.readiness.provenCount).toBeGreaterThan(0);
+    ctx.$scope.loadReadiness({ force: true });
+    settle(ctx);
+    expect(records()).toBeGreaterThan(first);
+    expect(ctx.$scope.readiness.provenCount).toBe(0);
   });
 
   test("checks show in product groups; a group with a failing check starts open, a passing one closed", () => {
@@ -930,7 +947,7 @@ function writesTo(p, method, prefix) {
 }
 
 describe("use cases: the choice, the cascade, and the activation", () => {
-  beforeEach(() => { window.sessionStorage.clear(); });
+  beforeEach(() => { window.sessionStorage.clear(); window.localStorage.clear(); });
 
   test("overview: the tab exists only for a chosen use case that declares one, counts come from its filters, and its action starts the playbook", () => {
     const p = useCasePlatform({ activeA: true });

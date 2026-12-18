@@ -869,6 +869,25 @@ describe("cheap evaluation", () => {
     expect(pcp.evaluateCheap(item, ctx("fmg-lab")).state).toBe("pass");
   });
 
+  test("a role permission check names what the role lacks, and passes when every grant is on", () => {
+    const item = { id: "r", kind: "role_permission", role: "Full App Permissions", module: "policy_requests", grants: ["create", "read", "delete"] };
+    const all = { create: true, read: true, update: true, "delete": true, execute: true };
+    const ctx = (perms) => ({ roles: { "Full App Permissions": { perms } } });
+    expect(pcp.evaluateCheap(item, ctx({ policy_requests: all })).detail).toBe("Has Create, Read, Delete");
+    expect(pcp.evaluateCheap(item, ctx({ policy_requests: Object.assign({}, all, { "delete": false }) })).detail).toBe("Missing: Delete");
+    expect(pcp.evaluateCheap(item, ctx({})).detail).toMatch(/no grant on policy_requests/);
+    expect(pcp.evaluateCheap(item, { roles: {} }).detail).toBe("No role named Full App Permissions");
+    expect(pcp.evaluateCheap(item, { roles: {}, failed: { roles: "x" } }).state).toBe("error");
+  });
+
+  test("only checks that cost the box a call are remembered as proven", () => {
+    expect(pcp.isProvable({ kind: "role_permission" })).toBe(true);
+    expect(pcp.isProvable({ kind: "record_exists" })).toBe(true);
+    expect(pcp.isProvable({ kind: "manual" })).toBe(false);
+    expect(pcp.isProvable({ kind: "setting_changed" })).toBe(false);
+    expect(pcp.isProvable({ kind: "activation" })).toBe(false);
+  });
+
   test("a declared global_variable check keeps its name and example values", () => {
     const decl = { v: 1, connectors: [], checks: [{ id: "g", kind: "global_variable", name: "NOC_X", not: ["a"], label: "L" }] };
     const it = pcp.expandReadiness(pcp.mergeReadiness([{ playbook: { uuid: "p" }, decl: pcp.readReadinessDecl({ _readiness: JSON.stringify(decl) }), state: {} }])).filter((i) => i.id === "g")[0];

@@ -607,7 +607,7 @@
         </ul>
         <div class="pcp-wizard-actions">
           <button type="button" class="pcp-btn" data-ng-click="wizardToChoose()" data-testid="pcp-summary-change">Change use cases</button>
-          <button type="button" class="pcp-btn" data-ng-click="loadReadiness({force: true})" data-testid="pcp-summary-recheck">Re-check</button>
+          <button type="button" class="pcp-btn" data-ng-click="loadReadiness({force: true})" title="Ask the box again, including checks that already passed" data-testid="pcp-summary-recheck">Re-check all</button>
         </div>
       </div>
 
@@ -676,13 +676,13 @@
       <div class="pcp-rd-top">
         <span class="pcp-small" data-testid="pcp-readiness-stamp">
           <span data-ng-if="readiness.loading">Checking the box...</span>
-          <span data-ng-if="!readiness.loading && (readiness.cheapAt || readiness.slowAt)" title="{{ readinessAgoTitle() }}">Checked {{ readinessAgo() }}</span>
+          <span data-ng-if="!readiness.loading && (readiness.cheapAt || readiness.slowAt)" title="{{ readinessAgoTitle() }}">Checked {{ readinessAgo() }}<span data-ng-if="readiness.provenCount" data-testid="pcp-proven-count"> · {{ readiness.provenCount }} already proven, not asked again</span></span>
           <span data-ng-if="readiness.slowBusy"> · running live checks</span>
         </span>
         <div class="pcp-header-actions">
-          <button type="button" class="pcp-btn" data-testid="pcp-readiness-recheck" data-ng-click="loadReadiness({force: true})"
+          <button type="button" class="pcp-btn" data-testid="pcp-readiness-recheck" title="Ask the box again, including checks that already passed" data-ng-click="loadReadiness({force: true})"
                   data-ng-disabled="readiness.loading || readiness.slowBusy">
-            <i class="pcp-ic pcp-ic-refresh" aria-hidden="true"></i>Re-check
+            <i class="pcp-ic pcp-ic-refresh" aria-hidden="true"></i>Re-check all
           </button>
           <button type="button" class="pcp-btn primary" data-testid="pcp-readiness-wizard" data-ng-click="openWizard()"
                   data-ng-disabled="!readiness.items.length">Setup wizard</button>

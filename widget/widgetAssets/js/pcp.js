@@ -1107,7 +1107,7 @@
   var READINESS_STATE_VAR = "_readiness_state";
   var READINESS_TTL_MS = 5 * 60 * 1000;
   var READINESS_KINDS = {
-    system_setting: true, record_exists: true, setting_changed: true, global_variable: true, connector_action: true, manual: true
+    system_setting: true, record_exists: true, setting_changed: true, global_variable: true, role_permission: true, connector_action: true, manual: true
   };
   // Items the widget makes itself from each connector in `connectors`.
   var CONN_CONFIG = "connector.config";
@@ -1289,6 +1289,12 @@
     if (c.kind === "setting_changed") {
       item.setting = c.setting; item.not = Array.isArray(c.not) ? c.not : []; item.target = "settings";
     }
+    if (c.kind === "role_permission") {
+      item.role = c.role; item.module = c.module;
+      var allG = ["create", "read", "update", "delete", "execute"];
+      item.grants = Array.isArray(c.grants) ? c.grants.filter(function (g) { return allG.indexOf(g) >= 0; }) : allG;
+      if (!item.grants.length) item.grants = allG;
+    }
     if (c.kind === "global_variable") {
       item.variable = c.name; item.not = Array.isArray(c.not) ? c.not : [];
     }
@@ -1353,6 +1359,12 @@
   }
 
   // Items answered by a request after first paint.
+  // A pass worth remembering: it cost the box a call, and nothing in this widget changes it.
+  // Manual ticks are already saved, activation follows the operator, settings are read for free.
+  function isProvable(item) {
+    return !!item && item.kind !== "manual" && item.kind !== ACTIVATE && item.kind !== "setting_changed";
+  }
+
   function isSlowItem(item) {
     return item.kind === HEALTH || item.kind === "connector_action";
   }
@@ -1831,6 +1843,7 @@
       case "record_exists": return { who: OWNER.playbook, text: item.label + "." };
       case "setting_changed": return { who: OWNER.playbook, text: item.label + " (change it on Settings)." };
       case "global_variable": return { who: OWNER.playbook, text: item.label + " (type it here and save)." };
+      case "role_permission": return { who: OWNER.box, text: item.label + " (grant it on the role under Roles)." };
       case "manual": return { who: OWNER.operator, text: "Confirm: " + item.label + "." };
       case ACTIVATE: return { who: OWNER.playbook, text: "Turn on the playbooks and schedules of this use case." };
       default: return { who: OWNER.playbook, text: item.label + "." };
@@ -1895,6 +1908,16 @@
         if (need === 1) return rc.count > 0 ? verdict("pass", rc.count + " found") : verdict("fail", "None found");
         return rc.count >= need ? verdict("pass", rc.count + " found")
           : verdict("fail", rc.count + " of " + need + " needed");
+      }
+      case "role_permission": {
+        if (failed.roles) return verdict("error", "Could not read the roles on this box. Re-check in a moment.", { raw: failed.roles });
+        var role = (c.roles || {})[item.role];
+        if (!role) return verdict("fail", "No role named " + item.role);
+        var perm = (role.perms || {})[item.module];
+        if (!perm) return verdict("fail", item.role + " has no grant on " + item.module);
+        var lacks = item.grants.filter(function (g2) { return !perm[g2]; });
+        var cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
+        return lacks.length ? verdict("fail", "Missing: " + lacks.map(cap).join(", ")) : verdict("pass", "Has " + item.grants.map(cap).join(", "));
       }
       case "global_variable": {
         var g = (c.globals || {})[item.variable];
@@ -2147,6 +2170,7 @@
     expandReadiness: expandReadiness,
     orderReadiness: orderReadiness,
     isSlowItem: isSlowItem,
+    isProvable: isProvable,
     indexConnectors: indexConnectors,
     findSettingRecord: findSettingRecord,
     settingValue: settingValue,

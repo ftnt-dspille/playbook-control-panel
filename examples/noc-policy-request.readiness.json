@@ -271,14 +271,23 @@
     },
     {
       "id": "noc-full-app-permissions",
-      "kind": "manual",
+      "kind": "role_permission",
+      "role": "Full App Permissions",
+      "module": "policy_requests",
+      "grants": [
+        "create",
+        "read",
+        "update",
+        "delete",
+        "execute"
+      ],
       "label": "Full App Permissions can work Policy Requests",
-      "help": "Under Roles, open Full App Permissions and tick Create, Read, Update, Delete and Execute on Policy Requests. Scheduled playbooks fail with 403 without it.",
+      "help": "Create, Read, Update, Delete and Execute on Policy Requests. Scheduled playbooks fail with 403 without it. Tick them under Roles > Full App Permissions.",
       "useCase": [
         "A",
         "B"
       ],
-      "group": "To confirm"
+      "group": "FortiSOAR"
     },
     {
       "id": "taxii-server",

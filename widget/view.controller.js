@@ -1148,6 +1148,39 @@
       try { $window.sessionStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage off: checks run again next time */ }
     }
 
+    // Checks that passed are remembered, so the box is not asked again until the operator
+    // presses Re-check all (or Re-check on one row). Kept per collection, across visits.
+    function provenKey() { return "pcp.proven." + $scope.collection.uuid; }
+    function readProven() {
+      try { return JSON.parse($window.localStorage.getItem(provenKey())) || {}; } catch (e) { return {}; }
+    }
+    function writeProven(v) {
+      try { $window.localStorage.setItem(provenKey(), JSON.stringify(v)); } catch (e) { /* storage off: checks run again */ }
+    }
+    function rememberPass(it, res) {
+      if (!pcp.isProvable(it) || !res || res.state !== "pass") return;
+      var v = readProven();
+      v[it.id] = { at: Date.now(), result: { state: "pass", detail: res.detail || "" } };
+      writeProven(v);
+    }
+    function loadRoles(names) {
+      var out = {};
+      return mapLimit(names, function (n) {
+        return get("/api/3/roles?$relationships=true&$limit=1&name=" + encodeURIComponent(n)).then(function (resp) {
+          var r = members(resp)[0];
+          if (!r) return;
+          var perms = {};
+          (r.modulePermissions || []).forEach(function (mp) {
+            var m = mp && mp.module;
+            var slug = m && typeof m === "object" ? m.type : null;
+            if (!slug) return;
+            perms[slug] = { create: !!mp.canCreate, read: !!mp.canRead, update: !!mp.canUpdate, "delete": !!mp.canDelete, execute: !!mp.canExecute };
+          });
+          out[n] = { perms: perms };
+        });
+      }).then(function () { return out; });
+    }
+
     // Load the declared checks. opts: { force, only: [ids] }. Cheap checks always
     // re-read the box; slow ones re-run when the cache is stale, forced, or named.
     $scope.loadReadiness = function (opts) {
@@ -1169,10 +1202,20 @@
       }
       R.loading = true;
       var failed = {};
-      var wantConnectors = R.items.some(function (it) { return !!it.connector; });
-      var wantSettings = R.items.some(function (it) { return it.kind === "system_setting"; });
-      var wantGlobals = R.items.some(function (it) { return it.kind === "global_variable"; });
-      var records = R.items.filter(function (it) { return it.kind === "record_exists"; });
+      // Passed checks stay passed until Re-check all; only the rest are read from the box.
+      if (o.force && !o.only) writeProven({});
+      var proven = o.force ? {} : readProven();
+      var named = function (it) { return !!(o.only && o.only.indexOf(it.id) >= 0); };
+      R.isProven = function (it) { return pcp.isProvable(it) && !!proven[it.id] && !named(it); };
+      var todo = R.items.filter(function (it) { return !R.isProven(it); });
+      var wantConnectors = todo.some(function (it) { return !!it.connector; });
+      var wantSettings = todo.some(function (it) { return it.kind === "system_setting"; });
+      var wantGlobals = todo.some(function (it) { return it.kind === "global_variable"; });
+      var roleNames = todo.reduce(function (acc, it) {
+        if (it.kind === "role_permission" && it.role && acc.indexOf(it.role) < 0) acc.push(it.role);
+        return acc;
+      }, []);
+      var records = todo.filter(function (it) { return it.kind === "record_exists"; });
       return $q.all({
         connectors: wantConnectors ? loadInstalled().catch(function (e) { failed.connectors = rawOf(e); return []; }) : $q.when([]),
         hubIds: loadHubIds(R.items.reduce(function (acc, it) {
@@ -1182,6 +1225,7 @@
         settings: wantSettings ? get("/api/3/system_settings?$relationships=true").then(members).catch(function (e) {
           failed.settings = rawOf(e); return [];
         }) : $q.when([]),
+        roles: roleNames.length ? loadRoles(roleNames).catch(function (e) { failed.roles = rawOf(e); return {}; }) : $q.when({}),
         globals: wantGlobals ? loadGlobals().catch(function (e) { failed.globals = rawOf(e); return {}; }) : $q.when({}),
         counts: mapLimit(records, function (it) {
           return countRecords(it).then(function (r) { return [it.id, r]; });
@@ -1201,14 +1245,17 @@
         R.items = pcp.visibleItems(R.allItems, R.useCases, R.chosen);
         var ctx = {
           connectors: pcp.indexConnectors(parts.connectors), records: counts, settings: parts.settings,
-          fields: fieldsByName(), globals: parts.globals || {}, state: R.state, failed: failed, activation: act
+          fields: fieldsByName(), globals: parts.globals || {}, roles: parts.roles || {}, state: R.state, failed: failed, activation: act
         };
         R.ctx = ctx;
         R.connectors = ctx.connectors;
         pcp.applyHubLinks(R.items, parts.hubIds);
+        R.provenCount = 0;
         R.items.forEach(function (it) {
+          if (R.isProven(it)) { R.results[it.id] = proven[it.id].result; R.provenCount += 1; return; }
           var kept = pcp.isSlowItem(it) && R.results[it.id] && R.results[it.id].state !== "pending";
           if (!kept) R.results[it.id] = pcp.evaluateCheap(it, ctx);
+          if (!pcp.isSlowItem(it)) rememberPass(it, R.results[it.id]);
         });
         R.groups = pcp.groupReadiness(R.items, ctx.connectors);
         openFailingGroups();
@@ -1313,7 +1360,8 @@
     // named re-check only merges its own results into it.
     function runSlow(o) {
       var R = $scope.readiness;
-      var slow = R.items.filter(pcp.isSlowItem).filter(function (it) { return !o.only || o.only.indexOf(it.id) >= 0; });
+      var slow = R.items.filter(pcp.isSlowItem).filter(function (it) { return !o.only || o.only.indexOf(it.id) >= 0; })
+        .filter(function (it) { return !(R.isProven && R.isProven(it)); });
       if (!slow.length) return $q.when();
       var key = pcp.readinessCacheKey($scope.collection.uuid);
       if (!o.force && !o.only) {
@@ -1332,7 +1380,7 @@
       }).then(function () {
         var prev = readCache(key);
         var results = (prev && prev.results) || {};
-        slow.forEach(function (it) { results[it.id] = R.results[it.id]; });
+        slow.forEach(function (it) { results[it.id] = R.results[it.id]; rememberPass(it, R.results[it.id]); });
         var stamp = (o.only && prev && prev.at) ? prev.at : at;
         writeCache(key, { at: stamp, results: results });
         R.slowAt = stamp;
@@ -1586,7 +1634,11 @@
         R.ctx.globals = g;
         if (!g[it.variable] || String(g[it.variable].value) !== val) { R.notes[it.id] = "The box did not keep the value."; return; }
         delete $scope.globalDraft[it.id];
-        R.items.forEach(function (x) { if (x.kind === "global_variable") R.results[x.id] = pcp.evaluateCheap(x, R.ctx); });
+        R.items.forEach(function (x) {
+          if (x.kind !== "global_variable") return;
+          R.results[x.id] = pcp.evaluateCheap(x, R.ctx);
+          rememberPass(x, R.results[x.id]);
+        });
       }).catch(function (e) {
         R.notes[it.id] = "Not saved: " + describe(e);
       }).finally(function () { R.busy[it.id] = false; });
