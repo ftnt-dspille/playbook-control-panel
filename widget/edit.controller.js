@@ -27,7 +27,21 @@
     $scope.panelOptions = ALL_PANELS;
     $scope.tabStyles = [{ id: "pills", label: "Pills" }, { id: "underline", label: "Underline" }, { id: "rail", label: "Side rail" }];
     $scope.wizardStyles = [{ id: "top", label: "Steps on top" }, { id: "side", label: "Steps on the side" }, { id: "bar", label: "Progress bar" }];
+    var TV = [{ id: "table", label: "Table" }, { id: "compact", label: "Compact table" }, { id: "cards", label: "Cards" }];
+    $scope.viewOptions = [
+      { id: "overview", label: "Overview", views: [{ id: "cards", label: "Cards" }, { id: "tiles", label: "Tiles" }, { id: "compact", label: "Compact" }] },
+      { id: "readiness", label: "Readiness", views: TV },
+      { id: "settings", label: "Settings", views: TV },
+      { id: "actions", label: "Actions", views: [{ id: "list", label: "List" }, { id: "grid", label: "Grid of cards" }, { id: "compact", label: "Compact" }] },
+      { id: "runs", label: "Runs", views: TV },
+      { id: "records", label: "Records", views: TV },
+      { id: "inputs", label: "Manual inputs", views: TV },
+      { id: "history", label: "History", views: TV }
+    ];
+    var styles = {};
+    $scope.viewOptions.forEach(function (v) { styles[v.id] = (cfg.panelStyles && cfg.panelStyles[v.id]) || v.views[0].id; });
     $scope.config = {
+      panelStyles: styles,
       tabStyle: cfg.tabStyle || "pills",
       wizardStyle: cfg.wizardStyle || "top",
       layoutPicker: cfg.layoutPicker === true,
@@ -61,7 +75,7 @@
       if (!$scope.canSave()) return;
       var panels = ALL_PANELS.map(function (p) { return p.id; }).filter(function (id) { return $scope.isOn(id); });
       $uibModalInstance.close(angular.extend({}, config, { collection: $scope.config.collection, panels: panels,
-        tabStyle: $scope.config.tabStyle, wizardStyle: $scope.config.wizardStyle, layoutPicker: $scope.config.layoutPicker }));
+        tabStyle: $scope.config.tabStyle, panelStyles: $scope.config.panelStyles, wizardStyle: $scope.config.wizardStyle, layoutPicker: $scope.config.layoutPicker }));
     };
     $scope.cancel = function () { $uibModalInstance.dismiss("cancel"); };
   }

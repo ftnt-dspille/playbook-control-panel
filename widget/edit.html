@@ -113,6 +113,10 @@
       <label for="pcp-cfg-wizardstyle">Setup wizard style</label>
       <select id="pcp-cfg-wizardstyle" data-testid="pcp-cfg-wizardstyle" data-ng-model="config.wizardStyle" data-ng-options="o.id as o.label for o in wizardStyles"></select>
     </div>
+    <div class="pcp-field" data-ng-repeat="v in viewOptions">
+      <label for="pcp-cfg-view-{{ v.id }}">{{ v.label }} view</label>
+      <select id="pcp-cfg-view-{{ v.id }}" data-testid="pcp-cfg-view-{{ v.id }}" data-ng-model="config.panelStyles[v.id]" data-ng-options="o.id as o.label for o in v.views"></select>
+    </div>
     <div class="pcp-field">
       <div class="pcp-check"><label><input type="checkbox" data-testid="pcp-cfg-layoutpicker" data-ng-model="config.layoutPicker" /> Show a layout picker in the widget header (to try the styles)</label></div>
     </div>

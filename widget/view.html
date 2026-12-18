@@ -195,6 +195,87 @@
 .pcp-widget .pcp-ov-steps { margin: 0; padding: 12px 16px 14px 36px; font-size: 13px; }
 .pcp-widget .pcp-ov-steps li { margin: 6px 0; }
 .pcp-widget .pcp-ov-steps .pcp-small { display: block; color: var(--text-dim); }
+.pcp-widget .pcp-look-panel { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 8px 12px; margin-bottom: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 11.5px; color: var(--text-dim); }
+.pcp-widget .pcp-look-panel select { font: inherit; font-size: 11.5px; color: var(--text); background: var(--surface-hi); border: 1px solid var(--border); border-radius: 6px; padding: 2px 4px; margin-left: 4px; }
+/* Table tabs: compact and cards views. */
+.pcp-widget.pcp-v-readiness-compact [data-testid="pcp-readiness-table"] th, .pcp-widget.pcp-v-readiness-compact [data-testid="pcp-readiness-table"] td { padding: 4px 10px; font-size: 12px; }
+.pcp-widget.pcp-v-readiness-cards [data-testid="pcp-readiness-table"] thead { display: none; }
+.pcp-widget.pcp-v-readiness-cards [data-testid="pcp-readiness-table"], .pcp-widget.pcp-v-readiness-cards [data-testid="pcp-readiness-table"] tbody { display: block; }
+.pcp-widget.pcp-v-readiness-cards [data-testid="pcp-readiness-table"] tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 16px; margin: 0 0 8px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.pcp-widget.pcp-v-readiness-cards [data-testid="pcp-readiness-table"] td { display: block; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+.pcp-widget.pcp-v-readiness-cards [data-testid="pcp-readiness-table"] td::before { display: block; font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .04em; }
+.pcp-widget.pcp-v-readiness-cards [data-testid="pcp-readiness-table"] td:nth-child(1)::before { content: "Check"; }
+.pcp-widget.pcp-v-readiness-cards [data-testid="pcp-readiness-table"] td:nth-child(2)::before { content: "State"; }
+.pcp-widget.pcp-v-readiness-cards [data-testid="pcp-readiness-table"] td:nth-child(3)::before { content: "Detail"; }
+.pcp-widget.pcp-v-settings-compact [data-testid="pcp-settings-table"] th, .pcp-widget.pcp-v-settings-compact [data-testid="pcp-settings-table"] td { padding: 4px 10px; font-size: 12px; }
+.pcp-widget.pcp-v-settings-cards [data-testid="pcp-settings-table"] thead { display: none; }
+.pcp-widget.pcp-v-settings-cards [data-testid="pcp-settings-table"], .pcp-widget.pcp-v-settings-cards [data-testid="pcp-settings-table"] tbody { display: block; }
+.pcp-widget.pcp-v-settings-cards [data-testid="pcp-settings-table"] tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 16px; margin: 0 0 8px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.pcp-widget.pcp-v-settings-cards [data-testid="pcp-settings-table"] td { display: block; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+.pcp-widget.pcp-v-settings-cards [data-testid="pcp-settings-table"] td::before { display: block; font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .04em; }
+.pcp-widget.pcp-v-settings-cards [data-testid="pcp-settings-table"] td:nth-child(1)::before { content: "Setting"; }
+.pcp-widget.pcp-v-settings-cards [data-testid="pcp-settings-table"] td:nth-child(2)::before { content: "Value"; }
+.pcp-widget.pcp-v-settings-cards [data-testid="pcp-settings-table"] td:nth-child(3)::before { content: "Playbooks"; }
+.pcp-widget.pcp-v-runs-compact [data-testid="pcp-runs-table"] th, .pcp-widget.pcp-v-runs-compact [data-testid="pcp-runs-table"] td { padding: 4px 10px; font-size: 12px; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] thead { display: none; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"], .pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] tbody { display: block; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 16px; margin: 0 0 8px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] td { display: block; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] td::before { display: block; font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .04em; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] td:nth-child(1)::before { content: "Playbook"; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] td:nth-child(2)::before { content: "Status"; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] td:nth-child(3)::before { content: "Started"; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] td:nth-child(4)::before { content: "Ended"; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] td:nth-child(5)::before { content: "Duration"; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] td:nth-child(6)::before { content: "Trigger"; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] td:nth-child(7)::before { content: "Failed step / error"; }
+.pcp-widget.pcp-v-records-compact [data-testid="pcp-records-table"] th, .pcp-widget.pcp-v-records-compact [data-testid="pcp-records-table"] td { padding: 4px 10px; font-size: 12px; }
+.pcp-widget.pcp-v-records-cards [data-testid="pcp-records-table"] thead { display: none; }
+.pcp-widget.pcp-v-records-cards [data-testid="pcp-records-table"], .pcp-widget.pcp-v-records-cards [data-testid="pcp-records-table"] tbody { display: block; }
+.pcp-widget.pcp-v-records-cards [data-testid="pcp-records-table"] tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 16px; margin: 0 0 8px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.pcp-widget.pcp-v-records-cards [data-testid="pcp-records-table"] td { display: block; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+.pcp-widget.pcp-v-records-cards [data-testid="pcp-records-table"] td::before { display: block; font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .04em; }
+.pcp-widget.pcp-v-records-cards [data-testid="pcp-records-table"] td:nth-child(2)::before { content: "Module"; }
+.pcp-widget.pcp-v-records-cards [data-testid="pcp-records-table"] td:nth-child(3)::before { content: "Record"; }
+.pcp-widget.pcp-v-records-cards [data-testid="pcp-records-table"] td:nth-child(4)::before { content: "Action"; }
+.pcp-widget.pcp-v-inputs-compact [data-testid="pcp-inputs-table"] th, .pcp-widget.pcp-v-inputs-compact [data-testid="pcp-inputs-table"] td { padding: 4px 10px; font-size: 12px; }
+.pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"] thead { display: none; }
+.pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"], .pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"] tbody { display: block; }
+.pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"] tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 16px; margin: 0 0 8px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"] td { display: block; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+.pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"] td::before { display: block; font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .04em; }
+.pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"] td:nth-child(2)::before { content: "#"; }
+.pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"] td:nth-child(3)::before { content: "Playbook"; }
+.pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"] td:nth-child(4)::before { content: "Prompt"; }
+.pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"] td:nth-child(5)::before { content: "Record"; }
+.pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"] td:nth-child(6)::before { content: "Listed as"; }
+.pcp-widget.pcp-v-history-compact [data-testid="pcp-history-table"] th, .pcp-widget.pcp-v-history-compact [data-testid="pcp-history-table"] td { padding: 4px 10px; font-size: 12px; }
+.pcp-widget.pcp-v-history-cards [data-testid="pcp-history-table"] thead { display: none; }
+.pcp-widget.pcp-v-history-cards [data-testid="pcp-history-table"], .pcp-widget.pcp-v-history-cards [data-testid="pcp-history-table"] tbody { display: block; }
+.pcp-widget.pcp-v-history-cards [data-testid="pcp-history-table"] tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 16px; margin: 0 0 8px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.pcp-widget.pcp-v-history-cards [data-testid="pcp-history-table"] td { display: block; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+.pcp-widget.pcp-v-history-cards [data-testid="pcp-history-table"] td::before { display: block; font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .04em; }
+.pcp-widget.pcp-v-history-cards [data-testid="pcp-history-table"] td:nth-child(1)::before { content: "When"; }
+.pcp-widget.pcp-v-history-cards [data-testid="pcp-history-table"] td:nth-child(2)::before { content: "Who"; }
+.pcp-widget.pcp-v-history-cards [data-testid="pcp-history-table"] td:nth-child(3)::before { content: "Changes"; }
+/* Actions */
+.pcp-widget.pcp-v-actions-grid [data-testid="pcp-panel-actions"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+.pcp-widget.pcp-v-actions-grid [data-testid="pcp-panel-actions"] > * { grid-column: 1 / -1; }
+.pcp-widget.pcp-v-actions-grid [data-testid="pcp-panel-actions"] > .pcp-action { grid-column: auto; margin: 0; }
+.pcp-widget.pcp-v-actions-compact .pcp-action { padding: 8px 12px; margin-bottom: 6px; }
+.pcp-widget.pcp-v-actions-compact .pcp-action-head { margin-bottom: 4px; }
+.pcp-widget.pcp-v-actions-compact .pcp-action-head strong { font-size: 12.5px; }
+/* Overview */
+.pcp-widget.pcp-v-overview-tiles .pcp-ov-metric { flex: 1 1 170px; padding: 18px 20px; }
+.pcp-widget.pcp-v-overview-tiles .pcp-ov-num { font-size: 40px; }
+.pcp-widget.pcp-v-overview-tiles .pcp-ov-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; list-style: none; padding: 4px 16px 16px; counter-reset: s; }
+.pcp-widget.pcp-v-overview-tiles .pcp-ov-steps li { margin: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--wash-lo); }
+.pcp-widget.pcp-v-overview-compact .pcp-ov-metrics { padding: 8px 16px; gap: 6px; }
+.pcp-widget.pcp-v-overview-compact .pcp-ov-metric { min-width: 0; flex: 0 1 auto; display: flex; align-items: baseline; gap: 8px; padding: 4px 12px; }
+.pcp-widget.pcp-v-overview-compact .pcp-ov-num { font-size: 16px; }
+.pcp-widget.pcp-v-overview-compact .pcp-ov-label { margin: 0; }
+.pcp-widget.pcp-v-overview-compact .pcp-ov-steps .pcp-small { display: none; }
+.pcp-widget.pcp-v-overview-compact .pcp-ov-steps { padding-top: 6px; padding-bottom: 8px; }
 .pcp-widget .pcp-look { display: inline-flex; gap: 10px; align-items: center; }
 .pcp-widget .pcp-look select { font: inherit; font-size: 11.5px; color: var(--text); background: var(--surface-hi); border: 1px solid var(--border); border-radius: 6px; padding: 2px 4px; }
 /* Tabs: underline */
@@ -336,19 +417,21 @@
 .pcp-widget .pcp-btn.ghost[disabled] { opacity: .5; }
 </style>
 
-<div class="pcp-widget pcp-tabs-{{ look.tabs }} pcp-wiz-{{ look.wizard }}" data-testid="pcp-root">
+<div class="pcp-widget pcp-tabs-{{ look.tabs }} pcp-wiz-{{ look.wizard }}" data-ng-class="viewClasses()" data-testid="pcp-root">
   <div class="pcp-header">
     <div class="pcp-title"><span class="pcp-title-dot" aria-hidden="true"></span><span data-testid="pcp-title">{{ collection.name || 'Playbook Control Panel' }}</span></div>
     <div class="pcp-header-actions">
-      <span class="pcp-look" data-ng-if="look.picker" data-testid="pcp-look">
-        <label class="pcp-small">Tabs <select data-ng-model="look.tabs" data-ng-change="lookChanged()" data-testid="pcp-look-tabs"><option data-ng-repeat="o in lookTabs" value="{{ o.id }}">{{ o.label }}</option></select></label>
-        <label class="pcp-small">Wizard <select data-ng-model="look.wizard" data-ng-change="lookChanged()" data-testid="pcp-look-wizard"><option data-ng-repeat="o in lookWizard" value="{{ o.id }}">{{ o.label }}</option></select></label>
-      </span>
+      <button type="button" class="pcp-btn" data-ng-if="look.picker" data-ng-click="look.open = !look.open" data-testid="pcp-look-toggle">Layout</button>
       <span class="pcp-meta" data-testid="pcp-count">{{ playbooks.length + adopted.length }} playbook(s)</span>
       <button type="button" class="pcp-btn" data-testid="pcp-reload" data-ng-click="load()" data-ng-disabled="loading">
         <i class="pcp-ic pcp-ic-refresh" aria-hidden="true"></i>Reload
       </button>
     </div>
+  </div>
+  <div class="pcp-look-panel" data-ng-if="look.picker && look.open" data-testid="pcp-look">
+    <label>Tabs <select data-ng-model="look.tabs" data-ng-change="lookChanged()" data-testid="pcp-look-tabs"><option data-ng-repeat="o in lookTabs" value="{{ o.id }}">{{ o.label }}</option></select></label>
+    <label>Wizard <select data-ng-model="look.wizard" data-ng-change="lookChanged()" data-testid="pcp-look-wizard"><option data-ng-repeat="o in lookWizard" value="{{ o.id }}">{{ o.label }}</option></select></label>
+    <label data-ng-repeat="p in lookPanels">{{ tabLabel(p) }} <select data-ng-model="look.panels[p]" data-ng-change="lookChanged()" data-testid="pcp-look-{{ p }}"><option data-ng-repeat="o in lookViews[p]" value="{{ o.id }}">{{ o.label }}</option></select></label>
   </div>
 
   <div class="pcp-banner" role="alert" data-ng-if="error" data-testid="pcp-error"><i class="pcp-ic pcp-ic-alert" aria-hidden="true"></i><span>{{ error }}</span></div>

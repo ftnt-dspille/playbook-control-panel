@@ -973,7 +973,10 @@ describe("use cases: the choice, the cascade, and the activation", () => {
   test("look: the configured styles apply, an unknown one falls back, and the picker is only there when asked for", () => {
     const ctx = setup(useCasePlatform(), true, ["readiness"]);
     settle(ctx);
-    expect(ctx.$scope.look).toEqual({ picker: false, tabs: "pills", wizard: "top" });
+    const l = ctx.$scope.look;
+    expect([l.picker, l.tabs, l.wizard]).toEqual([false, "pills", "top"]);
+    expect(l.panels).toEqual({ overview: "cards", readiness: "table", settings: "table", actions: "list", runs: "table", records: "table", inputs: "table", history: "table" });
+    expect(ctx.$scope.viewClasses()).toContain("pcp-v-runs-table");
     expect(ctx.$scope.wizardPct()).toBeGreaterThanOrEqual(0);
   });
 

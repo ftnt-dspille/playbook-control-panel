@@ -98,19 +98,37 @@
     var LOOK_KEY = "pcp.look";
     $scope.lookTabs = [{ id: "pills", label: "Pills" }, { id: "underline", label: "Underline" }, { id: "rail", label: "Side rail" }];
     $scope.lookWizard = [{ id: "top", label: "Steps on top" }, { id: "side", label: "Steps on the side" }, { id: "bar", label: "Progress bar" }];
+    var TABLE_VIEWS = [{ id: "table", label: "Table" }, { id: "compact", label: "Compact table" }, { id: "cards", label: "Cards" }];
+    // The views each tab offers. The first is the default.
+    $scope.lookViews = {
+      readiness: TABLE_VIEWS, settings: TABLE_VIEWS, runs: TABLE_VIEWS, records: TABLE_VIEWS, inputs: TABLE_VIEWS, history: TABLE_VIEWS,
+      actions: [{ id: "list", label: "List" }, { id: "grid", label: "Grid of cards" }, { id: "compact", label: "Compact" }],
+      overview: [{ id: "cards", label: "Cards" }, { id: "tiles", label: "Tiles" }, { id: "compact", label: "Compact" }]
+    };
+    $scope.lookPanels = ["overview", "readiness", "settings", "actions", "runs", "records", "inputs", "history"];
     function lookId(list, id, dflt) { return list.some(function (o) { return o.id === id; }) ? id : dflt; }
     (function initLook() {
       var saved = {};
       try { saved = JSON.parse($window.localStorage.getItem(LOOK_KEY) || "{}") || {}; } catch (e) { saved = {}; }
       var picker = $scope.cfg.layoutPicker === true;
+      var set = $scope.cfg.panelStyles || {};
+      var mine = (picker && saved.panels) || {};
       $scope.look = {
-        picker: picker,
+        picker: picker, open: false, panels: {},
         tabs: lookId($scope.lookTabs, picker ? saved.tabs : null, lookId($scope.lookTabs, $scope.cfg.tabStyle, "pills")),
         wizard: lookId($scope.lookWizard, picker ? saved.wizard : null, lookId($scope.lookWizard, $scope.cfg.wizardStyle, "top"))
       };
+      $scope.lookPanels.forEach(function (p) {
+        var list = $scope.lookViews[p];
+        $scope.look.panels[p] = lookId(list, mine[p], lookId(list, set[p], list[0].id));
+      });
     })();
     $scope.lookChanged = function () {
-      try { $window.localStorage.setItem(LOOK_KEY, JSON.stringify({ tabs: $scope.look.tabs, wizard: $scope.look.wizard })); } catch (e) { /* storage off */ }
+      try { $window.localStorage.setItem(LOOK_KEY, JSON.stringify({ tabs: $scope.look.tabs, wizard: $scope.look.wizard, panels: $scope.look.panels })); } catch (e) { /* storage off */ }
+    };
+    // Root classes: pcp-v-<panel>-<view> for every tab.
+    $scope.viewClasses = function () {
+      return $scope.lookPanels.map(function (p) { return "pcp-v-" + p + "-" + $scope.look.panels[p]; });
     };
     // How far the wizard is, for the progress bar.
     $scope.wizardPct = function () {
