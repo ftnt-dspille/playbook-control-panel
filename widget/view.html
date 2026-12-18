@@ -372,6 +372,9 @@
 .pcp-widget .pcp-step.is-warn .pcp-step-node { background: var(--warn-dim); border-color: var(--warn); color: var(--warn-text); }
 .pcp-widget .pcp-step.is-skipped .pcp-step-node { background: transparent; border-style: dashed; border-color: var(--text-faint); color: var(--text-faint); }
 .pcp-widget .pcp-step-label { display: block; margin-top: 8px; padding: 0 4px; font-size: 11.5px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* "You are here" is separate from done: a finished step you are standing on keeps its green check and gets a ring. */
+.pcp-widget .pcp-step.is-here .pcp-step-node { box-shadow: 0 0 0 3px var(--bg, var(--surface)), 0 0 0 5px var(--accent); }
+.pcp-widget .pcp-step.is-here .pcp-step-label { color: var(--text); font-weight: 600; }
 .pcp-widget .pcp-step.is-current .pcp-step-label { color: var(--text); font-weight: 600; }
 .pcp-widget .pcp-step.is-skipped .pcp-step-label { color: var(--text-faint); }
 .pcp-widget .pcp-step-count { display: block; margin-top: 2px; font-size: 11px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
@@ -509,7 +512,7 @@
       <div class="pcp-wiz-bar" data-ng-if="wizardStage() === 'check' && !wizardDone()" aria-hidden="true"><span data-ng-style="{width: wizardPct() + '%'}"></span></div>
       <!-- One node per group of checks (a connector's product, FortiSOAR, To confirm), with its state and count. -->
       <ol class="pcp-stepper" data-ng-if="!wizardDone() || useCaseMode()" data-testid="pcp-stepper">
-        <li class="pcp-step" data-ng-if="useCaseMode()" data-ng-class="'is-' + wizardChooseState()" data-testid="pcp-step-usecases">
+        <li class="pcp-step" data-ng-if="useCaseMode()" data-ng-class="['is-' + wizardChooseState(), {'is-here': wizardStage() === 'choose'}]" data-testid="pcp-step-usecases">
           <button type="button" class="pcp-step-node" data-ng-click="wizardToChoose()" title="Use cases" aria-label="Use cases"
                   data-ng-attr-aria-current="{{ wizardStage() === 'choose' ? 'step' : undefined }}" data-testid="pcp-step-node-usecases">
             <i class="pcp-ic pcp-ic-check" data-ng-if="wizardChooseState() === 'done'" aria-hidden="true"></i>
@@ -517,7 +520,7 @@
           </button>
           <span class="pcp-step-label" data-testid="pcp-step-label-usecases">Use cases</span>
         </li>
-        <li class="pcp-step" data-ng-repeat="g in wizard.groups track by $index" data-ng-class="'is-' + wizardGroupState($index)"
+        <li class="pcp-step" data-ng-repeat="g in wizard.groups track by $index" data-ng-class="['is-' + wizardGroupState($index), {'is-here': wizardStage() === 'check' && wizardGroupCurrent() === $index}]"
             data-testid="pcp-step-{{ $index + 1 }}">
           <button type="button" class="pcp-step-node" data-ng-disabled="!wizardGroupClickable($index)" data-ng-click="wizardGroupGoto($index)"
                   title="{{ g.name }}" aria-label="{{ g.name }}: {{ wizardGroupCount($index).passing }} of {{ wizardGroupCount($index).total }} ready"
@@ -529,7 +532,7 @@
           <span class="pcp-step-label" data-testid="pcp-step-label-{{ $index + 1 }}" title="{{ g.name }}">{{ g.name }}</span>
           <span class="pcp-step-count" data-testid="pcp-step-count-{{ $index + 1 }}">{{ wizardGroupCount($index).passing }}/{{ wizardGroupCount($index).total }}</span>
         </li>
-        <li class="pcp-step" data-ng-if="useCaseMode()" data-ng-class="'is-' + wizardSummaryState()" data-testid="pcp-step-summary">
+        <li class="pcp-step" data-ng-if="useCaseMode()" data-ng-class="['is-' + wizardSummaryState(), {'is-here': wizardStage() === 'summary'}]" data-testid="pcp-step-summary">
           <button type="button" class="pcp-step-node" data-ng-click="wizardToSummary()" title="Summary" aria-label="Summary"
                   data-ng-attr-aria-current="{{ wizardStage() === 'summary' ? 'step' : undefined }}" data-testid="pcp-step-node-summary">
             <span class="pcp-step-dot" aria-hidden="true"></span>

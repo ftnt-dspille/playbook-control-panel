@@ -1137,6 +1137,7 @@ describe("healthVerdict wording", () => {
     const v = pcp.healthVerdict([{ name: "default", status: "Disconnected", message: "" }], "smtp", "SMTP");
     expect(v.state).toBe("fail");
     expect(v.detail).toMatch(/could not be reached/);
+    expect(v.detail).toMatch(/^Configuration "default": /);
   });
   test("'not reachable' reads as unreachable", () => {
     const v = pcp.healthVerdict([{ name: "default", status: "error", message: "not reachable" }], "smtp", "SMTP");

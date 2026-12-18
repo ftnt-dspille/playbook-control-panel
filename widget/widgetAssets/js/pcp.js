@@ -1983,7 +1983,11 @@
     if (!bad.length) return verdict("pass", list.length > 1 ? "All " + list.length + " reachable" : "Reachable");
     var b = bad[0];
     if (b.status === "no-config" || isNoConfigError(b.message)) return verdict("fail", noConfigDetail(name));
-    return failureVerdict(b.message || b.status || "not reachable", name, subject || name);
+    var v = failureVerdict(b.message || b.status || "not reachable", name, subject || name);
+    // Name the configuration that was checked: a connector can have several, and the one a
+    // playbook step is pinned to is not always the default one the connector page opens on.
+    if (b.name && v && v.detail) v.detail = "Configuration \"" + b.name + "\": " + v.detail;
+    return v;
   }
 
   // Verdict from a connector_action reply ({status: "Success"|...}). expect "error" inverts it.
