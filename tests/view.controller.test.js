@@ -539,8 +539,9 @@ describe("readiness panel", () => {
     const s = ctx.$scope;
     // conn-a config + default, TAXII, group pass; the feed and the manual tick fail; healthcheck passes.
     expect(s.readiness.items.map((i) => i.id)).toEqual(["conn:conn-a:config", "conn:conn-a:default", "conn:conn-a:health", "taxii", "feed", "group", "fgt"]);
-    expect(s.tabLabel("readiness")).toBe("Readiness 4/7");
-    expect(s.tabBadge("settings")).toBe("3 not ready");
+    expect(s.tabLabel("readiness")).toBe("Use case health");
+    expect(s.tabBadge("readiness")).toBe("3 not ready");
+    expect(s.tabBadge("settings")).toBe("");
     expect(s.readinessResult({ id: "conn:conn-a:health" }).state).toBe("pass");
     const settingsAt = p.calls.findIndex((c) => c.method === "GET" && c.url.indexOf("/api/3/system_settings") === 0);
     const healthAt = p.calls.findIndex((c) => c.method === "GET" && c.url.indexOf("/healthcheck/") >= 0);
@@ -896,7 +897,7 @@ describe("readiness panel", () => {
     settle(ctx);
     const s = ctx.$scope;
     expect(s.readiness.items).toEqual([]);
-    expect(s.tabLabel("readiness")).toBe("Readiness");
+    expect(s.tabLabel("readiness")).toBe("Use case health");
     expect(p.calls.some((c) => c.url.indexOf("/api/integration/connectors/") === 0)).toBe(false);
     expect(p.calls.some((c) => c.url.indexOf("/api/3/system_settings") === 0)).toBe(false);
   });

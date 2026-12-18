@@ -1859,17 +1859,14 @@
       });
     };
 
-    // Tab label "Readiness 5/7" and the failing count on the Settings tab.
+    // The readiness tab is called "Use case health"; it carries the count of checks that are not ready.
     $scope.tabLabel = function (p) {
       if (p === "overview") return "Overview";
-      if (p === "readiness") {
-        var s = $scope.readinessSummary();
-        return s.total ? "Readiness " + s.passing + "/" + s.total : "Readiness";
-      }
+      if (p === "readiness") return "Use case health";
       return p.charAt(0).toUpperCase() + p.slice(1);
     };
     $scope.tabBadge = function (p) {
-      if (p !== "settings") return "";
+      if (p !== "readiness") return "";
       var s = $scope.readinessSummary();
       return s.failing ? s.failing + " not ready" : "";
     };

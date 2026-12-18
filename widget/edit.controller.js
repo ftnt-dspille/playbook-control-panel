@@ -13,7 +13,7 @@
   editPlaybookControlPanel1014DevCtrl.$inject = ["$scope", "$uibModalInstance", "config", "$http"];
 
   var ALL_PANELS = [
-    { id: "readiness", label: "Readiness" },
+    { id: "readiness", label: "Use case health" },
     { id: "settings", label: "Settings" },
     { id: "actions", label: "Actions" },
     { id: "runs", label: "Runs" },
@@ -30,7 +30,7 @@
     var TV = [{ id: "table", label: "Table" }, { id: "compact", label: "Compact table" }, { id: "cards", label: "Cards" }];
     $scope.viewOptions = [
       { id: "overview", label: "Overview", views: [{ id: "cards", label: "Cards" }, { id: "tiles", label: "Tiles" }, { id: "compact", label: "Compact" }] },
-      { id: "readiness", label: "Readiness", views: TV },
+      { id: "readiness", label: "Use case health", views: TV },
       { id: "settings", label: "Settings", views: TV },
       { id: "actions", label: "Actions", views: [{ id: "list", label: "List" }, { id: "grid", label: "Grid of cards" }, { id: "compact", label: "Compact" }] },
       { id: "runs", label: "Runs", views: TV },
