@@ -892,9 +892,10 @@ const UC_DECL = { v: 1,
 
 // Playbooks, the Feeds collection and the scheduled task, all switched through the platform's own routes.
 function useCasePlatform(opts) {
-  const o = Object.assign({ activeA: false, activeB: false, schedOn: false }, opts || {});
+  const o = Object.assign({ activeA: false, activeB: false, schedOn: false, rotateSchedId: false }, opts || {});
   const wf = { [PB_A]: { name: "Alpha", isActive: o.activeA }, [PB_B]: { name: "Beta", isActive: o.activeB }, [PB_C]: { name: "Gamma", isActive: false } };
   const sched = { 9: { id: 9, name: "Nightly pull", enabled: o.schedOn, task: "workflow.tasks.periodic_task" } };
+  let reads = 0;
   const put = (uuid) => (u, b) => { wf[uuid].isActive = b.isActive; return { uuid, isActive: b.isActive }; };
   const p = makePlatform({
     stepArgsA: { sase_group: "G1", threshold: "5", _readiness: JSON.stringify(UC_DECL), _readiness_state: "{}" },
@@ -910,9 +911,9 @@ function useCasePlatform(opts) {
       ["PUT", "/api/3/workflows/" + PB_A, put(PB_A)],
       ["PUT", "/api/3/workflows/" + PB_B, put(PB_B)],
       ["PUT", "/api/3/workflows/" + PB_C, put(PB_C)],
-      ["GET", "/api/wf/api/scheduled/", () => ({ "hydra:member": Object.keys(sched).map((k) => sched[k]) })],
+      ["GET", "/api/wf/api/scheduled/", () => ({ "hydra:member": Object.keys(sched).map((k) => (o.rotateSchedId ? Object.assign({}, sched[k], { id: "tok" + (++reads) }) : sched[k])) })],
       ["PUT", "/api/wf/api/scheduled/9/", (u, b) => { sched[9].enabled = b.enabled; return sched[9]; }]
-    ]
+    ].concat(o.rotateSchedId ? Array.from({ length: 60 }, (_, i) => ["PUT", "/api/wf/api/scheduled/tok" + (i + 1) + "/", (u, b) => { sched[9].enabled = b.enabled; return sched[9]; }]) : [])
   });
   p.wf = wf; p.sched = sched;
   return p;
@@ -924,6 +925,19 @@ function writesTo(p, method, prefix) {
 
 describe("use cases: the choice, the cascade, and the activation", () => {
   beforeEach(() => { window.sessionStorage.clear(); });
+
+  test("the schedule is found by name: the box gives its id as a token that is different on every read", () => {
+    const p = useCasePlatform({ rotateSchedId: true });
+    const ctx = setup(p, true, ["readiness", "settings"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    s.useCaseToggle("B");
+    s.useCaseApply();
+    settle(ctx);
+    expect(p.sched[9].enabled).toBe(true);
+    expect(s.useCaseRun.result.ok).toBe(true);
+    expect(s.useCaseRun.result.text).toBe("Turned on 2 playbooks and 1 schedule. Read back: as planned.");
+  });
 
   test("only the default choice is set up: B and C are not shown, counted, or asked for", () => {
     const p = useCasePlatform();

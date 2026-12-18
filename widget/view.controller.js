@@ -1540,11 +1540,12 @@
     // The scheduled task as the box holds it, with enabled set. The list is read first, so the PUT carries the whole row.
     function setSchedule(s, on) {
       return get("/api/wf/api/scheduled/?format=json&limit=500").then(function (resp) {
-        var row = members(resp).filter(function (r) { return r && r.id === s.id; })[0];
+        // The row is found by name: its id is an encrypted token that is different on every read.
+        var row = members(resp).filter(function (r) { return r && r.name === s.name; })[0];
         if (!row) throw new Error("the scheduled task " + s.name + " is no longer on the box");
         var body = JSON.parse(JSON.stringify(row));
         body.enabled = on;
-        return put("/api/wf/api/scheduled/" + s.id + "/?format=json", body);
+        return put("/api/wf/api/scheduled/" + row.id + "/?format=json", body);
       });
     }
     // Every planned change, read back: the playbook's isActive, the task's enabled. Returns the names that did not change.
@@ -1562,7 +1563,7 @@
         .concat(plan.turnOff.schedules.map(function (s) { return { s: s, on: false }; }));
       var schedChecks = scheds.length ? get("/api/wf/api/scheduled/?format=json&limit=500").then(function (resp) {
         scheds.forEach(function (t) {
-          var row = members(resp).filter(function (r) { return r && r.id === t.s.id; })[0];
+          var row = members(resp).filter(function (r) { return r && r.name === t.s.name; })[0];
           if (!row || !!row.enabled !== t.on) bad.push(t.s.name);
         });
       }) : $q.when();

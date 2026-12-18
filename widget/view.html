@@ -334,7 +334,7 @@
     <div class="pcp-wizard" data-ng-if="wizard.open" data-testid="pcp-wizard">
       <div class="pcp-wizard-head">
         <div class="pcp-wizard-headtext">
-          <div class="pcp-wizard-heading" data-ng-if="gate.on" data-testid="pcp-gate-title">Set up this use case first</div>
+          <div class="pcp-wizard-heading" data-ng-if="gate.on" data-testid="pcp-gate-title">{{ useCaseMode() ? 'Set up the pack first' : 'Set up this use case first' }}</div>
           <div class="pcp-wizard-heading" data-ng-if="!gate.on">Setup checks</div>
           <div class="pcp-small" data-ng-if="gate.on">These checks make sure the playbooks can run. The other tabs open when setup is done.</div>
         </div>
@@ -434,7 +434,7 @@
           <div class="pcp-wizard-actions">
             <button type="button" class="pcp-btn primary" data-ng-click="useCaseApply()" data-testid="pcp-usecase-apply"
                     data-ng-disabled="useCaseRun.busy || !canSave || useCasePlanEmpty()"
-                    title="{{ canSave ? '' : 'You need permission to update playbooks to turn these on.' }}">Turn these on</button>
+                    title="{{ canSave ? '' : 'You need permission to update playbooks to change them.' }}">{{ (useCasePlan().turnOn.playbooks.length + useCasePlan().turnOn.schedules.length) ? 'Turn these on' : 'Apply changes' }}</button>
           </div>
           <div class="pcp-small pcp-uc-result" data-ng-if="useCaseRun.result" data-ng-class="useCaseRun.result.ok ? 'is-ok' : 'is-bad'"
                role="status" data-testid="pcp-usecase-result">{{ useCaseRun.result.text }}</div>
