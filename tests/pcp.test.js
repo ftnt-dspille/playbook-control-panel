@@ -860,6 +860,21 @@ describe("cheap evaluation", () => {
     expect(pcp.evaluateCheap(decl, { fields: {} }).state).toBe("fail");
   });
 
+  test("a global variable check fails when missing, empty or the example value, and passes once set", () => {
+    const item = { id: "g", kind: "global_variable", variable: "NOC_X", not: ["<example>"] };
+    const ctx = (v) => ({ globals: v === undefined ? {} : { NOC_X: { id: 1, value: v } } });
+    expect(pcp.evaluateCheap(item, ctx()).detail).toBe("Not created yet");
+    expect(pcp.evaluateCheap(item, ctx("  ")).state).toBe("fail");
+    expect(pcp.evaluateCheap(item, ctx("<Example>")).detail).toMatch(/example value/);
+    expect(pcp.evaluateCheap(item, ctx("fmg-lab")).state).toBe("pass");
+  });
+
+  test("a declared global_variable check keeps its name and example values", () => {
+    const decl = { v: 1, connectors: [], checks: [{ id: "g", kind: "global_variable", name: "NOC_X", not: ["a"], label: "L" }] };
+    const it = pcp.expandReadiness(pcp.mergeReadiness([{ playbook: { uuid: "p" }, decl: pcp.readReadinessDecl({ _readiness: JSON.stringify(decl) }), state: {} }])).filter((i) => i.id === "g")[0];
+    expect([it.kind, it.variable, it.not]).toEqual(["global_variable", "NOC_X", ["a"]]);
+  });
+
   test("a manual check passes only once it is ticked, and a slow check waits for its result", () => {
     const decl = { id: "m", kind: "manual" };
     expect(pcp.evaluateCheap(decl, { state: {} }).state).toBe("fail");

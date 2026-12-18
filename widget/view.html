@@ -195,6 +195,8 @@
 .pcp-widget .pcp-ov-steps { margin: 0; padding: 12px 16px 14px 36px; font-size: 13px; }
 .pcp-widget .pcp-ov-steps li { margin: 6px 0; }
 .pcp-widget .pcp-ov-steps .pcp-small { display: block; color: var(--text-dim); }
+.pcp-widget .pcp-rd-global { display: flex; gap: 6px; margin-top: 6px; }
+.pcp-widget .pcp-rd-global input { flex: 1; min-width: 160px; font: inherit; font-size: 12px; color: var(--text); background: var(--surface-hi); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
 .pcp-widget .pcp-look-panel { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 8px 12px; margin-bottom: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 11.5px; color: var(--text-dim); }
 .pcp-widget .pcp-look-panel select { font: inherit; font-size: 11.5px; color: var(--text); background: var(--surface-hi); border: 1px solid var(--border); border-radius: 6px; padding: 2px 4px; margin-left: 4px; }
 /* Table tabs: compact and cards views. */
@@ -615,6 +617,10 @@
           <span class="pcp-rd-state" data-ng-class="readinessTone(wizardItem())" data-testid="pcp-wizard-state">{{ readinessWord(wizardItem()) }}</span>
         </div>
         <p class="pcp-small" data-ng-if="wizardItem().help" data-testid="pcp-wizard-why">{{ wizardItem().help }}</p>
+        <div class="pcp-rd-global" data-ng-if="wizardItem().kind === 'global_variable'">
+          <input type="text" data-ng-model="globalDraft[wizardItem().id]" placeholder="{{ globalDraftValue(wizardItem()) || 'value' }}" data-ng-disabled="!!readinessBlocked(wizardItem())" data-testid="pcp-wizard-global-input">
+          <button type="button" class="pcp-btn primary" data-ng-click="globalSave(wizardItem())" data-ng-disabled="!!readinessBlocked(wizardItem()) || readiness.busy[wizardItem().id] || !globalDraft[wizardItem().id]" data-testid="pcp-wizard-global-save">Save</button>
+        </div>
         <p class="pcp-small pcp-wizard-now" data-testid="pcp-wizard-detail">{{ wizardDetail() }}
           <button type="button" class="pcp-link" data-ng-if="readinessResult(wizardItem()).raw" data-ng-click="toggleRaw(wizardItem().id)"
                   data-testid="pcp-wizard-details">{{ rawOpen[wizardItem().id] ? 'Hide details' : 'Details' }}</button>
@@ -720,6 +726,10 @@
                 <button type="button" class="pcp-link" data-ng-if="readinessResult(it).raw" data-ng-click="toggleRaw(it.id)"
                         data-testid="pcp-readiness-details-{{ it.id }}">{{ rawOpen[it.id] ? 'Hide details' : 'Details' }}</button>
                 <pre class="pcp-raw" data-ng-if="rawOpen[it.id] && readinessResult(it).raw" data-testid="pcp-readiness-raw-{{ it.id }}">{{ readinessResult(it).raw }}</pre>
+                <div class="pcp-rd-global" data-ng-if="it.kind === 'global_variable'">
+                  <input type="text" data-ng-model="globalDraft[it.id]" placeholder="{{ globalDraftValue(it) || 'value' }}" data-ng-disabled="!!readinessBlocked(it)" data-testid="pcp-global-input-{{ it.id }}">
+                  <button type="button" class="pcp-btn primary" data-ng-click="globalSave(it)" data-ng-disabled="!!readinessBlocked(it) || readiness.busy[it.id] || !globalDraft[it.id]" data-testid="pcp-global-save-{{ it.id }}">Save</button>
+                </div>
                 <div class="pcp-rd-note" data-ng-if="readiness.notes[it.id]" data-testid="pcp-readiness-note-{{ it.id }}">{{ readiness.notes[it.id] }}</div>
               </td>
               <td class="pcp-rd-actions">

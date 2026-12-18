@@ -190,15 +190,76 @@
   ],
   "checks": [
     {
-      "id": "noc-global-variables",
-      "kind": "manual",
-      "label": "The five NOC_* global variables are filled in",
-      "help": "Set NOC_FMG_Manager, NOC_FMG_ADOM, NOC_FMG_Package, NOC_FMG_Device and NOC_SNOW_Std_Template_ID under Global Variables. The pack ships placeholders.",
+      "id": "noc-var-noc_fmg_manager",
+      "kind": "global_variable",
+      "not": [
+        "<FortiManager connector configuration name>"
+      ],
+      "label": "FortiManager connector configuration name is set",
+      "help": "The name of the FortiManager connector configuration the playbooks call. Type it here and save.",
       "useCase": [
         "A",
         "B"
       ],
-      "group": "FortiSOAR"
+      "group": "FortiSOAR",
+      "name": "NOC_FMG_Manager"
+    },
+    {
+      "id": "noc-var-noc_fmg_adom",
+      "kind": "global_variable",
+      "not": [],
+      "label": "FortiManager ADOM is set",
+      "help": "The ADOM the policy package lives in (the pack ships root). Type it here and save.",
+      "useCase": [
+        "A",
+        "B"
+      ],
+      "group": "FortiSOAR",
+      "name": "NOC_FMG_ADOM"
+    },
+    {
+      "id": "noc-var-noc_fmg_package",
+      "kind": "global_variable",
+      "not": [
+        "<policy package name>"
+      ],
+      "label": "FortiManager policy package is set",
+      "help": "The policy package the new policies are added to. Type it here and save.",
+      "useCase": [
+        "A",
+        "B"
+      ],
+      "group": "FortiSOAR",
+      "name": "NOC_FMG_Package"
+    },
+    {
+      "id": "noc-var-noc_fmg_device",
+      "kind": "global_variable",
+      "not": [
+        "<FortiGate device name in FortiManager>"
+      ],
+      "label": "FortiGate device name is set",
+      "help": "The FortiGate as FortiManager names it, the device the policy is installed on. Type it here and save.",
+      "useCase": [
+        "A",
+        "B"
+      ],
+      "group": "FortiSOAR",
+      "name": "NOC_FMG_Device"
+    },
+    {
+      "id": "noc-var-noc_snow_std_template_id",
+      "kind": "global_variable",
+      "not": [
+        "<sys_id of the Firewall rule request (standard) template>"
+      ],
+      "label": "ServiceNow standard change template is set",
+      "help": "The sys_id of the Firewall rule request (standard) change template. Type it here and save.",
+      "useCase": [
+        "B"
+      ],
+      "group": "FortiSOAR",
+      "name": "NOC_SNOW_Std_Template_ID"
     },
     {
       "id": "noc-role",

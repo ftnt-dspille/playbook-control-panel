@@ -1171,6 +1171,7 @@
       var failed = {};
       var wantConnectors = R.items.some(function (it) { return !!it.connector; });
       var wantSettings = R.items.some(function (it) { return it.kind === "system_setting"; });
+      var wantGlobals = R.items.some(function (it) { return it.kind === "global_variable"; });
       var records = R.items.filter(function (it) { return it.kind === "record_exists"; });
       return $q.all({
         connectors: wantConnectors ? loadInstalled().catch(function (e) { failed.connectors = rawOf(e); return []; }) : $q.when([]),
@@ -1181,6 +1182,7 @@
         settings: wantSettings ? get("/api/3/system_settings?$relationships=true").then(members).catch(function (e) {
           failed.settings = rawOf(e); return [];
         }) : $q.when([]),
+        globals: wantGlobals ? loadGlobals().catch(function (e) { failed.globals = rawOf(e); return {}; }) : $q.when({}),
         counts: mapLimit(records, function (it) {
           return countRecords(it).then(function (r) { return [it.id, r]; });
         }),
@@ -1199,7 +1201,7 @@
         R.items = pcp.visibleItems(R.allItems, R.useCases, R.chosen);
         var ctx = {
           connectors: pcp.indexConnectors(parts.connectors), records: counts, settings: parts.settings,
-          fields: fieldsByName(), state: R.state, failed: failed, activation: act
+          fields: fieldsByName(), globals: parts.globals || {}, state: R.state, failed: failed, activation: act
         };
         R.ctx = ctx;
         R.connectors = ctx.connectors;
@@ -1477,6 +1479,7 @@
     // The reason a control is off, shown as its tooltip; empty when it may be used.
     $scope.readinessBlocked = function (it) {
       if (it.kind === "manual" && !$scope.canSave) return "You need permission to update playbooks to confirm this.";
+      if (it.kind === "global_variable" && !$scope.canSave) return "You need permission to change global variables.";
       var t = it.fix && it.fix.type;
       if (t === "set-default" && !$scope.canFixConnectors) return "You need permission to change connector configurations.";
       if (t === "run" && !$scope.canSave) return "You need permission to update playbooks to run this step.";
@@ -1557,6 +1560,37 @@
 
     // A manual check: tick it or untick it. The tick is written on the Configuration
     // step of the playbook that declares it, then read back.
+    // Global variables: read once per check, written from the readiness row.
+    var GLOBALS_URL = "/api/wf/api/dynamic-variable/";
+    function loadGlobals() {
+      return get(GLOBALS_URL + "?offset=0&limit=2147483647").then(function (resp) {
+        var out = {};
+        members(resp).forEach(function (v) { if (v && v.name) out[v.name] = { id: v.id, value: v.value }; });
+        return out;
+      });
+    }
+    $scope.globalDraft = {};
+    $scope.globalDraftValue = function (it) {
+      if ($scope.globalDraft[it.id] !== undefined) return $scope.globalDraft[it.id];
+      var g = (($scope.readiness.ctx || {}).globals || {})[it.variable];
+      return g && g.value !== undefined && g.value !== null ? String(g.value) : "";
+    };
+    $scope.globalSave = function (it) {
+      var R = $scope.readiness;
+      var val = String($scope.globalDraft[it.id] === undefined ? "" : $scope.globalDraft[it.id]).trim();
+      if (!val) { R.notes[it.id] = "Type a value first."; return $q.when(); }
+      var cur = ((R.ctx || {}).globals || {})[it.variable];
+      R.busy[it.id] = true; R.notes[it.id] = "";
+      var call = cur ? put(GLOBALS_URL + cur.id + "/", { name: it.variable, value: val }) : post(GLOBALS_URL, { name: it.variable, value: val });
+      return call.then(function () { return loadGlobals(); }).then(function (g) {
+        R.ctx.globals = g;
+        if (!g[it.variable] || String(g[it.variable].value) !== val) { R.notes[it.id] = "The box did not keep the value."; return; }
+        delete $scope.globalDraft[it.id];
+        R.items.forEach(function (x) { if (x.kind === "global_variable") R.results[x.id] = pcp.evaluateCheap(x, R.ctx); });
+      }).catch(function (e) {
+        R.notes[it.id] = "Not saved: " + describe(e);
+      }).finally(function () { R.busy[it.id] = false; });
+    };
     $scope.readinessTick = function (it) {
       var R = $scope.readiness;
       if (it.kind !== "manual" || !it.home || $scope.readinessBlocked(it)) return $q.when();

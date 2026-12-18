@@ -1107,7 +1107,7 @@
   var READINESS_STATE_VAR = "_readiness_state";
   var READINESS_TTL_MS = 5 * 60 * 1000;
   var READINESS_KINDS = {
-    system_setting: true, record_exists: true, setting_changed: true, connector_action: true, manual: true
+    system_setting: true, record_exists: true, setting_changed: true, global_variable: true, connector_action: true, manual: true
   };
   // Items the widget makes itself from each connector in `connectors`.
   var CONN_CONFIG = "connector.config";
@@ -1288,6 +1288,9 @@
     }
     if (c.kind === "setting_changed") {
       item.setting = c.setting; item.not = Array.isArray(c.not) ? c.not : []; item.target = "settings";
+    }
+    if (c.kind === "global_variable") {
+      item.variable = c.name; item.not = Array.isArray(c.not) ? c.not : [];
     }
     if (c.kind === "connector_action") {
       item.connector = c.connector; item.operation = c.operation;
@@ -1827,6 +1830,7 @@
       case "system_setting": return { who: OWNER.box, text: item.label + " (set it in System Configuration)." };
       case "record_exists": return { who: OWNER.playbook, text: item.label + "." };
       case "setting_changed": return { who: OWNER.playbook, text: item.label + " (change it on Settings)." };
+      case "global_variable": return { who: OWNER.playbook, text: item.label + " (type it here and save)." };
       case "manual": return { who: OWNER.operator, text: "Confirm: " + item.label + "." };
       case ACTIVATE: return { who: OWNER.playbook, text: "Turn on the playbooks and schedules of this use case." };
       default: return { who: OWNER.playbook, text: item.label + "." };
@@ -1891,6 +1895,14 @@
         if (need === 1) return rc.count > 0 ? verdict("pass", rc.count + " found") : verdict("fail", "None found");
         return rc.count >= need ? verdict("pass", rc.count + " found")
           : verdict("fail", rc.count + " of " + need + " needed");
+      }
+      case "global_variable": {
+        var g = (c.globals || {})[item.variable];
+        if (!g) return verdict("fail", "Not created yet");
+        var gv = String(g.value === undefined || g.value === null ? "" : g.value).trim();
+        if (!gv) return verdict("fail", "Empty");
+        var ex = (item.not || []).some(function (n) { return String(n).trim().toLowerCase() === gv.toLowerCase(); });
+        return ex ? verdict("fail", "Still the example value: " + gv) : verdict("pass", "Set to " + gv);
       }
       case "setting_changed": {
         var f = (c.fields || {})[item.setting];
