@@ -34,6 +34,7 @@
   --ok: #22c55e; --warn: #fb923c; --bad: #ef4444; --info: #06b6d4;
   --ok-dim: color-mix(in srgb, var(--ok) 14%, transparent);
   --warn-dim: color-mix(in srgb, var(--warn) 14%, transparent);
+  --warn-line: color-mix(in srgb, var(--warn) 35%, transparent);
   --bad-dim: color-mix(in srgb, var(--bad) 14%, transparent);
   --bad-line: color-mix(in srgb, var(--bad) 30%, transparent);
   --ok-text: color-mix(in srgb, var(--ok) 60%, var(--soar-fg));
@@ -78,6 +79,10 @@
 .pcp-widget .pcp-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* Banners and states */
+.pcp-widget .pcp-btn.warn { color: var(--warn-text); border-color: var(--warn-line); background: var(--warn-dim); font-weight: 600; }
+.pcp-widget .pcp-btn.warn:hover { filter: brightness(1.15); }
+.pcp-widget .pcp-skip-note { display: flex; gap: 10px; align-items: flex-start; margin: 16px 0 0; padding: 12px 14px; border: 1px solid var(--warn-line); background: var(--warn-dim); color: var(--warn-text); border-radius: var(--radius-sm); font-size: 13px; }
+.pcp-widget .pcp-skip-note > div { flex: 1; }
 .pcp-widget .pcp-banner { display: flex; align-items: center; gap: 8px; color: var(--bad-text); font-size: 13px; padding: 12px 14px;
   background: var(--bad-dim); border: 1px solid var(--bad-line); border-radius: var(--radius-sm); margin-bottom: 16px; }
 .pcp-widget .pcp-empty, .pcp-widget .pcp-note { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--text-faint);
@@ -482,12 +487,12 @@
           <span class="pcp-small" data-ng-if="wizardStage() === 'choose'" data-testid="pcp-wizard-stage">Use cases</span>
           <span class="pcp-small" data-ng-if="wizardStage() === 'summary' || (wizardDone() && useCaseMode())" data-testid="pcp-wizard-stage-summary">Summary</span>
           <span class="pcp-small" data-ng-if="wizardDone() && !useCaseMode()">Done</span>
-          <button type="button" class="pcp-btn ghost" data-ng-if="gate.on && !gate.confirm" data-ng-click="gateSkip()" data-testid="pcp-gate-skip">Skip setup</button>
+          <button type="button" class="pcp-btn warn" data-ng-if="gate.on && !gate.confirm" data-ng-click="gateSkip()" title="Open the other tabs without finishing setup. Playbooks that need the open checks can fail." data-testid="pcp-gate-skip">Skip setup</button>
           <button type="button" class="pcp-btn ghost" data-ng-if="!gate.on" data-testid="pcp-wizard-close" data-ng-click="closeWizard()">Back to checklist</button>
         </div>
       </div>
 
-      <div class="pcp-banner pcp-gate-warn" role="alert" data-ng-if="gate.confirm" data-testid="pcp-gate-confirm">
+      <div class="pcp-banner pcp-gate-warn" role="alert" data-ng-if="gate.confirm && wizardStage() !== 'summary'" data-testid="pcp-gate-confirm">
         <i class="pcp-ic pcp-ic-alert" aria-hidden="true"></i>
         <div>
           <strong>Skipping setup can make this use case fail.</strong>
@@ -626,6 +631,23 @@
           <li data-ng-repeat="t in summaryTodo() track by t.id" data-testid="pcp-summary-todo-{{ t.id }}"><strong>{{ t.who }}:</strong> {{ t.text }}</li>
           <li data-ng-if="!summaryTodo().length" class="pcp-small" data-testid="pcp-summary-todo-none">Nothing. Every check passes.</li>
         </ul>
+        <div class="pcp-skip-note" role="note" data-ng-if="gate.on && !gate.confirm && gateOpenChecks().length" data-testid="pcp-summary-skip-note">
+          <i class="pcp-ic pcp-ic-alert" aria-hidden="true"></i>
+          <div><strong>{{ gateOpenChecks().length }} check(s) are still open.</strong> You can skip setup and open the other tabs now, but the playbooks that depend on those checks can fail or do nothing.</div>
+          <button type="button" class="pcp-btn warn" data-ng-click="gateSkip()" data-testid="pcp-summary-skip">Skip setup anyway</button>
+        </div>
+        <div class="pcp-banner pcp-gate-warn" role="alert" data-ng-if="gate.confirm" data-testid="pcp-gate-confirm-summary">
+        <i class="pcp-ic pcp-ic-alert" aria-hidden="true"></i>
+        <div>
+          <strong>Skipping setup can make this use case fail.</strong>
+          <div class="pcp-small">{{ gateOpenChecks().length }} check(s) are not ready:</div>
+          <ul class="pcp-wizard-open" data-testid="pcp-gate-open-list-summary"><li data-ng-repeat="it in gateOpenChecks()">{{ it.label }}</li></ul>
+          <div class="pcp-wizard-actions">
+            <button type="button" class="pcp-btn primary" data-ng-click="gateStay()" data-testid="pcp-gate-stay-summary">Continue setup</button>
+            <button type="button" class="pcp-btn" data-ng-click="gateSkipAnyway()" data-testid="pcp-gate-skip-anyway-summary">Skip anyway</button>
+          </div>
+        </div>
+      </div>
         <div class="pcp-wizard-actions">
           <button type="button" class="pcp-btn" data-ng-click="wizardToChoose()" data-testid="pcp-summary-change">Change use cases</button>
           <button type="button" class="pcp-btn" data-ng-click="loadReadiness({force: true})" title="Ask the box again, including checks that already passed" data-testid="pcp-summary-recheck">Re-check all</button>
