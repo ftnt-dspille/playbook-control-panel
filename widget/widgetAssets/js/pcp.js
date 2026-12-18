@@ -1171,16 +1171,19 @@
     var connectors = (Array.isArray(d.connectors) ? d.connectors : []).filter(function (c) {
       return isPlainObject(c) && typeof c.name === "string" && c.name;
     }).map(function (c) {
-      return {
+      var out = {
         name: c.name,
         version: typeof c.version === "string" && c.version ? c.version : null,
         configs: (Array.isArray(c.configs) ? c.configs : []).filter(function (n) { return typeof n === "string" && n; })
       };
+      var tags = itemUseCases(c.useCase);
+      if (tags.length) out.useCase = tags;
+      return out;
     });
     var checks = (Array.isArray(d.checks) ? d.checks : []).filter(function (c) {
       return isPlainObject(c) && typeof c.id === "string" && c.id && READINESS_KINDS[c.kind] === true;
     });
-    return { v: 1, connectors: connectors, checks: checks };
+    return { v: 1, connectors: connectors, checks: checks, useCases: normalizeUseCases(d.useCases) };
   }
 
   // Manual ticks stored on a step: { checkId: { by, at } }.
@@ -1204,19 +1207,31 @@
   // the first that has one, configuration names unioned). Checks merge by id:
   // the first declaration wins, and its playbook (`home`) is where a manual tick
   // is written. perPlaybook: [{ playbook: {uuid, name, stepUuid}, decl, state }].
+  // A connector is tagged with the use cases of its declarations; one declaration
+  // with no tag makes it part of every set-up (its ucs is then []). The use cases
+  // come from the first declaration that has any; its saved choice is read from
+  // the same Configuration step (useCaseHome).
   function mergeReadiness(perPlaybook) {
     var connectors = {}, connOrder = [], checks = {}, checkOrder = [], state = {};
+    var useCases = [], useCaseHome = null, useCaseSaved = null;
     (perPlaybook || []).forEach(function (p) {
       if (!p || !p.decl) return;
       Object.keys(p.state || {}).forEach(function (id) { if (!state[id]) state[id] = p.state[id]; });
+      if (!useCaseHome && p.decl.useCases && p.decl.useCases.length) {
+        useCases = p.decl.useCases;
+        useCaseHome = p.playbook;
+        useCaseSaved = p.useCaseState || null;
+      }
       p.decl.connectors.forEach(function (c) {
         var m = connectors[c.name];
         if (!m) {
-          m = connectors[c.name] = { name: c.name, version: null, configs: [] };
+          m = connectors[c.name] = { name: c.name, version: null, configs: [], ucs: [], ucsOpen: false };
           connOrder.push(c.name);
         }
         if (!m.version && c.version) m.version = c.version;
         c.configs.forEach(function (n) { if (m.configs.indexOf(n) < 0) m.configs.push(n); });
+        if (!c.useCase || !c.useCase.length) m.ucsOpen = true;
+        (c.useCase || []).forEach(function (t) { if (m.ucs.indexOf(t) < 0) m.ucs.push(t); });
       });
       p.decl.checks.forEach(function (c) {
         if (checks[c.id]) return;
@@ -1225,9 +1240,17 @@
       });
     });
     return {
-      connectors: connOrder.map(function (n) { return connectors[n]; }),
+      connectors: connOrder.map(function (n) {
+        var m = connectors[n];
+        var out = { name: m.name, version: m.version, configs: m.configs };
+        if (!m.ucsOpen && m.ucs.length) out.ucs = m.ucs;
+        return out;
+      }),
       checks: checkOrder.map(function (id) { return checks[id]; }),
-      state: state
+      state: state,
+      useCases: useCases,
+      useCaseHome: useCaseHome,
+      useCaseSaved: useCaseSaved
     };
   }
 
@@ -1248,7 +1271,8 @@
     var item = {
       id: c.id, kind: c.kind, label: c.label || c.id, help: c.help || "", after: c.after || null,
       cost: c.cost || null, home: home, fix: normalizeFix(c.fix), linkUrl: null, linkLabel: "Take me there", target: null,
-      group: (typeof c.group === "string" && c.group.trim()) ? c.group.trim() : null
+      group: (typeof c.group === "string" && c.group.trim()) ? c.group.trim() : null,
+      ucs: itemUseCases(c.useCase)
     };
     if (c.kind === "system_setting") {
       item.setting = c.setting; item.path = c.path; item.equals = c.equals;
@@ -1284,18 +1308,18 @@
         id: base + ":config", kind: CONN_CONFIG, connector: c.name, version: c.version, pins: c.configs, after: null,
         label: c.name + ": has a configuration",
         help: "Create the configuration on the connector page. This widget never creates one.",
-        fix: null, target: null, home: null
+        fix: null, target: null, home: null, ucs: c.ucs || []
       }, open));
       items.push(extendInto({
         id: base + ":default", kind: CONN_DEFAULT, connector: c.name, version: c.version, pins: c.configs,
         after: base + ":config", label: c.name + ": one configuration is the default",
         help: "A step that names no configuration uses the default one.",
-        fix: { type: "set-default" }, target: null, home: null
+        fix: { type: "set-default" }, target: null, home: null, ucs: c.ucs || []
       }, open));
       items.push(extendInto({
         id: base + ":health", kind: HEALTH, connector: c.name, version: c.version, pins: c.configs,
         after: base + ":default", label: c.name + ": healthcheck passes",
-        help: "Asks the connector to reach its service.", fix: null, target: null, home: null
+        help: "Asks the connector to reach its service.", fix: null, target: null, home: null, ucs: c.ucs || []
       }, open));
     });
     ((merged && merged.checks) || []).forEach(function (entry) {
@@ -1495,6 +1519,284 @@
     return "Depends on step " + stepNumber + " (" + pre.label + "). Finish that step first.";
   }
 
+  // ------------------------------------------------------------ use cases
+  // A declaration may list `useCases`: what the operator can choose to set up. Each
+  // connector and check may carry `useCase` (one id or a list of ids); an item with
+  // no tag is part of every set-up. With no `useCases` nothing is filtered, so a
+  // collection without them behaves as before.
+  //   useCases: [{ id, label, summary, default: "on"|"off", requires: [ids],
+  //                playbooks: [playbook name | "collection:<collection name>"],
+  //                schedules: [scheduled task name] }]
+  // The operator's choice is stored as the list of chosen ids in `_use_cases_state`
+  // on the home Configuration step. Until it is saved, the defaults apply.
+  var USE_CASE_STATE_VAR = "_use_cases_state";
+  var ACTIVATE = "activation";
+  var ACTIVATE_GROUP = "Playbooks and schedules";
+
+  function itemUseCases(raw) {
+    var list = Array.isArray(raw) ? raw : (typeof raw === "string" ? [raw] : []);
+    var out = [];
+    list.forEach(function (id) {
+      var t = typeof id === "string" ? id.trim() : "";
+      if (t && out.indexOf(t) < 0) out.push(t);
+    });
+    return out;
+  }
+
+  function nameList(raw) {
+    var out = [];
+    (Array.isArray(raw) ? raw : []).forEach(function (n) {
+      var t = typeof n === "string" ? n.trim() : "";
+      if (t && out.indexOf(t) < 0) out.push(t);
+    });
+    return out;
+  }
+
+  // Normalised use cases in declaration order. A missing or repeated id is dropped
+  // (the first entry wins); `requires` keeps only ids that exist and are not itself.
+  function normalizeUseCases(raw) {
+    var out = [], seen = {};
+    (Array.isArray(raw) ? raw : []).forEach(function (u) {
+      if (!isPlainObject(u) || typeof u.id !== "string" || !u.id.trim()) return;
+      var id = u.id.trim();
+      if (seen[id]) return;
+      seen[id] = true;
+      out.push({
+        id: id,
+        label: (typeof u.label === "string" && u.label.trim()) ? u.label.trim() : id,
+        summary: typeof u.summary === "string" ? u.summary.trim() : "",
+        defaultOn: !(u.default === "off" || u.default === false),
+        requires: itemUseCases(u.requires),
+        playbooks: nameList(u.playbooks),
+        schedules: nameList(u.schedules)
+      });
+    });
+    out.forEach(function (u) {
+      u.requires = u.requires.filter(function (r) { return r !== u.id && seen[r] === true; });
+    });
+    return out;
+  }
+
+  function useCaseById(useCases, id) {
+    return (useCases || []).filter(function (u) { return u.id === id; })[0] || null;
+  }
+
+  // The ids a choice needs, itself included, followed through `requires` (a map {id: true}).
+  function withRequires(useCases, ids) {
+    var out = {};
+    var stack = (ids || []).slice();
+    while (stack.length) {
+      var id = stack.pop();
+      var u = useCaseById(useCases, id);
+      if (!u || out[id]) continue;
+      out[id] = true;
+      u.requires.forEach(function (r) { stack.push(r); });
+    }
+    return out;
+  }
+
+  // The choice before the operator saves one: every use case that defaults on, with what it needs.
+  function defaultChoice(useCases) {
+    return withRequires(useCases, (useCases || []).filter(function (u) { return u.defaultOn; }).map(function (u) { return u.id; }));
+  }
+
+  // The choice in effect: the saved list of ids, or the defaults when none is saved.
+  function chosenFrom(useCases, saved) {
+    if (!saved) return defaultChoice(useCases);
+    return withRequires(useCases, saved);
+  }
+
+  // Turn a use case on (it brings what it requires) or off (it takes with it every
+  // use case that requires it). Returns the new choice as a map.
+  function setUseCase(useCases, chosen, id, on) {
+    var out = {};
+    Object.keys(chosen || {}).forEach(function (k) { if (chosen[k]) out[k] = true; });
+    if (on) return withRequires(useCases, Object.keys(out).concat([id]));
+    Object.keys(out).forEach(function (k) {
+      if (k === id || withRequires(useCases, [k])[id]) delete out[k];
+    });
+    return out;
+  }
+
+  // The chosen ids in declaration order, for the saved list and for display.
+  function chosenIds(useCases, chosen) {
+    return (useCases || []).filter(function (u) { return !!(chosen || {})[u.id]; }).map(function (u) { return u.id; });
+  }
+
+  // Whether an item is part of the set-up. Untagged items always are; a tagged item
+  // is when one of its use cases is chosen. Tags naming no known use case are ignored.
+  function itemInChoice(item, useCases, chosen) {
+    var known = (item.ucs || []).filter(function (id) { return !!useCaseById(useCases, id); });
+    if (!known.length) return true;
+    return known.some(function (id) { return !!(chosen || {})[id]; });
+  }
+
+  // The items to show, count and gate on. Without use cases every item is kept.
+  function visibleItems(items, useCases, chosen) {
+    if (!useCases || !useCases.length) return items || [];
+    return (items || []).filter(function (it) { return itemInChoice(it, useCases, chosen); });
+  }
+
+  // The wizard's activation check for each use case with something to switch on.
+  function activationItems(useCases) {
+    return (useCases || []).filter(function (u) { return u.playbooks.length || u.schedules.length; }).map(function (u) {
+      return {
+        id: "uc:" + u.id + ":activate", kind: ACTIVATE, label: u.label + ": its playbooks and schedules are on",
+        help: "The pack ships every playbook off. Turning a use case on switches on its playbooks and schedules; turning it off switches them off again.",
+        after: null, cost: null, home: null, fix: null, linkUrl: null, linkLabel: null, target: "usecases",
+        group: ACTIVATE_GROUP, ucs: [u.id], connector: null,
+        pbNames: u.playbooks.slice(), scNames: u.schedules.slice()
+      };
+    });
+  }
+
+  // The collection names a declaration refers to with "collection:<name>" playbook entries.
+  function collectionRefNames(useCases) {
+    var out = [];
+    (useCases || []).forEach(function (u) {
+      u.playbooks.forEach(function (n) {
+        var m = /^collection:(.*)$/.exec(n);
+        if (m && out.indexOf(m[1].trim()) < 0) out.push(m[1].trim());
+      });
+    });
+    return out;
+  }
+
+  // "collection:<name>" entries become the playbook names of that collection.
+  // collections: {name: [playbook names]}. An unknown collection keeps its entry,
+  // so the plan lists it as missing rather than dropping it.
+  function resolveCollectionRefs(useCases, collections) {
+    return (useCases || []).map(function (u) {
+      var pbs = [];
+      u.playbooks.forEach(function (n) {
+        var m = /^collection:(.*)$/.exec(n);
+        var list = m ? (collections || {})[m[1].trim()] : null;
+        (list || [n]).forEach(function (x) { if (pbs.indexOf(x) < 0) pbs.push(x); });
+      });
+      return Object.assign({}, u, { playbooks: pbs });
+    });
+  }
+
+  function countWord(n, word, plural) { return n + " " + (n === 1 ? word : plural); }
+
+  // "14 playbooks and 1 schedule" from the counts of one side of a plan.
+  function countsText(pb, sc) {
+    var parts = [];
+    if (pb) parts.push(countWord(pb, "playbook", "playbooks"));
+    if (sc) parts.push(countWord(sc, "schedule", "schedules"));
+    return parts.join(" and ");
+  }
+
+  // What switching the choice on means: which playbooks and schedules go on and which go off.
+  // state: { playbooks: {name: {uuid, active}}, schedules: {name: {id, enabled}} } as found on the box.
+  // A name a chosen use case needs is never switched off, even if an unchosen one also names it.
+  function activationPlan(useCases, chosen, state) {
+    var st = state || {}, pbState = st.playbooks || {}, scState = st.schedules || {};
+    var wantPb = {}, wantSc = {}, offPb = {}, offSc = {};
+    (useCases || []).forEach(function (u) {
+      if (!(chosen || {})[u.id]) return;
+      u.playbooks.forEach(function (n) { wantPb[n] = true; });
+      u.schedules.forEach(function (n) { wantSc[n] = true; });
+    });
+    (useCases || []).forEach(function (u) {
+      if ((chosen || {})[u.id]) return;
+      u.playbooks.forEach(function (n) { if (!wantPb[n]) offPb[n] = true; });
+      u.schedules.forEach(function (n) { if (!wantSc[n]) offSc[n] = true; });
+    });
+    var plan = { turnOn: { playbooks: [], schedules: [] }, turnOff: { playbooks: [], schedules: [] },
+      alreadyOn: 0, missing: { playbooks: [], schedules: [] } };
+    Object.keys(wantPb).forEach(function (n) {
+      var f = pbState[n];
+      if (!f) { plan.missing.playbooks.push(n); return; }
+      if (f.active) plan.alreadyOn += 1; else plan.turnOn.playbooks.push({ name: n, uuid: f.uuid });
+    });
+    Object.keys(wantSc).forEach(function (n) {
+      var f = scState[n];
+      if (!f) { plan.missing.schedules.push(n); return; }
+      if (f.enabled) plan.alreadyOn += 1; else plan.turnOn.schedules.push({ name: n, id: f.id });
+    });
+    Object.keys(offPb).forEach(function (n) {
+      var f = pbState[n];
+      if (f && f.active) plan.turnOff.playbooks.push({ name: n, uuid: f.uuid });
+    });
+    Object.keys(offSc).forEach(function (n) {
+      var f = scState[n];
+      if (f && f.enabled) plan.turnOff.schedules.push({ name: n, id: f.id });
+    });
+    plan.text = planText(plan);
+    return plan;
+  }
+
+  // "Will turn on 14 playbooks and 1 schedule. Will turn off 2 playbooks."
+  function planText(plan) {
+    var on = countsText(plan.turnOn.playbooks.length, plan.turnOn.schedules.length);
+    var off = countsText(plan.turnOff.playbooks.length, plan.turnOff.schedules.length);
+    var text = on ? "Will turn on " + on + "." : "Nothing to turn on.";
+    if (off) text += " Will turn off " + off + ".";
+    return text;
+  }
+
+  function planIsEmpty(plan) {
+    return !plan.turnOn.playbooks.length && !plan.turnOn.schedules.length &&
+      !plan.turnOff.playbooks.length && !plan.turnOff.schedules.length;
+  }
+
+  // Which use cases are ready, still open, or not selected, and the one-line summary.
+  // A chosen use case is ready when every check tagged with it passes.
+  function useCaseStatus(useCases, chosen, items, results) {
+    var ready = [], open = [], off = [];
+    (useCases || []).forEach(function (u) {
+      if (!(chosen || {})[u.id]) { off.push(u.id); return; }
+      var mine = (items || []).filter(function (it) { return (it.ucs || []).indexOf(u.id) >= 0; });
+      var failing = mine.some(function (it) {
+        var r = (results || {})[it.id];
+        return !r || r.state !== "pass";
+      });
+      (failing ? open : ready).push(u.id);
+    });
+    var text = ready.length ? "Ready for: " + ready.join(", ") : "Not ready for any use case yet";
+    if (off.length) text += " (" + off.join(", ") + " not selected)";
+    if (open.length) text += ". Still open: " + open.join(", ");
+    if (!ready.length && !open.length && !off.length) text = "No use cases declared";
+    if (!ready.length && !open.length && off.length) text = "No use case selected (" + off.join(", ") + " not selected)";
+    return { ready: ready, open: open, off: off, text: text };
+  }
+
+  // The owner and the plain-words step for an open check, for the summary's "what each person must do".
+  var OWNER = {
+    connector: "Connector administrator", box: "Box administrator",
+    playbook: "Playbook editor", operator: "Operator"
+  };
+  function todoFor(item) {
+    var c = item.connector;
+    switch (item.kind) {
+      case CONN_CONFIG: return { who: OWNER.connector, text: "Create a configuration for " + c + " on its connector page." };
+      case CONN_DEFAULT: return { who: OWNER.connector, text: "Mark one configuration of " + c + " as the default." };
+      case HEALTH: return { who: OWNER.connector, text: c + " must reach its service (its healthcheck must pass)." };
+      case "connector_action": return { who: OWNER.connector, text: c + " must pass its check: " + (item.operation || "connector action") + "." };
+      case "system_setting": return { who: OWNER.box, text: item.label + " (set it in System Configuration)." };
+      case "record_exists": return { who: OWNER.playbook, text: item.label + "." };
+      case "setting_changed": return { who: OWNER.playbook, text: item.label + " (change it on Settings)." };
+      case "manual": return { who: OWNER.operator, text: "Confirm: " + item.label + "." };
+      case ACTIVATE: return { who: OWNER.playbook, text: "Turn on the playbooks and schedules of this use case." };
+      default: return { who: OWNER.playbook, text: item.label + "." };
+    }
+  }
+
+  // The saved choice on a Configuration step: { chosen: [ids], by, at }, or null when none is saved.
+  function readUseCaseState(args) {
+    var s = parseJsonVar(varsContainer(args)[USE_CASE_STATE_VAR]);
+    if (!isPlainObject(s) || !Array.isArray(s.chosen)) return null;
+    return { chosen: itemUseCases(s.chosen), by: s.by || null, at: s.at || null };
+  }
+
+  // Arguments for a PUT: the step's arguments with the use-case choice set. Everything else is kept.
+  function argsWithUseCaseState(currentArgs, state) {
+    var args = JSON.parse(JSON.stringify(currentArgs || {}));
+    varsContainer(args)[USE_CASE_STATE_VAR] = JSON.stringify(state);
+    return args;
+  }
+
   // Cheap evaluation from data loaded in one batch. ctx: {
   //   connectors: indexConnectors(...), records: {itemId: {count}|{error}},
   //   settings: [system settings records], fields: {name: settings field},
@@ -1553,6 +1855,19 @@
         var t = (c.state || {})[item.id];
         if (t) return verdict("pass", "Confirmed by " + (t.by || "someone") + (t.at ? " on " + String(t.at).slice(0, 10) : ""));
         return verdict("fail", "Not confirmed yet");
+      }
+      case ACTIVATE: {
+        // ctx.activation: { playbooks: {name: {uuid, active}}, schedules: {name: {id, enabled}} }
+        if (failed.activation) return verdict("error", "Could not read the playbooks on this box. Re-check in a moment.", { raw: failed.activation });
+        var act = c.activation || {};
+        var pbs = item.pbNames || [], scs = item.scNames || [];
+        var notFound = pbs.filter(function (n) { return !(act.playbooks || {})[n]; })
+          .concat(scs.filter(function (n) { return !(act.schedules || {})[n]; }));
+        if (notFound.length) return verdict("fail", "Not on this box: " + notFound.join(", "));
+        var offPb = pbs.filter(function (n) { return !act.playbooks[n].active; }).length;
+        var offSc = scs.filter(function (n) { return !act.schedules[n].enabled; }).length;
+        if (!offPb && !offSc) return verdict("pass", "All on");
+        return verdict("fail", "Off: " + countsText(offPb, offSc));
       }
       case HEALTH:
       case "connector_action":
@@ -1790,7 +2105,28 @@
     groupReadiness: groupReadiness,
     promoteBody: promoteBody,
     readinessCacheKey: readinessCacheKey,
-    cacheFresh: cacheFresh
+    cacheFresh: cacheFresh,
+    USE_CASE_STATE_VAR: USE_CASE_STATE_VAR,
+    ACTIVATE: ACTIVATE,
+    normalizeUseCases: normalizeUseCases,
+    withRequires: withRequires,
+    defaultChoice: defaultChoice,
+    chosenFrom: chosenFrom,
+    setUseCase: setUseCase,
+    chosenIds: chosenIds,
+    itemInChoice: itemInChoice,
+    visibleItems: visibleItems,
+    activationItems: activationItems,
+    collectionRefNames: collectionRefNames,
+    resolveCollectionRefs: resolveCollectionRefs,
+    activationPlan: activationPlan,
+    planText: planText,
+    planIsEmpty: planIsEmpty,
+    countsText: countsText,
+    useCaseStatus: useCaseStatus,
+    todoFor: todoFor,
+    readUseCaseState: readUseCaseState,
+    argsWithUseCaseState: argsWithUseCaseState
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

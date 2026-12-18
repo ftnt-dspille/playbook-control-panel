@@ -1,0 +1,93 @@
+{
+  "v": 1,
+  "useCases": [
+    {
+      "id": "A",
+      "label": "Policy creation from Policy Requests",
+      "summary": "Builds a FortiManager policy from each Policy Request. A person approves Push to Firewall before anything is installed.",
+      "default": "on",
+      "requires": [],
+      "playbooks": ["collection:00 - Policy Request Automation"],
+      "schedules": []
+    },
+    {
+      "id": "B",
+      "label": "ServiceNow approved-change pull",
+      "summary": "Reads approved firewall-rule changes every 5 minutes and starts each one when its maintenance window opens.",
+      "default": "off",
+      "requires": ["A"],
+      "playbooks": ["collection:NOC Firewall Rule Change"],
+      "schedules": ["NOC firewall rule pull (every 5 min)"]
+    },
+    {
+      "id": "C",
+      "label": "Threat feed for quarantined devices",
+      "summary": "Publishes ServiceNow devices in quarantine as a STIX/TAXII feed that the FortiGates block from.",
+      "default": "off",
+      "requires": [],
+      "playbooks": ["collection:ServiceNow Asset Threat Feeds"],
+      "schedules": []
+    },
+    {
+      "id": "D",
+      "label": "Device-down incidents and standard changes",
+      "summary": "Opens an incident when a device goes down, and raises a standard change for the fix in ServiceNow.",
+      "default": "off",
+      "requires": [],
+      "playbooks": ["collection:ServiceNow NOC Use Cases"],
+      "schedules": []
+    },
+    {
+      "id": "E",
+      "label": "Demo kit (Setup, Reset, Verify)",
+      "summary": "Seeds the demo data and resets it. Only for a demo box.",
+      "default": "off",
+      "requires": [],
+      "playbooks": ["collection:NOC Demo - Setup and Reset", "collection:NOC FortiAgent Tools"],
+      "schedules": []
+    }
+  ],
+  "connectors": [
+    {
+      "name": "fortinet-fortimanager-json-rpc",
+      "version": "1.2.10",
+      "configs": [],
+      "useCase": ["A", "B"]
+    },
+    {
+      "name": "servicenow",
+      "version": "3.7.0",
+      "configs": [],
+      "useCase": ["B", "D"]
+    }
+  ],
+  "checks": [
+    {
+      "id": "noc-global-variables",
+      "kind": "manual",
+      "label": "The NOC_* global variables are filled in",
+      "help": "Set NOC_FMG_Manager, NOC_FMG_ADOM, NOC_FMG_Package, NOC_FMG_Device and NOC_SNOW_Std_Template_ID in System Configuration > Global Variables.",
+      "useCase": ["A", "B"],
+      "group": "FortiSOAR"
+    },
+    {
+      "id": "taxii-server",
+      "kind": "system_setting",
+      "setting": "taxii",
+      "path": "enabled",
+      "equals": true,
+      "label": "The TAXII server is on",
+      "help": "Turn it on under Intelligence > Feed Configurations > TAXII Server.",
+      "useCase": "C",
+      "group": "FortiSOAR"
+    },
+    {
+      "id": "fortigate-feed-set",
+      "kind": "manual",
+      "label": "Each FortiGate points at the TAXII feed",
+      "help": "On every FortiGate, add the feed URL from the TAXII server to its external threat feeds.",
+      "useCase": "C",
+      "group": "To confirm"
+    }
+  ]
+}
