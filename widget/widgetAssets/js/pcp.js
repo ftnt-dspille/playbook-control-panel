@@ -1475,7 +1475,7 @@
     var who = subject || "The box";
     if (isNoConfigError(s)) return noConfigDetail(who);
     if (/time ?out|timed out/i.test(s)) return who + " did not answer in time. Re-check in a moment.";
-    if (/ECONN|ENOTFOUND|unreachable|refused|network|certificate|SSL/i.test(s)) {
+    if (/ECONN|ENOTFOUND|unreachable|not reachable|disconnected|refused|network|certificate|SSL/i.test(s)) {
       return who + " could not be reached. Check its address and the network, then re-check.";
     }
     var m = s.match(/^\s*([45]\d\d)\b|\banswered ([45]\d\d)\b|\bHTTP ([45]\d\d)\b|:\s*([45]\d\d)\b/);

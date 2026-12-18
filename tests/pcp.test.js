@@ -1131,4 +1131,16 @@ describe("triggerKind", () => {
     expect(pcp.triggerKind("cybersponse.abstract_trigger", null)).toBe("referenced");
     expect(pcp.triggerKind("cybersponse.action", null)).toBe("manual");
   });
+
+describe("healthVerdict wording", () => {
+  test("a Disconnected reply with no message reads as unreachable, not a generic error", () => {
+    const v = pcp.healthVerdict([{ name: "default", status: "Disconnected", message: "" }], "smtp", "SMTP");
+    expect(v.state).toBe("fail");
+    expect(v.detail).toMatch(/could not be reached/);
+  });
+  test("'not reachable' reads as unreachable", () => {
+    const v = pcp.healthVerdict([{ name: "default", status: "error", message: "not reachable" }], "smtp", "SMTP");
+    expect(v.detail).toMatch(/could not be reached/);
+  });
+});
 });
