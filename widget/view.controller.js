@@ -92,6 +92,32 @@
     $scope.inputs = { rows: [], selected: {}, options: [], optionStep: null, values: {}, fields: [], busy: false, result: null, scope: "" };
     $scope.history = { entries: [], busy: false, error: null };
 
+    // ------------------------------------------------------------- look
+    // How the tabs and the setup wizard are laid out. The widget setting is the default; the
+    // picker in the header (cfg.layoutPicker) lets a viewer try the others, remembered per browser.
+    var LOOK_KEY = "pcp.look";
+    $scope.lookTabs = [{ id: "pills", label: "Pills" }, { id: "underline", label: "Underline" }, { id: "rail", label: "Side rail" }];
+    $scope.lookWizard = [{ id: "top", label: "Steps on top" }, { id: "side", label: "Steps on the side" }, { id: "bar", label: "Progress bar" }];
+    function lookId(list, id, dflt) { return list.some(function (o) { return o.id === id; }) ? id : dflt; }
+    (function initLook() {
+      var saved = {};
+      try { saved = JSON.parse($window.localStorage.getItem(LOOK_KEY) || "{}") || {}; } catch (e) { saved = {}; }
+      var picker = $scope.cfg.layoutPicker === true;
+      $scope.look = {
+        picker: picker,
+        tabs: lookId($scope.lookTabs, picker ? saved.tabs : null, lookId($scope.lookTabs, $scope.cfg.tabStyle, "pills")),
+        wizard: lookId($scope.lookWizard, picker ? saved.wizard : null, lookId($scope.lookWizard, $scope.cfg.wizardStyle, "top"))
+      };
+    })();
+    $scope.lookChanged = function () {
+      try { $window.localStorage.setItem(LOOK_KEY, JSON.stringify({ tabs: $scope.look.tabs, wizard: $scope.look.wizard })); } catch (e) { /* storage off */ }
+    };
+    // How far the wizard is, for the progress bar.
+    $scope.wizardPct = function () {
+      var n = ($scope.wizard.list || []).length;
+      return n ? Math.round(100 * ($scope.wizard.index + 1) / n) : 0;
+    };
+
     $scope.setActive = function (p) {
       $scope.active = p;
       if (p === "overview") $scope.loadOverview();

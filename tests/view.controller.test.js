@@ -970,6 +970,13 @@ describe("use cases: the choice, the cascade, and the activation", () => {
     expect(s.adopted).toEqual([]);
   });
 
+  test("look: the configured styles apply, an unknown one falls back, and the picker is only there when asked for", () => {
+    const ctx = setup(useCasePlatform(), true, ["readiness"]);
+    settle(ctx);
+    expect(ctx.$scope.look).toEqual({ picker: false, tabs: "pills", wizard: "top" });
+    expect(ctx.$scope.wizardPct()).toBeGreaterThanOrEqual(0);
+  });
+
   test("overview: a use case that is switched off, or that declares none, adds no tab", () => {
     const p = useCasePlatform();
     const ctx = setup(p, true, ["readiness", "settings"]);

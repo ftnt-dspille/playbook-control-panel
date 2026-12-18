@@ -25,7 +25,12 @@
   function editPlaybookControlPanel1014DevCtrl($scope, $uibModalInstance, config, $http) {
     var cfg = config || {};
     $scope.panelOptions = ALL_PANELS;
+    $scope.tabStyles = [{ id: "pills", label: "Pills" }, { id: "underline", label: "Underline" }, { id: "rail", label: "Side rail" }];
+    $scope.wizardStyles = [{ id: "top", label: "Steps on top" }, { id: "side", label: "Steps on the side" }, { id: "bar", label: "Progress bar" }];
     $scope.config = {
+      tabStyle: cfg.tabStyle || "pills",
+      wizardStyle: cfg.wizardStyle || "top",
+      layoutPicker: cfg.layoutPicker === true,
       collection: cfg.collection || null,
       panels: (cfg.panels && cfg.panels.length) ? cfg.panels.slice() : ALL_PANELS.map(function (p) { return p.id; })
     };
@@ -55,7 +60,8 @@
     $scope.save = function () {
       if (!$scope.canSave()) return;
       var panels = ALL_PANELS.map(function (p) { return p.id; }).filter(function (id) { return $scope.isOn(id); });
-      $uibModalInstance.close(angular.extend({}, config, { collection: $scope.config.collection, panels: panels }));
+      $uibModalInstance.close(angular.extend({}, config, { collection: $scope.config.collection, panels: panels,
+        tabStyle: $scope.config.tabStyle, wizardStyle: $scope.config.wizardStyle, layoutPicker: $scope.config.layoutPicker }));
     };
     $scope.cancel = function () { $uibModalInstance.dismiss("cancel"); };
   }
