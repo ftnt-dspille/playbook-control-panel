@@ -74,8 +74,9 @@
 
     $http.get("/api/3/workflow_collections?$limit=500").then(function (r) {
       var rows = (r.data && r.data["hydra:member"]) || [];
+      // Ticked collections first (so the choice is visible without scrolling), then by name.
       $scope.collections = rows.map(function (c) { return { uuid: c.uuid, name: c.name }; })
-        .sort(function (a, b) { return a.name.localeCompare(b.name); });
+        .sort(function (a, b) { return ($scope.isPicked(a) ? 0 : 1) - ($scope.isPicked(b) ? 0 : 1) || a.name.localeCompare(b.name); });
     }).catch(function (e) {
       $scope.loadError = "Could not list collections (HTTP " + (e.status || "error") + ").";
     });

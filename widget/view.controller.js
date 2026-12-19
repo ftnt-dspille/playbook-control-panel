@@ -476,9 +476,12 @@
     }
     $scope.openPlaybook = function (a) { goTo("/playbooks/" + a.uuid); };
     // The collection a playbook or action row belongs to (the primary one when it is not known).
+    // A playbook adopted from a use case has no ticked collection: its own is named only when the
+    // use case reached it through a collection reference; otherwise it has none to show.
     $scope.collectionOf = function (a) {
       var hit = a && scoped().filter(function (p) { return p.uuid === a.uuid; })[0];
-      return (hit && hit.collection) || $scope.collection;
+      if (!hit) return $scope.collection;
+      return hit.collection || (hit.own === false ? { name: hit.collectionName || "" } : $scope.collection);
     };
     $scope.openCollection = function (a) {
       var c = a ? $scope.collectionOf(a) : $scope.collection;
@@ -1434,7 +1437,10 @@
         var d = det[n];
         var old = keep[d.uuid];
         if (old) { old.active = d.active; return old; }
-        return { uuid: d.uuid, name: d.name, active: d.active, triggerStep: d.triggerStep, kind: null, steps: null, own: false };
+        var colName = "";
+        var cols = (R.activation && R.activation.collections) || {};
+        Object.keys(cols).forEach(function (cn) { if (!colName && cols[cn].indexOf(n) >= 0) colName = cn; });
+        return { uuid: d.uuid, name: d.name, active: d.active, triggerStep: d.triggerStep, kind: null, steps: null, own: false, collectionName: colName };
       }).sort(function (a, b) { return a.name.localeCompare(b.name); });
       var fresh = next.filter(function (p) { return !p.kind; });
       return mapLimit(fresh, function (pb) {
