@@ -144,10 +144,10 @@
 
     $scope.setActive = function (p) {
       $scope.active = p;
-      if (p === "overview") $scope.loadOverview();
+      if (p === "overview") { $scope.loadOverview(); $scope.loadDash(); }
     };
     // The Overview tab only exists when a chosen use case declares one.
-    $scope.panelShown = function (p) { return p !== "overview" || $scope.overviewCards().length > 0; };
+    $scope.panelShown = function (p) { return p !== "overview" || $scope.overviewCards().length > 0 || ($scope.dashExplicit && $scope.dashBlocks.length > 0); };
     $scope.isPanel = function (p) { return $scope.active === p; };
 
     // ------------------------------------------------------------ permission
@@ -545,6 +545,68 @@
       }).catch(function (e) {
         $scope.actions.last[row.uuid] = { ok: false, message: "Could not start: " + describe(e) };
       }).finally(function () { $scope.actions.busy[row.uuid] = false; });
+    };
+
+    // ------------------------------------------------------------- dashboard blocks
+    // Charts above the use-case cards on the Overview, computed from the last days of runs of the
+    // collection's playbooks. cfg.dashboardBlocks picks the blocks and their order.
+    var DASH_BLOCKS = ["kpis", "outcomes", "attention", "feed", "ring", "schedules", "heatmap"];
+    var DASH_RUNS = 200;
+    $scope.dashBlocks = Array.isArray($scope.cfg.dashboardBlocks) ? $scope.cfg.dashboardBlocks.filter(function (b) { return DASH_BLOCKS.indexOf(b) >= 0; }) : DASH_BLOCKS.slice();
+    $scope.dash = { stats: null, days: 7, busy: false, checkedAt: null, schedules: [], error: null, bars: [], waiting: null };
+    // Charts alone (no use-case cards) only when the settings list them: the default set rides on the cards.
+    $scope.dashExplicit = Array.isArray($scope.cfg.dashboardBlocks) && $scope.cfg.dashboardBlocks.length > 0;
+    $scope.dashHas = function (b) { return $scope.dashBlocks.indexOf(b) >= 0; };
+    function dashRunsFor(pb, source) {
+      var qs = "?format=json&limit=" + DASH_RUNS + "&ordering=-modified&template_iri=" + encodeURIComponent("/api/3/workflows/" + pb.uuid);
+      var base = source === "live" ? "/api/wf/api/workflows/log_list/" : "/api/wf/api/historical-workflows/";
+      var req = source === "live" ? post(base + qs, {}) : get(base + qs);
+      return req.then(function (resp) {
+        return members(resp).map(function (r) { return pcp.normalizeRun(r, { playbookUuid: pb.uuid, playbookName: pb.name, source: source, trigger: pb.kind }); });
+      }).catch(function () { return []; });
+    }
+    $scope.loadDash = function () {
+      var D = $scope.dash;
+      if (D.busy || !$scope.dashBlocks.length || !scoped().length) return $q.when();
+      D.busy = true;
+      var targets = scoped();
+      var days = Number(D.days) || 7;
+      return $q.all([
+        mapLimit(targets, function (pb) {
+          return $q.all([dashRunsFor(pb, "live"), dashRunsFor(pb, "historical")]).then(function (both) { return both[0].concat(both[1]); });
+        }),
+        get("/api/wf/api/scheduled/?format=json&limit=500").then(members).catch(function () { return []; })
+      ]).then(function (res) {
+        var all = [];
+        res[0].forEach(function (l) { if (l && !l.error) all = all.concat(l); });
+        all = pcp.dedupeRuns(all);
+        D.stats = pcp.dashboardStats(all, { days: days });
+        D.bars = pcp.chartBars(D.stats, 1000, 170);
+        var lastBy = {};
+        all.forEach(function (r) { var t = Date.parse(r.created || ""); if (!isNaN(t) && (!lastBy[r.playbookUuid] || t > lastBy[r.playbookUuid].t)) lastBy[r.playbookUuid] = { t: t, status: r.status }; });
+        var names = {};
+        targets.forEach(function (pb) { names[pb.uuid] = pb.name; });
+        D.schedules = res[1].filter(function (e) { return e && e.enabled && e.task === "workflow.tasks.periodic_task" && e.crontab; }).map(function (e) {
+          var uuid = pcp.uuidOfIri(e.kwargs && e.kwargs.wf_iri);
+          return { uuid: uuid, name: e.name || names[uuid] || "", playbook: names[uuid] || null,
+            next: pcp.nextFire(e.crontab, Date.now()), last: lastBy[uuid] || null };
+        }).filter(function (e) { return e.playbook; });
+        D.checkedAt = Date.now();
+        D.error = null;
+      }).catch(function (e) { D.error = describe(e); }).finally(function () { D.busy = false; });
+    };
+    $scope.dashDays = function (n) { $scope.dash.days = n; return $scope.loadDash(); };
+    $scope.dashBarTitle = function (b) { return b.date + ": " + b.total + " runs (" + b.ok + " succeeded, " + b.bad + " failed, " + b.waiting + " waiting)"; };
+    $scope.dashSpark = function (key) { return $scope.dash.stats ? pcp.sparkPoints($scope.dash.stats.spark[key], 90, 26) : ""; };
+    $scope.dashRing = function () { return pcp.ringDash($scope.wizardPct() / 100, 42); };
+    $scope.dashHeat = function (n) { var m = $scope.dash.stats ? $scope.dash.stats.heat.max : 0; return n && m ? Math.max(0.15, n / m) : 0; };
+    $scope.dashTime = function (ms) { return ms ? pcp.relativeTime(ms) : ""; };
+    $scope.dashDuration = function (ms) { return pcp.formatDuration(ms) || "n/a"; };
+    $scope.dashFuture = function (ms) {
+      if (!ms) return "none in 7 days";
+      var m = Math.max(1, Math.round((ms - Date.now()) / 60000));
+      if (m < 60) return "in " + m + "m";
+      return m < 1440 ? "in " + Math.round(m / 60) + "h" : "in " + Math.round(m / 1440) + "d";
     };
 
     // ------------------------------------------------------------- overview
@@ -1313,7 +1375,7 @@
         openFailingGroups();
         gateSetup();
         R.cheapAt = Date.now();
-        if ($scope.isPanel("overview")) $scope.loadOverview();
+        if ($scope.isPanel("overview")) { $scope.loadOverview(); $scope.loadDash(); }
         if (R.useCases.length) adoptUseCasePlaybooks().catch(function () { /* the collection's own playbooks still show */ });
         R.loading = false;
         return runSlow(o).then(function () { openFailingGroups(); gateSetup(); });
@@ -2102,10 +2164,11 @@
     // ------------------------------------------------------------ live refresh
     // Inputs and Runs update by themselves while their tab is showing and the page is visible, so there is no
     // refresh button to remember. Each load stamps checkedAt; the tab shows how fresh it is.
-    var LIVE_MS = { inputs: 10000, runs: 20000 };
+    var LIVE_MS = { inputs: 10000, runs: 20000, dash: 60000 };
     var liveTimer = null;
     function liveTick() {
       var p = $scope.active;
+      if (p === "overview" && $scope.booted && !($window.document && $window.document.hidden) && !$scope.dash.busy && Date.now() - ($scope.dash.checkedAt || 0) >= LIVE_MS.dash) $scope.loadDash();
       var every = LIVE_MS[p];
       var hidden = $window.document && $window.document.hidden;
       if (every && $scope.booted && !hidden && $scope.playbooks.length && !$scope[p].busy) {
@@ -2119,6 +2182,7 @@
 
     // ------------------------------------------------------------ boot
     $scope.$watch("active", function (p) {
+      if (p === "overview" && $scope.playbooks.length && Date.now() - ($scope.dash.checkedAt || 0) > 15000) $scope.loadDash();
       if (p === "runs" && $scope.playbooks.length && (!$scope.runs.rows.length || Date.now() - ($scope.runs.checkedAt || 0) > 5000)) $scope.loadRuns();
       if (p === "records" && !$scope.records.rows.length && $scope.playbooks.length) $scope.loadRecords();
       if (p === "inputs" && $scope.playbooks.length && (!$scope.inputs.rows.length || Date.now() - ($scope.inputs.checkedAt || 0) > 5000)) $scope.loadInputs();

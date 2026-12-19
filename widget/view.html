@@ -455,6 +455,41 @@
 .pcp-widget .pcp-uc-list { margin: 0; padding-left: 18px; font-size: 13px; color: var(--text); }
 .pcp-widget .pcp-uc-list li { margin-bottom: 4px; }
 .pcp-widget .pcp-btn.ghost[disabled] { opacity: .5; }
+
+/* Overview dashboard blocks */
+.pcp-widget .pcp-dash { margin-bottom: 14px; }
+.pcp-widget .pcp-dash-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.pcp-widget .pcp-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.pcp-widget .pcp-seg-b { background: transparent; color: inherit; border: 0; padding: 4px 12px; font-size: 12px; cursor: pointer; }
+.pcp-widget .pcp-seg-b.on { background: var(--accent-dim); color: var(--accent-text); font-weight: 600; }
+.pcp-widget .pcp-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.pcp-widget .pcp-kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; position: relative; }
+.pcp-widget .pcp-kpi-l { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; opacity: .65; }
+.pcp-widget .pcp-kpi-n { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.pcp-widget .pcp-kpi-n.ok { color: var(--ok-text); } .pcp-widget .pcp-kpi-n.warn { color: var(--warn); } .pcp-widget .pcp-kpi-n.bad { color: var(--bad-text); }
+.pcp-widget .pcp-kpi-s { font-size: 11px; opacity: .65; }
+.pcp-widget .pcp-spark { position: absolute; right: 12px; top: 14px; width: 90px; height: 26px; }
+.pcp-widget .pcp-dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.pcp-widget .pcp-dash-wide { grid-column: 1 / -1; }
+.pcp-widget .pcp-dash-card { margin-bottom: 0; padding: 12px 14px; }
+.pcp-widget .pcp-dash-card .pcp-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.pcp-widget .pcp-chart { width: 100%; height: auto; max-height: 230px; display: block; }
+.pcp-widget .pcp-axis { stroke: var(--border); stroke-width: 1; } .pcp-widget .pcp-axis-t { font-size: 13px; fill: currentColor; opacity: .6; }
+.pcp-widget .pcp-seg-ok { fill: var(--ok); } .pcp-widget .pcp-seg-bad { fill: var(--bad); } .pcp-widget .pcp-seg-waiting { fill: var(--warn); } .pcp-widget .pcp-seg-other { fill: var(--info); opacity: .7; }
+.pcp-widget .pcp-legend { font-size: 11px; opacity: .8; } .pcp-widget .pcp-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 4px 0 10px; }
+.pcp-widget .pcp-legend i.ok { background: var(--ok); } .pcp-widget .pcp-legend i.bad { background: var(--bad); } .pcp-widget .pcp-legend i.waiting { background: var(--warn); } .pcp-widget .pcp-legend i.other { background: var(--info); }
+.pcp-widget .pcp-ring-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pcp-widget .pcp-ring { width: 120px; height: 120px; } .pcp-widget .pcp-ring-bg { fill: none; stroke: var(--border); stroke-width: 9; }
+.pcp-widget .pcp-ring-fg { fill: none; stroke: var(--accent); stroke-width: 9; stroke-linecap: round; } .pcp-widget .pcp-ring-t { font-size: 20px; font-weight: 650; fill: currentColor; }
+.pcp-widget .pcp-att-h { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; opacity: .6; margin: 8px 0 4px; }
+.pcp-widget .pcp-att-row, .pcp-widget .pcp-feed-row, .pcp-widget .pcp-sched-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 13px; }
+.pcp-widget .pcp-att-row .pcp-small, .pcp-widget .pcp-feed-row .pcp-small, .pcp-widget .pcp-sched-row .pcp-small, .pcp-widget .pcp-att-row .pcp-badge { white-space: nowrap; flex: none; }
+.pcp-widget .pcp-att-n { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pcp-widget .pcp-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border); flex: none; display: inline-block; margin-right: 4px; }
+.pcp-widget .pcp-dot.ok { background: var(--ok); } .pcp-widget .pcp-dot.bad { background: var(--bad); } .pcp-widget .pcp-dot.warn { background: var(--warn); } .pcp-widget .pcp-dot.info { background: var(--info); }
+.pcp-widget .pcp-heat-row { display: grid; grid-template-columns: minmax(120px, 1.6fr) repeat(14, 1fr); gap: 4px; align-items: center; padding: 2px 0; font-size: 12px; }
+.pcp-widget .pcp-heat-head { opacity: .6; font-size: 11px; } .pcp-widget .pcp-heat-c { text-align: center; }
+.pcp-widget .pcp-heat-cell { display: block; height: 16px; border-radius: 3px; background: var(--accent); } .pcp-widget .pcp-heat-cell.none { background: var(--wash-lo); opacity: 1 !important; }
 </style>
 
 <div class="pcp-widget pcp-tabs-{{ look.tabs }} pcp-wiz-{{ look.wizard }} {{ viewClassString() }}" data-testid="pcp-root">
@@ -820,6 +855,92 @@
 
   <!-- OVERVIEW: what each chosen use case shows once it is set up, from the declaration -->
   <div data-ng-if="isPanel('overview')" data-testid="pcp-panel-overview">
+    <div class="pcp-dash" data-ng-if="dashBlocks.length" data-testid="pcp-dash">
+      <div class="pcp-dash-bar">
+        <div class="pcp-seg" role="group" aria-label="Period">
+          <button type="button" class="pcp-seg-b" data-ng-class="{on: dash.days === d}" data-ng-repeat="d in [7, 14]" data-ng-click="dashDays(d)" data-testid="pcp-dash-days-{{ d }}">{{ d }} days</button>
+        </div>
+        <span class="pcp-live" data-testid="pcp-dash-live"><span class="pcp-live-dot" data-ng-class="{on: !dash.busy}"></span>{{ dash.busy ? 'Updating...' : (dash.checkedAt ? 'Updated ' + dashTime(dash.checkedAt) : '') }}</span>
+      </div>
+      <div class="pcp-empty" data-ng-if="dash.error" data-testid="pcp-dash-error">Could not load run data: {{ dash.error }}</div>
+      <div class="pcp-empty" data-ng-if="!dash.stats && !dash.error" data-testid="pcp-dash-loading">Loading run data...</div>
+      <div data-ng-if="dash.stats">
+        <div class="pcp-kpis" data-ng-if="dashHas('kpis')" data-testid="pcp-dash-kpis">
+          <div class="pcp-kpi"><div class="pcp-kpi-l">Runs</div><div class="pcp-kpi-n" data-testid="pcp-kpi-runs">{{ dash.stats.kpi.total }}</div>
+            <svg class="pcp-spark" viewBox="0 0 90 26" aria-hidden="true"><polyline fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round" data-ng-attr-points="{{ dashSpark('runs') }}" /></svg>
+            <div class="pcp-kpi-s">{{ dash.stats.kpi.today }} today</div></div>
+          <div class="pcp-kpi"><div class="pcp-kpi-l">Success rate</div>
+            <div class="pcp-kpi-n" data-ng-class="dash.stats.kpi.rate === null ? '' : (dash.stats.kpi.rate >= 95 ? 'ok' : (dash.stats.kpi.rate >= 80 ? 'warn' : 'bad'))" data-testid="pcp-kpi-rate">{{ dash.stats.kpi.rate === null ? 'n/a' : dash.stats.kpi.rate + '%' }}</div>
+            <svg class="pcp-spark" viewBox="0 0 90 26" aria-hidden="true"><polyline fill="none" stroke="var(--ok)" stroke-width="1.8" stroke-linejoin="round" data-ng-attr-points="{{ dashSpark('rate') }}" /></svg>
+            <div class="pcp-kpi-s">{{ dash.stats.kpi.ok }} ok, {{ dash.stats.kpi.bad }} failed</div></div>
+          <div class="pcp-kpi"><div class="pcp-kpi-l">Failed</div><div class="pcp-kpi-n" data-ng-class="{bad: dash.stats.kpi.bad}" data-testid="pcp-kpi-failed">{{ dash.stats.kpi.bad }}</div>
+            <svg class="pcp-spark" viewBox="0 0 90 26" aria-hidden="true"><polyline fill="none" stroke="var(--bad)" stroke-width="1.8" stroke-linejoin="round" data-ng-attr-points="{{ dashSpark('failed') }}" /></svg>
+            <div class="pcp-kpi-s">last {{ dash.days }} days</div></div>
+          <div class="pcp-kpi"><div class="pcp-kpi-l">Typical duration</div><div class="pcp-kpi-n" data-testid="pcp-kpi-median">{{ dashDuration(dash.stats.kpi.medianMs) }}</div>
+            <div class="pcp-kpi-s">median of successful runs</div></div>
+          <div class="pcp-kpi"><div class="pcp-kpi-l">Waiting on a person</div><div class="pcp-kpi-n" data-ng-class="{warn: dash.stats.kpi.waiting}" data-testid="pcp-kpi-waiting">{{ dash.stats.kpi.waiting }}</div>
+            <div class="pcp-kpi-s">runs awaiting input</div></div>
+        </div>
+        <div class="pcp-dash-grid">
+          <div class="pcp-card pcp-dash-card pcp-dash-wide" data-ng-if="dashHas('outcomes')" data-testid="pcp-dash-outcomes">
+            <div class="pcp-card-head"><strong>Run outcomes by day</strong>
+              <span class="pcp-legend"><i class="ok"></i>Succeeded <i class="bad"></i>Failed <i class="waiting"></i>Waiting <i class="other"></i>Other</span></div>
+            <div class="pcp-empty" data-ng-if="!dash.stats.kpi.total">No runs in the last {{ dash.days }} days.</div>
+            <svg class="pcp-chart" viewBox="0 0 1000 170" data-ng-if="dash.stats.kpi.total" role="img" aria-label="Runs per day by outcome">
+              <line x1="0" y1="150" x2="1000" y2="150" class="pcp-axis" />
+              <g data-ng-repeat="b in dash.bars" data-testid="pcp-bar-{{ $index }}"><title>{{ dashBarTitle(b) }}</title>
+                <rect data-ng-repeat="r in b.segs" data-ng-attr-x="{{ r.x }}" data-ng-attr-y="{{ r.y }}" data-ng-attr-width="{{ r.w }}" data-ng-attr-height="{{ r.h }}" rx="2" data-ng-class="'pcp-seg-' + r.cls" />
+                <text data-ng-attr-x="{{ b.cx }}" y="166" text-anchor="middle" class="pcp-axis-t">{{ b.label }}</text></g>
+            </svg>
+          </div>
+          <div class="pcp-card pcp-dash-card" data-ng-if="dashHas('ring')" data-testid="pcp-dash-ring">
+            <div class="pcp-card-head"><strong>Setup progress</strong></div>
+            <div class="pcp-ring-wrap">
+              <svg viewBox="0 0 100 100" class="pcp-ring" role="img" aria-label="Setup progress"><circle cx="50" cy="50" r="42" class="pcp-ring-bg" /><circle cx="50" cy="50" r="42" class="pcp-ring-fg" data-ng-attr-stroke-dasharray="{{ dashRing() }}" transform="rotate(-90 50 50)" /><text x="50" y="56" text-anchor="middle" class="pcp-ring-t" data-testid="pcp-ring-pct">{{ wizardPct() }}%</text></svg>
+              <div class="pcp-small" data-testid="pcp-ring-note">{{ wizardOpenItems().length ? 'Next: ' + wizardOpenItems()[0].label : 'Every check passes' }}</div>
+            </div>
+          </div>
+          <div class="pcp-card pcp-dash-card" data-ng-if="dashHas('attention')" data-testid="pcp-dash-attention">
+            <div class="pcp-card-head"><strong>Needs attention</strong></div>
+            <div class="pcp-att">
+              <div class="pcp-att-h">Failing most</div>
+              <div class="pcp-small" data-ng-if="!dash.stats.failing.length">No failures in the last {{ dash.days }} days.</div>
+              <div class="pcp-att-row" data-ng-repeat="f in dash.stats.failing" data-testid="pcp-failing-{{ $index }}"><span class="pcp-att-n">{{ f.name }}</span><span class="pcp-badge pcp-badge-bad">{{ f.bad }} of {{ f.total }}</span></div>
+              <div class="pcp-att-h">Slowest (median)</div>
+              <div class="pcp-att-row" data-ng-repeat="f in dash.stats.slowest.slice(0, 3)" data-testid="pcp-slowest-{{ $index }}"><span class="pcp-att-n">{{ f.name }}</span><span class="pcp-small">{{ dashDuration(f.ms) }}</span></div>
+              <div class="pcp-att-h">Oldest waiting approval</div>
+              <div class="pcp-att-row" data-ng-if="dash.stats.oldestWaiting" data-testid="pcp-oldest-waiting"><span class="pcp-att-n">{{ dash.stats.oldestWaiting.name }}</span><span class="pcp-badge pcp-badge-warn">{{ dashTime(dash.stats.oldestWaiting.at) }}</span></div>
+              <div class="pcp-small" data-ng-if="!dash.stats.oldestWaiting">Nothing waiting.</div>
+            </div>
+          </div>
+          <div class="pcp-card pcp-dash-card" data-ng-if="dashHas('feed')" data-testid="pcp-dash-feed">
+            <div class="pcp-card-head"><strong>Recent runs</strong></div>
+            <div class="pcp-small" data-ng-if="!dash.stats.feed.length">No runs yet.</div>
+            <div class="pcp-feed-row" data-ng-repeat="r in dash.stats.feed" data-testid="pcp-feed-{{ $index }}">
+              <span class="pcp-dot" data-ng-class="tone(r.status)"></span><span class="pcp-att-n">{{ r.name }}</span><span class="pcp-small">{{ dashTime(r.created) }}</span>
+            </div>
+          </div>
+          <div class="pcp-card pcp-dash-card" data-ng-if="dashHas('schedules')" data-testid="pcp-dash-schedules">
+            <div class="pcp-card-head"><strong>Schedules</strong></div>
+            <div class="pcp-small" data-ng-if="!dash.schedules.length">No active schedules for these playbooks.</div>
+            <div class="pcp-sched-row" data-ng-repeat="s in dash.schedules" data-testid="pcp-sched-{{ $index }}">
+              <span class="pcp-att-n">{{ s.playbook }}</span>
+              <span class="pcp-small">next {{ dashFuture(s.next) }}</span>
+              <span class="pcp-small" data-ng-if="s.last"><span class="pcp-dot" data-ng-class="tone(s.last.status)"></span>last {{ dashTime(s.last.t) }}</span>
+            </div>
+          </div>
+          <div class="pcp-card pcp-dash-card pcp-dash-wide" data-ng-if="dashHas('heatmap')" data-testid="pcp-dash-heatmap">
+            <div class="pcp-card-head"><strong>Playbook activity</strong><span class="pcp-small">runs per day</span></div>
+            <div class="pcp-small" data-ng-if="!dash.stats.heat.rows.length">No runs in the last {{ dash.days }} days.</div>
+            <div class="pcp-heat" data-ng-if="dash.stats.heat.rows.length">
+              <div class="pcp-heat-row pcp-heat-head" data-ng-style="{'grid-template-columns': 'minmax(160px, 1.6fr) repeat(' + dash.stats.heat.days.length + ', 1fr)'}"><span></span><span class="pcp-heat-c" data-ng-repeat="d in dash.stats.heat.days">{{ d.label }}</span></div>
+              <div class="pcp-heat-row" data-ng-style="{'grid-template-columns': 'minmax(160px, 1.6fr) repeat(' + dash.stats.heat.days.length + ', 1fr)'}" data-ng-repeat="h in dash.stats.heat.rows" data-testid="pcp-heat-{{ $index }}"><span class="pcp-att-n">{{ h.name }}</span>
+                <span class="pcp-heat-c" data-ng-repeat="n in h.cells track by $index"><i class="pcp-heat-cell" data-ng-style="{opacity: dashHeat(n)}" data-ng-class="{none: !n}" title="{{ n }} runs"></i></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
     <div class="pcp-card" data-ng-repeat="u in overviewCards()" data-testid="pcp-overview-{{ u.id }}">
       <div class="pcp-card-head">
         <h3 class="pcp-card-title">{{ u.label }}</h3>

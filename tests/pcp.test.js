@@ -1146,3 +1146,39 @@ describe("healthVerdict wording", () => {
   });
 });
 });
+
+describe("dashboard stats", () => {
+  const now = Date.parse("2026-12-19T12:00:00");
+  const run = (name, status, hoursAgo, ms) => ({ name, status, created: new Date(now - hoursAgo * 3600000).toISOString(), durationMs: ms });
+  const stats = pcp.dashboardStats([
+    run("a", "finished", 1, 2000), run("a", "finished", 2, 4000), run("a", "failed", 3, 100),
+    run("b", "awaiting", 30, null), run("b", "failed", 50, 10), run("old", "finished", 24 * 20, 1)
+  ], { days: 7, now });
+  test("counts, rate and median skip runs outside the window", () => {
+    expect(stats.kpi.total).toBe(5);
+    expect(stats.kpi.ok).toBe(2);
+    expect(stats.kpi.bad).toBe(2);
+    expect(stats.kpi.waiting).toBe(1);
+    expect(stats.kpi.rate).toBe(50);
+    expect(stats.kpi.medianMs).toBe(3000);
+    expect(stats.days).toHaveLength(7);
+  });
+  test("failing, slowest and oldest waiting", () => {
+    expect(stats.failing[0].name).toBe("a");
+    expect(stats.slowest[0]).toEqual({ name: "a", ms: 3000, runs: 2 });
+    expect(stats.oldestWaiting.name).toBe("b");
+  });
+  test("chart bars, sparkline and ring are drawable", () => {
+    const bars = pcp.chartBars(stats, 560, 150);
+    expect(bars).toHaveLength(7);
+    expect(bars[6].segs.map((s) => s.cls)).toEqual(["ok", "bad"]);
+    expect(pcp.sparkPoints([1, 3, 2], 90, 26).split(" ")).toHaveLength(3);
+    expect(pcp.sparkPoints([1], 90, 26)).toBe("");
+    expect(pcp.ringDash(0.5, 42).split(" ")[0]).toBe(String(Math.round(Math.PI * 42 * 10) / 10));
+  });
+  test("nextFire finds the next matching minute", () => {
+    const n = pcp.nextFire({ minute: "*/5", hour: "*", day_of_month: "*", month_of_year: "*", day_of_week: "*" }, Date.UTC(2026, 11, 19, 12, 1));
+    expect(new Date(n).getUTCMinutes()).toBe(5);
+    expect(pcp.nextFire(null, 0)).toBeNull();
+  });
+});

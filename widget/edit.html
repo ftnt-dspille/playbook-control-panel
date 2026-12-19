@@ -106,6 +106,14 @@
       </div>
     </div>
     <div class="pcp-field">
+      <label>Overview charts</label>
+      <div class="pcp-check" data-ng-repeat="b in dashBlockOptions">
+        <label>
+          <input type="checkbox" data-testid="pcp-cfg-dash-{{ b.id }}" data-ng-checked="dashOn(b.id)" data-ng-click="dashToggle(b.id)" /> {{ b.label }}
+        </label>
+      </div>
+    </div>
+    <div class="pcp-field">
       <label for="pcp-cfg-tabstyle">Tab style</label>
       <select id="pcp-cfg-tabstyle" data-testid="pcp-cfg-tabstyle" data-ng-model="config.tabStyle" data-ng-options="o.id as o.label for o in tabStyles"></select>
     </div>

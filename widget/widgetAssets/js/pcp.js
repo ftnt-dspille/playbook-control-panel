@@ -427,6 +427,136 @@
     return out;
   }
 
+
+  // ---------------------------------------------------------- dashboard blocks
+  // Everything the Overview charts show is computed here from run rows (normalizeRun), so the
+  // view only draws. Days are local calendar days, oldest first.
+  function dayKey(ms) {
+    var d = new Date(ms);
+    return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+  }
+  function median(list) {
+    var a = list.filter(function (x) { return x !== null && x !== undefined && !isNaN(x); }).sort(function (x, y) { return x - y; });
+    if (!a.length) return null;
+    var m = Math.floor(a.length / 2);
+    return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+  }
+  function runBucket(status) {
+    var t = statusTone(status);
+    return t === "ok" ? "ok" : t === "bad" ? "bad" : t === "warn" ? "waiting" : "other";
+  }
+  function dashboardStats(runs, opts) {
+    var o = opts || {};
+    var days = o.days || 7;
+    var now = o.now || Date.now();
+    var buckets = [];
+    var index = {};
+    for (var i = days - 1; i >= 0; i--) {
+      var ms = now - i * 86400000;
+      var d = new Date(ms);
+      var b = { key: dayKey(ms), label: d.toLocaleDateString(undefined, { weekday: "short" }), date: d.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+        ok: 0, bad: 0, waiting: 0, other: 0, total: 0, durations: [] };
+      index[b.key] = b;
+      buckets.push(b);
+    }
+    var per = {};
+    var kept = [];
+    var oldest = null;
+    (runs || []).forEach(function (r) {
+      var at = Date.parse(r.created || r.modified || "");
+      if (isNaN(at)) return;
+      var b = index[dayKey(at)];
+      if (!b) return;
+      kept.push(r);
+      var k = runBucket(r.status);
+      b[k] += 1;
+      b.total += 1;
+      if (r.durationMs !== null && r.durationMs !== undefined && k === "ok") b.durations.push(r.durationMs);
+      if (k === "waiting" && (!oldest || at < oldest.at)) oldest = { name: r.name || "(unnamed)", at: at };
+      var name = r.name || "(unnamed)";
+      var pb = per[name] || (per[name] = { name: name, total: 0, bad: 0, ok: 0, durations: [], last: null, lastStatus: null, byDay: {} });
+      pb.total += 1;
+      if (k === "bad") pb.bad += 1;
+      if (k === "ok") { pb.ok += 1; if (r.durationMs !== null && r.durationMs !== undefined) pb.durations.push(r.durationMs); }
+      if (!pb.last || at > pb.last) { pb.last = at; pb.lastStatus = r.status; }
+      pb.byDay[b.key] = (pb.byDay[b.key] || 0) + 1;
+    });
+    var ok = 0, bad = 0, waiting = 0;
+    buckets.forEach(function (b) { ok += b.ok; bad += b.bad; waiting += b.waiting; });
+    var today = buckets[buckets.length - 1];
+    var list = Object.keys(per).map(function (k) { return per[k]; });
+    var maxDay = 0;
+    buckets.forEach(function (b) { if (b.total > maxDay) maxDay = b.total; });
+    var heatMax = 0;
+    list.forEach(function (pb) { Object.keys(pb.byDay).forEach(function (k) { if (pb.byDay[k] > heatMax) heatMax = pb.byDay[k]; }); });
+    return {
+      days: buckets,
+      maxDay: maxDay,
+      oldestWaiting: oldest,
+      kpi: { total: kept.length, ok: ok, bad: bad, waiting: waiting, today: today.total,
+        rate: ok + bad ? Math.round(ok * 1000 / (ok + bad)) / 10 : null,
+        medianMs: median(buckets.reduce(function (a, b) { return a.concat(b.durations); }, [])) },
+      failing: list.filter(function (pb) { return pb.bad > 0; }).sort(function (a, b) { return b.bad - a.bad || b.total - a.total; }).slice(0, 5)
+        .map(function (pb) { return { name: pb.name, bad: pb.bad, total: pb.total, last: pb.last }; }),
+      slowest: list.map(function (pb) { return { name: pb.name, ms: median(pb.durations), runs: pb.ok }; })
+        .filter(function (x) { return x.ms !== null; }).sort(function (a, b) { return b.ms - a.ms; }).slice(0, 5),
+      feed: kept.slice().sort(function (a, b) { return Date.parse(b.created || b.modified) - Date.parse(a.created || a.modified); }).slice(0, 12),
+      heat: { max: heatMax, days: buckets.map(function (b) { return { key: b.key, label: b.label }; }),
+        rows: list.sort(function (a, b) { return b.total - a.total; }).slice(0, 12).map(function (pb) {
+          return { name: pb.name, total: pb.total, cells: buckets.map(function (b) { return pb.byDay[b.key] || 0; }) };
+        }) },
+      spark: { runs: buckets.map(function (b) { return b.total; }), failed: buckets.map(function (b) { return b.bad; }),
+        rate: buckets.map(function (b) { return b.ok + b.bad ? b.ok / (b.ok + b.bad) : null; }) }
+    };
+  }
+  // Stacked bar rectangles for the outcomes chart, in a w x h box (bottom axis kept clear).
+  function chartBars(stats, w, h) {
+    var n = stats.days.length || 1;
+    var slot = w / n;
+    var bw = Math.max(6, Math.min(40, slot * 0.6));
+    var top = 6, bottom = 20;
+    var plot = h - top - bottom;
+    var max = Math.max(stats.maxDay, 1);
+    return stats.days.map(function (d, i) {
+      var x = i * slot + (slot - bw) / 2;
+      var y = h - bottom;
+      var segs = [];
+      [["ok", d.ok], ["waiting", d.waiting], ["other", d.other], ["bad", d.bad]].forEach(function (kv) {
+        if (!kv[1]) return;
+        var sh = Math.max(2, plot * kv[1] / max);
+        y -= sh;
+        segs.push({ cls: kv[0], x: x, y: y, w: bw, h: sh, n: kv[1] });
+      });
+      return { label: d.label, date: d.date, total: d.total, cx: x + bw / 2, segs: segs, ok: d.ok, bad: d.bad, waiting: d.waiting };
+    });
+  }
+  // "x,y x,y" points of a sparkline; null values break nothing (they are skipped).
+  function sparkPoints(values, w, h) {
+    var v = (values || []).map(function (x) { return x === null || x === undefined ? null : x; });
+    var nums = v.filter(function (x) { return x !== null; });
+    if (nums.length < 2) return "";
+    var lo = Math.min.apply(null, nums), hi = Math.max.apply(null, nums);
+    var span = hi - lo || 1;
+    var step = w / Math.max(v.length - 1, 1);
+    var pts = [];
+    v.forEach(function (x, i) { if (x !== null) pts.push((Math.round(i * step * 10) / 10) + "," + (Math.round((h - 2 - (x - lo) / span * (h - 4)) * 10) / 10)); });
+    return pts.join(" ");
+  }
+  // stroke-dasharray of a progress ring of radius r.
+  function ringDash(frac, r) {
+    var c = 2 * Math.PI * r;
+    var f = Math.max(0, Math.min(1, frac || 0));
+    return (Math.round(c * f * 10) / 10) + " " + (Math.round(c * 10) / 10);
+  }
+  // The next minute (epoch ms) a crontab fires after `from`, scanning up to `horizonDays`; null if none.
+  function nextFire(cron, from, horizonDays) {
+    if (!cron) return null;
+    var start = Math.floor(from / 60000) * 60000 + 60000;
+    var end = start + (horizonDays || 7) * 1440 * 60000;
+    for (var t = start; t < end; t += 60000) if (firesAt(cron, t)) return t;
+    return null;
+  }
+
   function triggerKind(stepTypeName, parentWf) {
     if (parentWf && parentWf !== "None") return "referenced";
     return TRIGGER_KIND[stepTypeName] || stepTypeName || "unknown";
@@ -2127,6 +2257,11 @@
     resolveTrigger: resolveTrigger,
     runTriggerLabel: runTriggerLabel,
     scheduleFor: scheduleFor,
+    dashboardStats: dashboardStats,
+    chartBars: chartBars,
+    sparkPoints: sparkPoints,
+    ringDash: ringDash,
+    nextFire: nextFire,
     triggerLabel: triggerLabel,
     formatDuration: formatDuration,
     spanFromSteps: spanFromSteps,
