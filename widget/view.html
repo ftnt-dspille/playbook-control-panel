@@ -169,6 +169,19 @@
 .pcp-widget .pcp-action { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px; }
 .pcp-widget .pcp-action-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
 .pcp-widget .pcp-action-head strong { font-size: 14px; font-weight: 600; }
+.pcp-widget .pcp-action-head { flex-wrap: wrap; margin-bottom: 6px; }
+.pcp-widget .pcp-action-kind { white-space: nowrap; }
+.pcp-widget .pcp-action-desc { margin: 0 0 4px; font-size: 12.5px; line-height: 1.5; color: var(--text-dim); white-space: pre-line; }
+.pcp-widget .pcp-action-desc.is-clamped { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pcp-widget .pcp-link { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; color: var(--accent-text); cursor: pointer; }
+.pcp-widget .pcp-link:hover { text-decoration: underline; }
+.pcp-widget .pcp-action-facts { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 8px 0 0; font-size: 12px; }
+.pcp-widget .pcp-action-facts dt { color: var(--text-faint); }
+.pcp-widget .pcp-action-facts dd { margin: 0; color: var(--text); }
+.pcp-widget .pcp-action-foot { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 12px; }
+.pcp-widget .pcp-action-links { display: inline-flex; gap: 12px; }
+.pcp-widget.pcp-v-actions-compact .pcp-action-desc.is-clamped { display: none; }
+.pcp-widget.pcp-v-actions-compact .pcp-action-foot { margin-top: 6px; }
 .pcp-widget .pcp-open { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-top: 14px; }
 .pcp-widget .pcp-subhead { display: flex; justify-content: space-between; align-items: center; font-size: 14px; font-weight: 600; margin: 0 0 10px; }
 .pcp-widget .pcp-section-note { font-size: 12px; color: var(--text-faint); margin-bottom: 12px; }
@@ -934,12 +947,19 @@
     <div class="pcp-note" data-ng-if="!actions.rows.length" data-testid="pcp-no-actions">
       No active manual playbooks in this collection.
     </div>
-    <div class="pcp-action" data-ng-repeat="a in actions.rows" data-testid="pcp-action-{{ a.uuid }}">
+    <div class="pcp-action" data-ng-repeat="a in actions.rows" data-ng-class="{'is-open': a.open}" data-testid="pcp-action-{{ a.uuid }}">
       <div class="pcp-action-head">
         <strong>{{ a.name }}</strong>
-        <button type="button" class="pcp-btn primary" data-ng-click="runAction(a)"
-                data-ng-disabled="actionBlocked(a)" data-testid="pcp-run-{{ a.uuid }}">Run</button>
+        <span class="pcp-action-kind pcp-small">Manual<span data-ng-if="a.module"> · {{ a.module }}</span></span>
       </div>
+      <p class="pcp-action-desc" data-ng-class="{'is-clamped': !a.open}" data-testid="pcp-action-desc-{{ a.uuid }}">{{ a.description || 'No description. Add one in the playbook designer.' }}</p>
+      <button type="button" class="pcp-link" data-ng-if="actionLong(a) || a.fields.length" data-ng-click="actionToggle(a)"
+              data-ng-attr-aria-expanded="{{ a.open ? 'true' : 'false' }}" data-testid="pcp-action-more-{{ a.uuid }}">{{ a.open ? 'Less' : 'More details' }}</button>
+      <dl class="pcp-action-facts" data-ng-if="a.open" data-testid="pcp-action-facts-{{ a.uuid }}">
+        <dt>Collection</dt><dd>{{ collection.name || 'This collection' }}</dd>
+        <dt>Runs on</dt><dd>{{ a.module ? a.module + ' records you pick' : 'Nothing: it starts on its own' }}</dd>
+        <dt>Inputs</dt><dd>{{ a.fields.length ? a.fields.length + ' (' + actionRequired(a) + ' required)' : 'None' }}</dd>
+      </dl>
       <!-- Start-form fields: the playbook's own parameter definitions, rendered by the platform's
            field (choices -> select, ipv4 -> IP field, defaults prefilled). Required ones block Run. -->
       <div class="pcp-fields" data-ng-if="a.fields.length">
@@ -954,6 +974,14 @@
                data-testid="pcp-start-{{ a.uuid }}-{{ f.name }}"></div>
           <div class="pcp-error-text" data-ng-if="a.errors[f.name]" data-testid="pcp-start-error-{{ a.uuid }}-{{ f.name }}">{{ a.errors[f.name] }}</div>
         </div>
+      </div>
+      <div class="pcp-action-foot">
+        <button type="button" class="pcp-btn primary" data-ng-click="runAction(a)"
+                data-ng-disabled="actionBlocked(a)" data-testid="pcp-run-{{ a.uuid }}">Run</button>
+        <span class="pcp-action-links">
+          <button type="button" class="pcp-link" data-ng-click="openPlaybook(a)" data-testid="pcp-open-playbook-{{ a.uuid }}">Open playbook</button>
+          <button type="button" class="pcp-link" data-ng-click="openCollection()" data-testid="pcp-open-collection-{{ a.uuid }}">Open collection</button>
+        </span>
       </div>
       <div class="pcp-result" data-ng-if="actions.last[a.uuid]" data-ng-class="actions.last[a.uuid].ok ? 'pcp-ok' : 'pcp-bad'"
            data-testid="pcp-run-result-{{ a.uuid }}">{{ actions.last[a.uuid].message }}</div>

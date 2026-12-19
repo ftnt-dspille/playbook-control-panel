@@ -205,6 +205,7 @@
           return {
             uuid: w.uuid || pcp.uuidOfIri(w["@id"]),
             name: w.name,
+            description: w.description || "",
             active: !!w.isActive,
             triggerStep: w.triggerStep || null,
             kind: null,
@@ -449,12 +450,26 @@
       $scope.actions.rows = scoped().filter(function (p) { return p.active && p.kind === "manual"; }).map(function (p) {
         var fields = pcp.actionFieldSpecs((p.triggerArgs && p.triggerArgs.inputVariables) || []);
         fields.forEach(function (f) { f.value = pcp.actionDefault(f); });
-        var row = { uuid: p.uuid, name: p.name, module: (p.triggerArgs && p.triggerArgs.resources && p.triggerArgs.resources[0]) || null, fields: fields, errors: {} };
+        var row = { uuid: p.uuid, name: p.name, description: p.description || "", open: false, module: (p.triggerArgs && p.triggerArgs.resources && p.triggerArgs.resources[0]) || null, fields: fields, errors: {} };
         row.errors = pcp.actionErrors(fields, actionValues(row));
         fillPicklists(fields);
         return row;
       });
     }
+    // Actions card: expandable description and links into the designer.
+    $scope.actionLong = function (a) { return !!a.description && (a.description.length > 110 || a.description.indexOf("\n") >= 0); };
+    $scope.actionToggle = function (a) { a.open = !a.open; };
+    $scope.actionRequired = function (a) { return (a.fields || []).filter(function (f) { return f.required; }).length; };
+    function goTo(path) {
+      var loc = $injector.has("$location") ? $injector.get("$location") : null;
+      if (loc) loc.url(path); else $window.location.href = path;
+    }
+    $scope.openPlaybook = function (a) { goTo("/playbooks/" + a.uuid); };
+    $scope.openCollection = function () {
+      var c = $scope.collection;
+      var id = c && typeof c === "object" ? c.uuid : c;
+      if (id) goTo("/playbooks/collections/" + id);
+    };
     // Picklist parameters: fetch each named list once and show its values as the options.
     var picklistCache = {};
     function picklistValues(name) {

@@ -33,7 +33,7 @@ function makePlatform(opts) {
   const routes = [
     ["GET", "/api/3/actors/current", () => ({ "@id": "/api/3/people/p1", username: "tester" })],
     ["GET", "/api/3/workflows", () => ({ "hydra:member": [
-      { uuid: PB_A, name: "Alpha", isActive: true, triggerStep: "/api/3/workflow_steps/" + TRG_A },
+      { uuid: PB_A, name: "Alpha", description: "Runs the alpha job.", isActive: true, triggerStep: "/api/3/workflow_steps/" + TRG_A },
       { uuid: PB_B, name: "Beta", isActive: true, triggerStep: "/api/3/workflow_steps/" + TRG_B }] })],
     ["GET", "/api/3/workflow_steps/" + TRG_A, () => trig("cybersponse.action", o.triggerArgsA)],
     ["GET", "/api/3/workflow_steps/" + TRG_B, () => trig("cybersponse.post_create")],
@@ -114,6 +114,20 @@ describe("playbook control panel controller", () => {
     expect(s.settings.fields.find((f) => f.name === "now").readOnly).toBe(true);
     // Only the manual playbook is an action.
     expect(s.actions.rows.map((a) => a.name)).toEqual(["Alpha"]);
+  });
+
+  test("an action card carries the playbook description, expands, and counts its inputs", () => {
+    const ctx = setup(makePlatform(), true);
+    settle(ctx);
+    const s = ctx.$scope;
+    const a = s.actions.rows[0];
+    expect(a.description).toBe("Runs the alpha job.");
+    expect(a.open).toBe(false);
+    expect(s.actionLong(a)).toBe(false);
+    s.actionToggle(a);
+    expect(a.open).toBe(true);
+    expect(s.actionLong({ description: "x".repeat(200), fields: [] })).toBe(true);
+    expect(s.actionRequired({ fields: [{ required: true }, { required: false }] })).toBe(1);
   });
 
   test("save PUTs only arguments on each Configuration step that holds the changed var and reads back", () => {
