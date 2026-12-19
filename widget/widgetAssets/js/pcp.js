@@ -417,6 +417,23 @@
   }
 
   // Enabled periodic tasks that run a playbook, keyed by the playbook uuid.
+  // The collections a widget covers: cfg.collections (a list) or the older single cfg.collection.
+  // Each entry is {uuid, name}; a bare uuid string is accepted; duplicates are dropped.
+  function collectionList(cfg) {
+    var raw = cfg && Array.isArray(cfg.collections) && cfg.collections.length ? cfg.collections : (cfg && cfg.collection ? [cfg.collection] : []);
+    var seen = {}, out = [];
+    raw.forEach(function (c) {
+      var o = typeof c === "string" ? { uuid: c, name: "" } : c;
+      if (!o || !o.uuid || seen[o.uuid]) return;
+      seen[o.uuid] = true; out.push({ uuid: o.uuid, name: o.name || "" });
+    });
+    return out;
+  }
+  function collectionTitle(list) {
+    var names = (list || []).map(function (c) { return c.name; }).filter(Boolean);
+    return names.length > 2 ? names.length + " collections" : names.join(" + ");
+  }
+
   function scheduleFor(entries) {
     var out = {};
     (entries || []).forEach(function (e) {
@@ -2266,6 +2283,8 @@
     resolveTrigger: resolveTrigger,
     runTriggerLabel: runTriggerLabel,
     scheduleFor: scheduleFor,
+    collectionList: collectionList,
+    collectionTitle: collectionTitle,
     dashboardStats: dashboardStats,
     chartBars: chartBars,
     sparkPoints: sparkPoints,

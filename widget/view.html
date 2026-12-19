@@ -504,7 +504,7 @@
 
 <div class="pcp-widget pcp-tabs-{{ look.tabs }} pcp-wiz-{{ look.wizard }} {{ viewClassString() }}" data-testid="pcp-root">
   <div class="pcp-header">
-    <div class="pcp-title"><span class="pcp-title-dot" aria-hidden="true"></span><span data-testid="pcp-title">{{ collection.name || 'Playbook Control Panel' }}</span></div>
+    <div class="pcp-title"><span class="pcp-title-dot" aria-hidden="true"></span><span data-testid="pcp-title">{{ collectionTitle || collection.name || 'Playbook Control Panel' }}</span></div>
     <div class="pcp-header-actions">
       <button type="button" class="pcp-btn" data-ng-if="look.picker" data-ng-click="look.open = !look.open" data-testid="pcp-look-toggle">Layout</button>
       <span class="pcp-meta" data-ng-if="booted !== false" data-testid="pcp-count">{{ playbooks.length + adopted.length }} playbook(s)</span>
@@ -1094,7 +1094,7 @@
       <button type="button" class="pcp-link" data-ng-click="actionToggle(a)"
               data-ng-attr-aria-expanded="{{ a.open ? 'true' : 'false' }}" data-testid="pcp-action-more-{{ $index }}">{{ a.open ? 'Less' : 'More details' }}</button>
       <dl class="pcp-action-facts" data-ng-if="a.open" data-testid="pcp-action-facts-{{ a.uuid }}">
-        <dt>Collection</dt><dd>{{ collection.name || 'This collection' }}</dd>
+        <dt>Collection</dt><dd>{{ collectionOf(a).name || 'This collection' }}</dd>
         <dt>Runs on</dt><dd>{{ a.module ? a.module + ' records you pick' : 'Nothing: it starts on its own' }}</dd>
         <dt>Inputs</dt><dd>{{ a.fields.length ? a.fields.length + ' (' + actionRequired(a) + ' required)' : 'None' }}</dd>
       </dl>
@@ -1118,7 +1118,7 @@
                 data-ng-disabled="actionBlocked(a)" data-testid="pcp-run-{{ a.uuid }}">Run</button>
         <span class="pcp-action-links">
           <button type="button" class="pcp-link" data-ng-click="openPlaybook(a)" data-testid="pcp-open-playbook-{{ a.uuid }}">Open playbook</button>
-          <button type="button" class="pcp-link" data-ng-click="openCollection()" data-testid="pcp-open-collection-{{ a.uuid }}">Open collection</button>
+          <button type="button" class="pcp-link" data-ng-click="openCollection(a)" data-testid="pcp-open-collection-{{ a.uuid }}">Open collection</button>
         </span>
       </div>
       <div class="pcp-result" data-ng-if="actions.last[a.uuid]" data-ng-class="actions.last[a.uuid].ok ? 'pcp-ok' : 'pcp-bad'"

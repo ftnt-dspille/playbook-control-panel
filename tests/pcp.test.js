@@ -1193,3 +1193,18 @@ describe("dashboard stats", () => {
     expect(pcp.nextFire(null, 0)).toBeNull();
   });
 });
+
+
+describe("collection list", () => {
+  it("reads the new list, the old single collection and a bare uuid, without duplicates", () => {
+    expect(pcp.collectionList({ collections: [{ uuid: "a", name: "A" }, { uuid: "b", name: "B" }, { uuid: "a", name: "A" }] }).map((c) => c.uuid)).toEqual(["a", "b"]);
+    expect(pcp.collectionList({ collection: { uuid: "a", name: "A" } })).toEqual([{ uuid: "a", name: "A" }]);
+    expect(pcp.collectionList({ collection: "u1" })).toEqual([{ uuid: "u1", name: "" }]);
+    expect(pcp.collectionList({})).toEqual([]);
+  });
+  it("titles one, two or many collections", () => {
+    expect(pcp.collectionTitle([{ name: "A" }])).toBe("A");
+    expect(pcp.collectionTitle([{ name: "A" }, { name: "B" }])).toBe("A + B");
+    expect(pcp.collectionTitle([{ name: "A" }, { name: "B" }, { name: "C" }])).toBe("3 collections");
+  });
+});

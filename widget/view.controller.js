@@ -53,7 +53,10 @@
     $scope.cfg = angular.extend({ collection: null, panels: PANELS.slice() }, config || {});
     $scope.panels = PANELS.filter(function (p) { return p === "overview" || $scope.cfg.panels.indexOf(p) >= 0; });
     $scope.active = $scope.panels.filter(function (p) { return p !== "overview"; })[0] || null;
-    $scope.collection = $scope.cfg.collection || null;
+    // One or several collections; the first is the primary one (readiness, history and setup keys).
+    $scope.collections = pcp.collectionList($scope.cfg);
+    $scope.collection = $scope.collections.length ? ($scope.cfg.collections && $scope.cfg.collections.length ? $scope.collections[0] : $scope.cfg.collection) : null;
+    $scope.collectionTitle = pcp.collectionTitle($scope.collections);
     $scope.loading = false;
     $scope.error = null;
     $scope.playbooks = [];
@@ -199,10 +202,17 @@
       }
       $scope.loading = true;
       $scope.error = null;
-      var cid = "/api/3/workflow_collections/" + $scope.collection.uuid;
-      return get("/api/3/workflows?collection=" + encodeURIComponent(cid) + "&$limit=500").then(function (resp) {
-        $scope.playbooks = members(resp).map(function (w) {
+      return mapLimit($scope.collections, function (col) {
+        var cid = "/api/3/workflow_collections/" + col.uuid;
+        return get("/api/3/workflows?collection=" + encodeURIComponent(cid) + "&$limit=500").then(function (resp) {
+          return members(resp).map(function (w) { w.__col = col; return w; });
+        });
+      }).then(function (lists) {
+        var seenPb = {}, rows = [];
+        lists.forEach(function (l) { if (l && l.error) throw l.error; (l || []).forEach(function (w) { var u = w.uuid || pcp.uuidOfIri(w["@id"]); if (!seenPb[u]) { seenPb[u] = true; rows.push(w); } }); });
+        $scope.playbooks = rows.map(function (w) {
           return {
+            collection: w.__col,
             uuid: w.uuid || pcp.uuidOfIri(w["@id"]),
             name: w.name,
             description: w.description || "",
@@ -465,8 +475,13 @@
       if (loc) loc.url(path); else $window.location.href = path;
     }
     $scope.openPlaybook = function (a) { goTo("/playbooks/" + a.uuid); };
-    $scope.openCollection = function () {
-      var c = $scope.collection;
+    // The collection a playbook or action row belongs to (the primary one when it is not known).
+    $scope.collectionOf = function (a) {
+      var hit = a && scoped().filter(function (p) { return p.uuid === a.uuid; })[0];
+      return (hit && hit.collection) || $scope.collection;
+    };
+    $scope.openCollection = function (a) {
+      var c = a ? $scope.collectionOf(a) : $scope.collection;
       var id = c && typeof c === "object" ? c.uuid : c;
       if (id) goTo("/playbooks/collections/" + id);
     };

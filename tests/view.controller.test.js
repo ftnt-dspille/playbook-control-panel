@@ -58,7 +58,7 @@ function makePlatform(opts) {
   return { calls, state, fake, audit };
 }
 
-function setup(platform, permission, panels) {
+function setup(platform, permission, panels, extraCfg) {
   let $controller, $rootScope, $q, $timeout, $qRef, $location;
   const perms = { availablePermission: () => permission !== false };
   // $uibModal stub: each open() is recorded, and its result follows modal.answer
@@ -88,7 +88,7 @@ function setup(platform, permission, panels) {
     $controller = _$controller_; $rootScope = _$rootScope_; $q = _$q_; $timeout = _$timeout_; $qRef = _$q_;
   });
   const $scope = $rootScope.$new();
-  $controller(CTRL, { $scope, config: { collection: { uuid: CID, name: "Demo" }, panels: panels || ["settings", "actions"] } });
+  $controller(CTRL, { $scope, config: Object.assign({ collection: { uuid: CID, name: "Demo" }, panels: panels || ["settings", "actions"] }, extraCfg || {}) });
   const pump = () => { for (let i = 0; i < 20; i++) { $rootScope.$digest(); } };
   return { $scope, modal, $location, flush: () => { pump(); try { $timeout.flush(); } catch (e) { /* nothing deferred */ } pump(); } };
 }
@@ -1231,5 +1231,23 @@ describe("use cases: the choice, the cascade, and the activation", () => {
     expect(s.wizardStage()).toBe("check");
     expect(p.calls.some((c) => c.url.indexOf("/api/wf/api/scheduled/") === 0)).toBe(false);
     expect(p.calls.some((c) => c.url.indexOf("/api/3/workflow_collections") === 0)).toBe(false);
+  });
+});
+
+
+describe("several collections on one tile", () => {
+  it("loads every playbook of every chosen collection and names them in the title", () => {
+    const p = makePlatform({ extraRoutes: [
+      ["GET", "/api/3/workflows", (url) => (url.indexOf(encodeURIComponent("/api/3/workflow_collections/" + CID_FEEDS)) >= 0
+        ? { "hydra:member": [{ uuid: PB_C, name: "Gamma", isActive: true }] }
+        : { "hydra:member": [{ uuid: PB_A, name: "Alpha", isActive: true }] })]
+    ] });
+    const ctx = setup(p, true, null, { collections: [{ uuid: CID, name: "Demo" }, { uuid: CID_FEEDS, name: "Feeds" }] });
+    settle(ctx);
+    expect(ctx.$scope.playbooks.map((x) => x.name)).toEqual(["Alpha", "Gamma"]);
+    expect(ctx.$scope.playbooks.map((x) => x.collection.name)).toEqual(["Demo", "Feeds"]);
+    expect(ctx.$scope.collectionTitle).toBe("Demo + Feeds");
+    expect(ctx.$scope.collection.uuid).toBe(CID);
+    expect(ctx.$scope.collectionOf({ uuid: PB_C }).name).toBe("Feeds");
   });
 });

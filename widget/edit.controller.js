@@ -52,7 +52,7 @@
       wizardStyle: cfg.wizardStyle || "top",
       layoutPicker: cfg.layoutPicker === true,
       dashboardBlocks: Array.isArray(cfg.dashboardBlocks) ? cfg.dashboardBlocks.slice() : DASH_BLOCKS.map(function (b) { return b.id; }),
-      collection: cfg.collection || null,
+      collections: (cfg.collections && cfg.collections.length ? cfg.collections : (cfg.collection ? [cfg.collection] : [])).map(function (c) { return { uuid: c.uuid, name: c.name }; }),
       panels: (cfg.panels && cfg.panels.length) ? cfg.panels.slice() : ALL_PANELS.map(function (p) { return p.id; })
     };
     $scope.collections = [];
@@ -62,11 +62,14 @@
       var i = $scope.config.panels.indexOf(id);
       if (i >= 0) $scope.config.panels.splice(i, 1); else $scope.config.panels.push(id);
     };
-    $scope.pickCollection = function (c) {
-      $scope.config.collection = c ? { uuid: c.uuid, name: c.name } : null;
-    };
     $scope.isPicked = function (c) {
-      return !!($scope.config.collection && $scope.config.collection.uuid === c.uuid);
+      return $scope.config.collections.some(function (x) { return x.uuid === c.uuid; });
+    };
+    $scope.pickCollection = function (c) {
+      var list = $scope.config.collections;
+      var i = -1;
+      list.forEach(function (x, n) { if (x.uuid === c.uuid) i = n; });
+      if (i >= 0) list.splice(i, 1); else list.push({ uuid: c.uuid, name: c.name });
     };
 
     $http.get("/api/3/workflow_collections?$limit=500").then(function (r) {
@@ -77,11 +80,11 @@
       $scope.loadError = "Could not list collections (HTTP " + (e.status || "error") + ").";
     });
 
-    $scope.canSave = function () { return !!($scope.config.collection && $scope.config.panels.length); };
+    $scope.canSave = function () { return !!($scope.config.collections.length && $scope.config.panels.length); };
     $scope.save = function () {
       if (!$scope.canSave()) return;
       var panels = ALL_PANELS.map(function (p) { return p.id; }).filter(function (id) { return $scope.isOn(id); });
-      $uibModalInstance.close(angular.extend({}, config, { collection: $scope.config.collection, panels: panels,
+      $uibModalInstance.close(angular.extend({}, config, { collections: $scope.config.collections.slice(), collection: $scope.config.collections[0], panels: panels,
         tabStyle: $scope.config.tabStyle, panelStyles: $scope.config.panelStyles, wizardStyle: $scope.config.wizardStyle, layoutPicker: $scope.config.layoutPicker,
         dashboardBlocks: DASH_BLOCKS.map(function (b) { return b.id; }).filter(function (id) { return $scope.config.dashboardBlocks.indexOf(id) >= 0; }) }));
     };

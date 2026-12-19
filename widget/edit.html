@@ -75,6 +75,7 @@
 .pcp-widget.pcp-edit .pcp-field > label { font-size: 12px; color: var(--text-dim); margin: 0; }
 .pcp-widget.pcp-edit .pcp-field select.pcp-input { width: 100%; }
 .pcp-widget.pcp-edit .pcp-check label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); font-weight: 400; margin: 0; }
+.pcp-widget.pcp-edit .pcp-cfg-collections { max-height: 180px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; }
 .pcp-widget.pcp-edit .pcp-check input { margin: 0; accent-color: var(--accent); }
 .pcp-widget.pcp-edit .modal-footer { display: flex; justify-content: flex-end; gap: 8px; }
 </style>
@@ -89,12 +90,12 @@
     <div class="pcp-field">
       <label>Playbook collection</label>
       <div class="pcp-banner" role="alert" data-ng-if="loadError" data-testid="pcp-cfg-load-error">{{ loadError }}</div>
-      <select class="pcp-input" data-testid="pcp-cfg-collection"
-              data-ng-model="config.collection"
-              data-ng-options="c as c.name for c in collections track by c.uuid">
-        <option value="">Choose a collection...</option>
-      </select>
-      <p class="pcp-help">Every playbook in this collection is shown. Settings are read from each playbook's Configuration step.</p>
+      <div class="pcp-cfg-collections" data-testid="pcp-cfg-collection">
+        <div class="pcp-check" data-ng-repeat="c in collections">
+          <label><input type="checkbox" data-ng-checked="isPicked(c)" data-ng-click="pickCollection(c)" data-testid="pcp-cfg-collection-{{ c.uuid }}" /> {{ c.name }}</label>
+        </div>
+      </div>
+      <p class="pcp-help">Every playbook in the ticked collections is shown, so a solution pack with several collections fits on one tile. Settings are read from each playbook's Configuration step.</p>
     </div>
     <div class="pcp-field">
       <label>Panels to show</label>
