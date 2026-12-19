@@ -953,8 +953,8 @@
         <span class="pcp-action-kind pcp-small">Manual<span data-ng-if="a.module"> · {{ a.module }}</span></span>
       </div>
       <p class="pcp-action-desc" data-ng-class="{'is-clamped': !a.open}" data-testid="pcp-action-desc-{{ a.uuid }}">{{ a.description || 'No description. Add one in the playbook designer.' }}</p>
-      <button type="button" class="pcp-link" data-ng-if="actionLong(a) || a.fields.length" data-ng-click="actionToggle(a)"
-              data-ng-attr-aria-expanded="{{ a.open ? 'true' : 'false' }}" data-testid="pcp-action-more-{{ a.uuid }}">{{ a.open ? 'Less' : 'More details' }}</button>
+      <button type="button" class="pcp-link" data-ng-click="actionToggle(a)"
+              data-ng-attr-aria-expanded="{{ a.open ? 'true' : 'false' }}" data-testid="pcp-action-more-{{ $index }}">{{ a.open ? 'Less' : 'More details' }}</button>
       <dl class="pcp-action-facts" data-ng-if="a.open" data-testid="pcp-action-facts-{{ a.uuid }}">
         <dt>Collection</dt><dd>{{ collection.name || 'This collection' }}</dd>
         <dt>Runs on</dt><dd>{{ a.module ? a.module + ' records you pick' : 'Nothing: it starts on its own' }}</dd>
