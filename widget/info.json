@@ -2,7 +2,7 @@
   "name": "playbookControlPanel",
   "title": "Playbook Control Panel",
   "subTitle": "Change a playbook collection's settings, run its actions and watch its runs without the designer.",
-  "version": "1.0.16",
+  "version": "1.0.17",
   "published_date": 1765324800,
   "releaseNotes": "Setup wizard and use-case health: choose the use cases, set what each needs from the widget (global variables, role permissions), proven checks are not asked again. New layouts with defaults (pills tabs, steps-on-top wizard, tiles overview, grid actions, tables) and an optional Layout button. Actions cards show the description, details and links to the playbook and collection. Inputs show the prompt and answer on the card and update by themselves. Records is Affected records.",
   "development": true,
