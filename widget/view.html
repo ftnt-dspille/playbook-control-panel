@@ -1070,7 +1070,7 @@
       <label class="pcp-check-inline"><input type="checkbox" data-testid="pcp-records-show-comments" data-ng-model="records.filter.showComments" /> Show comments</label>
     </div>
     <div class="pcp-table-wrap"><table class="pcp-table" data-testid="pcp-records-table">
-      <thead><tr><th></th><th>Module</th><th>Record</th><th>Action</th></tr></thead>
+      <thead><tr><th></th><th>Module</th><th>Record</th><th>What the runs did</th></tr></thead>
       <tbody>
         <tr data-ng-repeat="r in recordRows()" data-testid="pcp-record-{{ r.uuid }}">
           <td><input type="checkbox" data-ng-model="records.selected[r.iri]"
