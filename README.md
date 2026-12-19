@@ -66,4 +66,14 @@ Built and tested with the FortiSOAR widget devkit harness:
 make test-unit          # unit tests (tests/*.test.js)
 ```
 
-`tests/e2e/playbookControlPanel.spec.js` drives the page against recorded API fixtures (no box).
+Browser tests (Playwright, no FortiSOAR box): the widget runs in the widget harness and every platform call is
+answered by a fake in `tests/e2e/_platform.js`.
+
+```
+tests/e2e/run.sh                        # all specs
+tests/e2e/run.sh -g "Failed tile"       # one test
+HARNESS_DIR=/path/to/fortisoar-widget-harness tests/e2e/run.sh   # when the harness is not next to this repo
+```
+
+The specs cover settings, readiness, several collections on one tile (tags, every tab, the settings form),
+and the Overview dashboard (every block, schedules, the period button and each link).

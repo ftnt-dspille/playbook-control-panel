@@ -66,6 +66,16 @@ test.describe('Overview dashboard', () => {
     expect(await page.locator('[data-testid^="pcp-heat-col-"]').allTextContents()).toEqual(Array(rows).fill('Sync Pack'));
   });
 
+  test('on a two-collection tile a heatmap row carries its own collection, not the first one\'s', async ({ page, request }) => {
+    await platform({ collections, runs: [...runs, { pb: OUT, status: 'finished', ago: 3, pk: 140 }, { pb: OUT, status: 'finished', ago: 4, pk: 141 }] })
+      .open(page, request, cfg({ collections: [{ uuid: CA, name: 'Sync Pack' }, { uuid: CB, name: 'Other Pack' }] }));
+    await page.getByTestId('pcp-tab-overview').click();
+    const row = page.getByTestId(/^pcp-heat-\d+$/).filter({ hasText: 'Other - Elsewhere' });
+    await expect(row).toHaveCount(1);
+    await expect(row.locator('.pcp-coltag')).toHaveText('Other Pack');
+    await expect(page.getByTestId(/^pcp-heat-\d+$/).filter({ hasText: 'Sync - Pull' }).locator('.pcp-coltag')).toHaveText('Sync Pack');
+  });
+
   test('schedules: only enabled ones whose playbook is in the tile\'s collections are listed', async ({ page, request }) => {
     await fake([
       { id: 1, name: 'Pull every 5', pb: P1, enabled: true },

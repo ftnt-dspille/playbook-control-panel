@@ -58,6 +58,21 @@ test.describe('several collections on one tile', () => {
     await expect(page.getByTestId(`pcp-action-col-${C1}`)).toHaveText('Gamma Pack');
   });
 
+  test('a playbook a use case adopts from a third collection is tagged with that collection', async ({ page, request }) => {
+    const decl = { v: 1, useCases: [
+      { id: 'G', label: 'Gamma work', summary: 'Uses the Gamma collection.', default: 'on', requires: [], playbooks: ['collection:Gamma Pack'], schedules: [] }] };
+    const p = platform({ collections: [
+      { uuid: CA, name: 'Alpha Pack', playbooks: [{ uuid: A1, name: 'Alpha - Sync', config: { _readiness: JSON.stringify(decl), _use_cases_state: JSON.stringify({ chosen: ['G'] }) } }] },
+      { uuid: CB, name: 'Beta Pack', playbooks: [{ uuid: B1, name: 'Beta - Report' }] },
+      { uuid: CC, name: 'Gamma Pack', playbooks: [{ uuid: C1, name: 'Gamma - Other' }] }], runs: [] });
+    await p.open(page, request, { ...two, panels: ['actions'] });
+    if (await page.getByTestId('pcp-gate-skip').count()) { await page.getByTestId('pcp-gate-skip').click(); await page.getByTestId('pcp-gate-skip-anyway').click(); }
+    await page.getByTestId('pcp-tab-actions').click();
+    await expect(page.getByTestId(`pcp-action-${C1}`)).toBeVisible();
+    await expect(page.getByTestId(`pcp-action-col-${C1}`)).toHaveText('Gamma Pack');
+    await expect(page.getByTestId(`pcp-action-col-${B1}`)).toHaveText('Beta Pack');
+  });
+
   test('Settings lists the values of both collections', async ({ page, request }) => {
     await fake().open(page, request, { ...two, panels: ['settings'] });
     for (const name of ['threshold', 'mailbox', 'region']) await expect(page.getByTestId(`pcp-setting-${name}`)).toBeVisible();

@@ -1031,6 +1031,9 @@ describe("use cases: the choice, the cascade, and the activation", () => {
     settle(ctx);
     expect(s.adopted.map((x) => x.name)).toEqual(["Gamma"]);
     expect(s.playbooks.map((x) => x.name)).not.toContain("Gamma");
+    // Reached through "collection:Feeds", so it carries that collection's name; one of our own has its collection.
+    expect(s.collectionOf({ uuid: PB_C }).name).toBe("Feeds");
+    expect(s.collectionOf({ uuid: PB_A }).name).toBe("Demo");
     s.useCaseToggle("C");
     s.loadReadiness({});
     settle(ctx);
