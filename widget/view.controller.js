@@ -102,8 +102,8 @@
     // The views each tab offers. The first is the default.
     $scope.lookViews = {
       readiness: TABLE_VIEWS, settings: TABLE_VIEWS, runs: TABLE_VIEWS, records: TABLE_VIEWS, inputs: [{ id: "cards", label: "Cards" }, { id: "compact", label: "Compact" }], history: TABLE_VIEWS,
-      actions: [{ id: "list", label: "List" }, { id: "grid", label: "Grid of cards" }, { id: "compact", label: "Compact" }],
-      overview: [{ id: "cards", label: "Cards" }, { id: "tiles", label: "Tiles" }, { id: "compact", label: "Compact" }]
+      actions: [{ id: "grid", label: "Grid of cards" }, { id: "list", label: "List" }, { id: "compact", label: "Compact" }],
+      overview: [{ id: "tiles", label: "Tiles" }, { id: "cards", label: "Cards" }, { id: "compact", label: "Compact" }]
     };
     $scope.lookPanels = ["overview", "readiness", "settings", "actions", "runs", "records", "inputs", "history"];
     function lookId(list, id, dflt) { return list.some(function (o) { return o.id === id; }) ? id : dflt; }

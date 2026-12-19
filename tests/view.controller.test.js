@@ -1042,7 +1042,7 @@ describe("use cases: the choice, the cascade, and the activation", () => {
     settle(ctx);
     const l = ctx.$scope.look;
     expect([l.picker, l.tabs, l.wizard]).toEqual([false, "pills", "top"]);
-    expect(l.panels).toEqual({ overview: "cards", readiness: "table", settings: "table", actions: "list", runs: "table", records: "table", inputs: "cards", history: "table" });
+    expect(l.panels).toEqual({ overview: "tiles", readiness: "table", settings: "table", actions: "grid", runs: "table", records: "table", inputs: "cards", history: "table" });
     expect(ctx.$scope.viewClasses()).toContain("pcp-v-runs-table");
     expect(ctx.$scope.wizardPct()).toBeGreaterThanOrEqual(0);
   });

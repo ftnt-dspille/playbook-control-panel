@@ -29,10 +29,10 @@
     $scope.wizardStyles = [{ id: "top", label: "Steps on top" }, { id: "side", label: "Steps on the side" }, { id: "bar", label: "Progress bar" }];
     var TV = [{ id: "table", label: "Table" }, { id: "compact", label: "Compact table" }, { id: "cards", label: "Cards" }];
     $scope.viewOptions = [
-      { id: "overview", label: "Overview", views: [{ id: "cards", label: "Cards" }, { id: "tiles", label: "Tiles" }, { id: "compact", label: "Compact" }] },
+      { id: "overview", label: "Overview", views: [{ id: "tiles", label: "Tiles" }, { id: "cards", label: "Cards" }, { id: "compact", label: "Compact" }] },
       { id: "readiness", label: "Use case health", views: TV },
       { id: "settings", label: "Settings", views: TV },
-      { id: "actions", label: "Actions", views: [{ id: "list", label: "List" }, { id: "grid", label: "Grid of cards" }, { id: "compact", label: "Compact" }] },
+      { id: "actions", label: "Actions", views: [{ id: "grid", label: "Grid of cards" }, { id: "list", label: "List" }, { id: "compact", label: "Compact" }] },
       { id: "runs", label: "Runs", views: TV },
       { id: "records", label: "Affected records", views: TV },
       { id: "inputs", label: "Manual inputs", views: [{ id: "cards", label: "Cards" }, { id: "compact", label: "Compact" }] },
