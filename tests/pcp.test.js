@@ -479,6 +479,7 @@ describe("status tones and relative times", () => {
     expect(pcp.relativeTime("2025-01-01T11:58:00Z", now)).toBe("2m ago");
     expect(pcp.relativeTime(now / 1000 - 3 * 3600, now)).toBe("3h ago");
     expect(pcp.relativeTime(now - 5000, now)).toBe("just now");
+    expect(pcp.relativeTime(now - 30000, now)).toBe("30s ago");
     expect(pcp.relativeTime(now - 2 * 86400e3, now)).toBe("2d ago");
     expect(pcp.relativeTime("", now)).toBe("");
     expect(pcp.relativeTime("not a date", now)).toBe("");

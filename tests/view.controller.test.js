@@ -116,6 +116,18 @@ describe("playbook control panel controller", () => {
     expect(s.actions.rows.map((a) => a.name)).toEqual(["Alpha"]);
   });
 
+  test("the inputs and runs tabs stamp when they were last checked, for the live refresh", () => {
+    const ctx = setup(makePlatform(), true);
+    settle(ctx);
+    const s = ctx.$scope;
+    s.loadInputs();
+    settle(ctx);
+    expect(typeof s.inputs.checkedAt).toBe("number");
+    s.loadRuns();
+    settle(ctx);
+    expect(typeof s.runs.checkedAt).toBe("number");
+  });
+
   test("an action card carries the playbook description, expands, and counts its inputs", () => {
     const ctx = setup(makePlatform(), true);
     settle(ctx);

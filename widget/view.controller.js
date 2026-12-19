@@ -755,6 +755,7 @@
         var days = Number($scope.runs.filter.days) || 0;
         var cutoff = days ? Date.now() - days * 86400000 : 0;
         if (cutoff) all = all.filter(function (r) { return Date.parse(r.modified || r.created || 0) >= cutoff; });
+        $scope.runs.checkedAt = Date.now();
         $scope.runs.rows = all.slice(0, RUN_PAGE * page);
         $scope.runs.hasMore = all.length > RUN_PAGE * page;
         return enrichRuns($scope.runs.rows);
@@ -1003,10 +1004,13 @@
               r.recordUuid = refs[i].uuid || "";
             });
             $scope.inputs.rows = rows.sort(function (a, b) { return a.id - b.id; });
-            $scope.inputs.selected = {};
+            // A refresh keeps the rows the operator has already ticked, for answers that still wait.
+            var keep = {};
+            rows.forEach(function (r) { if ($scope.inputs.selected && $scope.inputs.selected[r.id]) keep[r.id] = true; });
+            $scope.inputs.selected = keep;
           });
         });
-      }).finally(function () { $scope.inputs.busy = false; });
+      }).finally(function () { $scope.inputs.busy = false; $scope.inputs.checkedAt = Date.now(); });
     };
     function openFlag(entry) { return pcp.openFlag(entry); }
 
@@ -2071,11 +2075,29 @@
       return $scope.runAction(row);
     };
 
+    // ------------------------------------------------------------ live refresh
+    // Inputs and Runs update by themselves while their tab is showing and the page is visible, so there is no
+    // refresh button to remember. Each load stamps checkedAt; the tab shows how fresh it is.
+    var LIVE_MS = { inputs: 10000, runs: 20000 };
+    var liveTimer = null;
+    function liveTick() {
+      var p = $scope.active;
+      var every = LIVE_MS[p];
+      var hidden = $window.document && $window.document.hidden;
+      if (every && $scope.booted && !hidden && $scope.playbooks.length && !$scope[p].busy) {
+        var at = $scope[p].checkedAt || 0;
+        if (Date.now() - at >= every) { if (p === "inputs") $scope.loadInputs(); else $scope.loadRuns(); }
+      }
+      liveTimer = $timeout(liveTick, 5000);
+    }
+    liveTimer = $timeout(liveTick, 5000);
+    $scope.$on("$destroy", function () { if (liveTimer) $timeout.cancel(liveTimer); });
+
     // ------------------------------------------------------------ boot
     $scope.$watch("active", function (p) {
-      if (p === "runs" && !$scope.runs.rows.length && $scope.playbooks.length) $scope.loadRuns();
+      if (p === "runs" && $scope.playbooks.length && (!$scope.runs.rows.length || Date.now() - ($scope.runs.checkedAt || 0) > 5000)) $scope.loadRuns();
       if (p === "records" && !$scope.records.rows.length && $scope.playbooks.length) $scope.loadRecords();
-      if (p === "inputs" && !$scope.inputs.rows.length && $scope.playbooks.length) $scope.loadInputs();
+      if (p === "inputs" && $scope.playbooks.length && (!$scope.inputs.rows.length || Date.now() - ($scope.inputs.checkedAt || 0) > 5000)) $scope.loadInputs();
       if (p === "history" && $scope.collection) $scope.loadHistory();
     });
 
