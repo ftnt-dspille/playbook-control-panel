@@ -76,4 +76,5 @@ HARNESS_DIR=/path/to/fortisoar-widget-harness tests/e2e/run.sh   # when the harn
 ```
 
 The specs cover settings, readiness, several collections on one tile (tags, every tab, the settings form),
-and the Overview dashboard (every block, schedules, the period button and each link).
+the Overview dashboard (every block, schedules, the period button and each link), Actions (start forms,
+validation, the run request, refusals) and Inputs (listing, answering one, answering several together).
