@@ -747,6 +747,17 @@
     return Array.isArray(vars) ? vars : [];
   }
 
+  // The prompt's own text (what the playbook wants decided) and its answer fields, for display on the row.
+  function inputDescription(full) {
+    var sch = full && full.input && full.input.schema;
+    return (sch && sch.description) ? String(sch.description) : "";
+  }
+  function inputFieldList(full) {
+    return inputVariablesOf(full).map(function (v) {
+      return { name: v.name || v.variable, label: v.label || v.title || v.name || v.variable, type: v.formType || v.type || "text", required: !!v.required, options: v.options || null };
+    }).filter(function (f) { return f.name; });
+  }
+
   // Shared field definitions across many inputs: keyed by variable name, the
   // type of the first input that declares it. A field with differing types
   // across rows is left out (bulk values would be ambiguous).
@@ -2135,6 +2146,8 @@
     inputOptions: inputOptions,
     sharedInputFields: sharedInputFields,
     inputTitle: inputTitle,
+    inputDescription: inputDescription,
+    inputFieldList: inputFieldList,
     inputVariablesOf: inputVariablesOf,
     historyFromAudit: historyFromAudit,
     pageOf: pageOf,

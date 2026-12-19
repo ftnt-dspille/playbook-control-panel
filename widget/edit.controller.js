@@ -34,8 +34,8 @@
       { id: "settings", label: "Settings", views: TV },
       { id: "actions", label: "Actions", views: [{ id: "list", label: "List" }, { id: "grid", label: "Grid of cards" }, { id: "compact", label: "Compact" }] },
       { id: "runs", label: "Runs", views: TV },
-      { id: "records", label: "Records", views: TV },
-      { id: "inputs", label: "Manual inputs", views: TV },
+      { id: "records", label: "Affected records", views: TV },
+      { id: "inputs", label: "Manual inputs", views: [{ id: "cards", label: "Cards" }, { id: "compact", label: "Compact" }] },
       { id: "history", label: "History", views: TV }
     ];
     var styles = {};

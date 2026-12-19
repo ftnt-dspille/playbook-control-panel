@@ -185,6 +185,19 @@
 .pcp-widget .pcp-live { display: flex; align-items: center; gap: 8px; color: var(--text-faint); margin-bottom: 10px; }
 .pcp-widget .pcp-live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
 .pcp-widget .pcp-live-dot.is-busy { background: var(--accent); animation: pcp-spin .7s linear infinite; border-radius: 2px; }
+.pcp-widget .pcp-input-card { display: flex; gap: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px; }
+.pcp-widget .pcp-input-pick { padding-top: 2px; }
+.pcp-widget .pcp-input-main { flex: 1; min-width: 0; }
+.pcp-widget .pcp-input-title { font-size: 14px; font-weight: 600; }
+.pcp-widget .pcp-input-meta { margin: 2px 0 6px; }
+.pcp-widget .pcp-input-desc { margin: 0 0 10px; font-size: 13px; line-height: 1.5; color: var(--text); white-space: pre-line; }
+.pcp-widget .pcp-input-fields { margin: 0 0 10px; max-width: 560px; }
+.pcp-widget .pcp-input-answers { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pcp-widget .pcp-ok-text { color: var(--ok-text); }
+.pcp-widget .pcp-bad-text { color: var(--bad-text); }
+.pcp-widget.pcp-v-inputs-compact .pcp-input-card { padding: 8px 12px; margin-bottom: 6px; }
+.pcp-widget.pcp-v-inputs-compact .pcp-input-desc { display: none; }
+.pcp-widget.pcp-v-inputs-compact .pcp-input-meta { margin-bottom: 4px; }
 .pcp-widget .pcp-open { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-top: 14px; }
 .pcp-widget .pcp-subhead { display: flex; justify-content: space-between; align-items: center; font-size: 14px; font-weight: 600; margin: 0 0 10px; }
 .pcp-widget .pcp-section-note { font-size: 12px; color: var(--text-faint); margin-bottom: 12px; }
@@ -261,17 +274,6 @@
 .pcp-widget.pcp-v-records-cards [data-testid="pcp-records-table"] td:nth-child(2)::before { content: "Module"; }
 .pcp-widget.pcp-v-records-cards [data-testid="pcp-records-table"] td:nth-child(3)::before { content: "Record"; }
 .pcp-widget.pcp-v-records-cards [data-testid="pcp-records-table"] td:nth-child(4)::before { content: "Action"; }
-.pcp-widget.pcp-v-inputs-compact [data-testid="pcp-inputs-table"] th, .pcp-widget.pcp-v-inputs-compact [data-testid="pcp-inputs-table"] td { padding: 4px 10px; font-size: 12px; }
-.pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"] thead { display: none; }
-.pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"], .pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"] tbody { display: block; }
-.pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"] tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 16px; margin: 0 0 8px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
-.pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"] td { display: block; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
-.pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"] td::before { display: block; font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .04em; }
-.pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"] td:nth-child(2)::before { content: "#"; }
-.pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"] td:nth-child(3)::before { content: "Playbook"; }
-.pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"] td:nth-child(4)::before { content: "Prompt"; }
-.pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"] td:nth-child(5)::before { content: "Record"; }
-.pcp-widget.pcp-v-inputs-cards [data-testid="pcp-inputs-table"] td:nth-child(6)::before { content: "Listed as"; }
 .pcp-widget.pcp-v-history-compact [data-testid="pcp-history-table"] th, .pcp-widget.pcp-v-history-compact [data-testid="pcp-history-table"] td { padding: 4px 10px; font-size: 12px; }
 .pcp-widget.pcp-v-history-cards [data-testid="pcp-history-table"] thead { display: none; }
 .pcp-widget.pcp-v-history-cards [data-testid="pcp-history-table"], .pcp-widget.pcp-v-history-cards [data-testid="pcp-history-table"] tbody { display: block; }
@@ -1059,7 +1061,7 @@
 
   <!-- 4. RECORDS -->
   <div data-ng-if="isPanel('records')" data-testid="pcp-panel-records">
-    <div class="pcp-note">Records the newest runs of each playbook in this collection ({{ records.sample }} run(s) sampled, up to 10 per playbook) took as input or touched.</div>
+    <div class="pcp-note" data-testid="pcp-records-note">The records these playbooks worked on. Runs shows what happened; this shows what it happened to, one row per record, from the latest {{ records.sample }} run(s) (up to 10 per playbook). Tick records to change a field on all of them, or start a playbook on all of them.</div>
     <div class="pcp-filters" data-ng-if="records.rows.length">
       <select class="pcp-input" data-testid="pcp-records-module" data-ng-model="records.filter.module" aria-label="Module">
         <option value="all">All modules</option>
@@ -1162,21 +1164,29 @@
   <!-- 5. MANUAL INPUTS -->
   <div data-ng-if="isPanel('inputs')" data-testid="pcp-panel-inputs">
     <div class="pcp-small pcp-live" data-testid="pcp-inputs-live"><span class="pcp-live-dot" data-ng-class="{'is-busy': inputs.busy}"></span>Updates by itself{{ inputs.checkedAt ? ', checked ' + ago(inputs.checkedAt) : '' }}.</div>
-    <div class="pcp-note" data-ng-if="!inputs.rows.length && !inputs.busy" data-testid="pcp-inputs-empty">No pending inputs for this collection.</div>
-    <div class="pcp-table-wrap"><table class="pcp-table" data-ng-if="inputs.rows.length" data-testid="pcp-inputs-table">
-      <thead><tr><th></th><th>#</th><th>Playbook</th><th>Prompt</th><th>Record</th><th>Listed as</th></tr></thead>
-      <tbody>
-        <tr data-ng-repeat="r in inputs.rows" data-testid="pcp-input-{{ r.id }}">
-          <td><input type="checkbox" data-ng-model="inputs.selected[r.id]" data-testid="pcp-input-pick-{{ r.id }}" /></td>
-          <td>{{ r.id }}</td><td>{{ r.playbook }}</td><td>{{ r.title }}</td>
-          <td class="pcp-small"><a data-ng-if="r.recordUuid" data-ng-href="#/modules/view-panel/{{ r.recordModule }}/{{ r.recordUuid }}"
-                 target="_blank" rel="noopener" data-ng-bind="r.recordName || r.recordLabel"></a></td>
-          <td class="pcp-small">{{ r.flag ? 'unauthenticated' : 'authenticated' }}</td>
-        </tr>
-      </tbody>
-    </table></div>
-    <div class="pcp-footer" data-ng-if="selectedInputs().length" data-testid="pcp-answer-bar">
-      <span class="pcp-small">{{ selectedInputs().length }} selected</span>
+    <div class="pcp-note" data-ng-if="!inputs.rows.length && !inputs.busy" data-testid="pcp-inputs-empty">Nothing is waiting on a person in this collection.</div>
+    <div class="pcp-input-card" data-ng-repeat="r in inputs.rows" data-testid="pcp-input-{{ r.id }}">
+      <label class="pcp-input-pick" title="Tick several to answer them all the same way"><input type="checkbox" data-ng-model="inputs.selected[r.id]" data-testid="pcp-input-pick-{{ r.id }}" aria-label="Select to answer together" /></label>
+      <div class="pcp-input-main">
+        <div class="pcp-input-title">{{ r.title }}</div>
+        <div class="pcp-small pcp-input-meta">{{ r.playbook }}<span data-ng-if="r.created"> · waiting {{ ago(r.created) }}</span><span data-ng-if="r.recordUuid"> · <a data-ng-href="#/modules/view-panel/{{ r.recordModule }}/{{ r.recordUuid }}" target="_blank" rel="noopener" data-ng-bind="r.recordName || r.recordLabel"></a></span></div>
+        <p class="pcp-input-desc" data-ng-if="r.description" data-testid="pcp-input-desc-{{ r.id }}">{{ r.description }}</p>
+        <div class="pcp-input-fields" data-ng-if="r.fields.length">
+          <div class="pcp-field" data-ng-repeat="f in r.fields">
+            <label class="pcp-small">{{ f.label }}<span data-ng-if="f.required"> (required)</span></label>
+            <textarea class="pcp-input" rows="2" data-ng-if="f.type === 'textarea'" data-ng-model="r.values[f.name]" data-testid="pcp-input-field-{{ r.id }}-{{ f.name }}"></textarea>
+            <input type="text" class="pcp-input" data-ng-if="f.type !== 'textarea'" data-ng-model="r.values[f.name]" data-testid="pcp-input-field-{{ r.id }}-{{ f.name }}" />
+          </div>
+        </div>
+        <div class="pcp-input-answers">
+          <button type="button" class="pcp-btn" data-ng-class="{ primary: o.primary }" data-ng-repeat="o in r.options"
+                  data-ng-click="answerInput(r, o.label)" data-ng-disabled="inputBlocked(r)" data-testid="pcp-input-answer-{{ r.id }}-{{ o.label }}">{{ o.label }}</button>
+          <span class="pcp-small" data-ng-class="r.message.ok ? 'pcp-ok-text' : 'pcp-bad-text'" data-ng-if="r.message">{{ r.message.text }}</span>
+        </div>
+      </div>
+    </div>
+    <div class="pcp-footer" data-ng-if="selectedInputs().length > 1" data-testid="pcp-answer-bar">
+      <span class="pcp-small">Answer the {{ selectedInputs().length }} selected the same way:</span>
       <button type="button" class="pcp-btn primary" data-ng-repeat="o in inputs.options"
               data-testid="pcp-answer-{{ o }}" data-ng-click="bulkAnswer(o)" data-ng-disabled="inputs.busy">{{ o }}</button>
       <div class="pcp-note" data-ng-if="inputs.fields.length">

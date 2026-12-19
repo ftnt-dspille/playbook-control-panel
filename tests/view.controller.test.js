@@ -128,6 +128,18 @@ describe("playbook control panel controller", () => {
     expect(typeof s.runs.checkedAt).toBe("number");
   });
 
+  test("an input row shows the prompt text, answers from its own row and blocks on a required field", () => {
+    const ctx = setup(makePlatform(), true);
+    settle(ctx);
+    const s = ctx.$scope;
+    const row = { id: 7, run: 99, stepId: 5, options: [{ label: "Approve", stepIri: "/s/1", primary: true }], fields: [{ name: "reason", required: true }], values: {}, busy: false };
+    expect(s.inputBlocked(row)).toBe(true);
+    row.values.reason = "ok";
+    expect(s.inputBlocked(row)).toBe(false);
+    expect(window.pcp.inputDescription({ input: { schema: { description: "Keep it?" } } })).toBe("Keep it?");
+    expect(window.pcp.inputFieldList({ input: { schema: { inputVariables: [{ name: "reason", label: "Reason", formType: "textarea", required: false }] } } })).toEqual([{ name: "reason", label: "Reason", type: "textarea", required: false, options: null }]);
+  });
+
   test("an action card carries the playbook description, expands, and counts its inputs", () => {
     const ctx = setup(makePlatform(), true);
     settle(ctx);
@@ -1030,7 +1042,7 @@ describe("use cases: the choice, the cascade, and the activation", () => {
     settle(ctx);
     const l = ctx.$scope.look;
     expect([l.picker, l.tabs, l.wizard]).toEqual([false, "pills", "top"]);
-    expect(l.panels).toEqual({ overview: "cards", readiness: "table", settings: "table", actions: "list", runs: "table", records: "table", inputs: "table", history: "table" });
+    expect(l.panels).toEqual({ overview: "cards", readiness: "table", settings: "table", actions: "list", runs: "table", records: "table", inputs: "cards", history: "table" });
     expect(ctx.$scope.viewClasses()).toContain("pcp-v-runs-table");
     expect(ctx.$scope.wizardPct()).toBeGreaterThanOrEqual(0);
   });

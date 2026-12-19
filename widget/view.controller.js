@@ -101,7 +101,7 @@
     var TABLE_VIEWS = [{ id: "table", label: "Table" }, { id: "compact", label: "Compact table" }, { id: "cards", label: "Cards" }];
     // The views each tab offers. The first is the default.
     $scope.lookViews = {
-      readiness: TABLE_VIEWS, settings: TABLE_VIEWS, runs: TABLE_VIEWS, records: TABLE_VIEWS, inputs: TABLE_VIEWS, history: TABLE_VIEWS,
+      readiness: TABLE_VIEWS, settings: TABLE_VIEWS, runs: TABLE_VIEWS, records: TABLE_VIEWS, inputs: [{ id: "cards", label: "Cards" }, { id: "compact", label: "Compact" }], history: TABLE_VIEWS,
       actions: [{ id: "list", label: "List" }, { id: "grid", label: "Grid of cards" }, { id: "compact", label: "Compact" }],
       overview: [{ id: "cards", label: "Cards" }, { id: "tiles", label: "Tiles" }, { id: "compact", label: "Compact" }]
     };
@@ -988,7 +988,8 @@
                 id: o.entry.id, flag: openFlag(o.entry), listedUnder: o.entry.listedUnder,
                 run: runPk, playbook: pbUuids[uuid].name, title: pcp.inputTitle(o.full),
                 record: o.full.record || "", stepId: o.full.step_id, stepIri: null,
-                options: pcp.inputOptions(o.full), full: o.full, selected: false
+                options: pcp.inputOptions(o.full), full: o.full, selected: false,
+                description: pcp.inputDescription(o.full), fields: pcp.inputFieldList(o.full), values: {}, created: o.full.created || "", message: null, busy: false
               });
             }
           });
@@ -1003,6 +1004,9 @@
               r.recordModule = refs[i].module || "";
               r.recordUuid = refs[i].uuid || "";
             });
+            var old = {};
+            ($scope.inputs.rows || []).forEach(function (r) { old[r.id] = r; });
+            rows.forEach(function (r) { if (old[r.id]) { r.values = old[r.id].values || {}; r.message = old[r.id].message || null; } });
             $scope.inputs.rows = rows.sort(function (a, b) { return a.id - b.id; });
             // A refresh keeps the rows the operator has already ticked, for answers that still wait.
             var keep = {};
@@ -1018,6 +1022,25 @@
 
     // Bulk answer: one option (by label) and the shared field values, submitted
     // to every selected input with the flag it was listed under.
+    // One input answered from its own row: the row's option and the values typed on that row.
+    $scope.inputBlocked = function (row) {
+      if (row.busy) return true;
+      return (row.fields || []).some(function (f) { return f.required && !String(row.values[f.name] === undefined ? "" : row.values[f.name]).trim(); });
+    };
+    $scope.answerInput = function (row, optionLabel) {
+      var opt = (row.options || []).filter(function (o) { return o.label === optionLabel; })[0];
+      if (!opt || $scope.inputBlocked(row)) return $q.when();
+      row.busy = true;
+      row.message = null;
+      return post("/api/wf/api/workflows/" + row.run + "/wfinput_resume/?format=json", {
+        input: row.values, step_iri: opt.stepIri, step_id: row.stepId, manual_input_id: Number(row.id), user: $scope.currentUserIri
+      }).then(function () {
+        row.message = { ok: true, text: "Answered: " + optionLabel };
+        return $scope.loadInputs();
+      }).catch(function (e) {
+        row.message = { ok: false, text: describe(e) };
+      }).finally(function () { row.busy = false; });
+    };
     $scope.bulkAnswer = function (optionLabel) {
       var picked = $scope.selectedInputs();
       if (!picked.length || !optionLabel) return $q.when();
@@ -1882,6 +1905,7 @@
     $scope.tabLabel = function (p) {
       if (p === "overview") return "Overview";
       if (p === "readiness") return "Use case health";
+      if (p === "records") return "Affected records";
       return p.charAt(0).toUpperCase() + p.slice(1);
     };
     $scope.tabBadge = function (p) {
