@@ -930,9 +930,8 @@
               <span class="pcp-dot" data-ng-class="tone(r.status)"></span><span class="pcp-att-n">{{ r.name }}</span><span class="pcp-small">{{ dashTime(r.created) }}</span>
             </div>
           </div>
-          <div class="pcp-card pcp-dash-card" data-ng-if="dashHas('schedules')" data-testid="pcp-dash-schedules">
+          <div class="pcp-card pcp-dash-card" data-ng-if="dashHas('schedules') && dash.schedules.length" data-testid="pcp-dash-schedules">
             <div class="pcp-card-head"><strong>Schedules</strong></div>
-            <div class="pcp-small" data-ng-if="!dash.schedules.length">No active schedules for these playbooks.</div>
             <div class="pcp-sched-row pcp-click" role="button" tabindex="0" data-ng-click="goRuns(s.uuid, '')" data-ng-repeat="s in dash.schedules" data-testid="pcp-sched-{{ $index }}">
               <span class="pcp-att-n pcp-sched-name" title="{{ s.name }}">{{ s.playbook }}</span>
               <span class="pcp-small">next {{ dashFuture(s.next) }}</span>
