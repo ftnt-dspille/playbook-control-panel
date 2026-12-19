@@ -457,6 +457,8 @@
 .pcp-widget .pcp-btn.ghost[disabled] { opacity: .5; }
 
 /* Overview dashboard blocks */
+.pcp-widget .pcp-sched-row { flex-wrap: wrap; row-gap: 0; }
+.pcp-widget .pcp-sched-name { flex: 1 0 100%; }
 .pcp-widget .pcp-click { cursor: pointer; }
 .pcp-widget .pcp-kpi.pcp-click:hover, .pcp-widget .pcp-ring-wrap.pcp-click:hover { border-color: var(--accent-line); }
 .pcp-widget .pcp-att-row.pcp-click:hover, .pcp-widget .pcp-feed-row.pcp-click:hover, .pcp-widget .pcp-sched-row.pcp-click:hover { background: var(--accent-dim); border-radius: 6px; }
@@ -932,7 +934,7 @@
             <div class="pcp-card-head"><strong>Schedules</strong></div>
             <div class="pcp-small" data-ng-if="!dash.schedules.length">No active schedules for these playbooks.</div>
             <div class="pcp-sched-row pcp-click" role="button" tabindex="0" data-ng-click="goRuns(s.uuid, '')" data-ng-repeat="s in dash.schedules" data-testid="pcp-sched-{{ $index }}">
-              <span class="pcp-att-n">{{ s.playbook }}</span>
+              <span class="pcp-att-n pcp-sched-name" title="{{ s.name }}">{{ s.playbook }}</span>
               <span class="pcp-small">next {{ dashFuture(s.next) }}</span>
               <span class="pcp-small" data-ng-if="s.last"><span class="pcp-dot" data-ng-class="tone(s.last.status)"></span>last {{ dashTime(s.last.t) }}</span>
             </div>
