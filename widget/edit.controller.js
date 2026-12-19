@@ -8,9 +8,9 @@
 (function () {
   angular
     .module("cybersponse")
-    .controller("editPlaybookControlPanel1014DevCtrl", editPlaybookControlPanel1014DevCtrl);
+    .controller("editPlaybookControlPanel1017DevCtrl", editPlaybookControlPanel1017DevCtrl);
 
-  editPlaybookControlPanel1014DevCtrl.$inject = ["$scope", "$uibModalInstance", "config", "$http"];
+  editPlaybookControlPanel1017DevCtrl.$inject = ["$scope", "$uibModalInstance", "config", "$http"];
 
   var ALL_PANELS = [
     { id: "readiness", label: "Use case health" },
@@ -22,7 +22,7 @@
     { id: "history", label: "History" }
   ];
 
-  function editPlaybookControlPanel1014DevCtrl($scope, $uibModalInstance, config, $http) {
+  function editPlaybookControlPanel1017DevCtrl($scope, $uibModalInstance, config, $http) {
     var cfg = config || {};
     $scope.panelOptions = ALL_PANELS;
     $scope.tabStyles = [{ id: "pills", label: "Pills" }, { id: "underline", label: "Underline" }, { id: "rail", label: "Side rail" }];
