@@ -1,0 +1,312 @@
+{
+  "v": 1,
+  "useCases": [
+    {
+      "id": "A",
+      "label": "Policy creation from Policy Requests",
+      "summary": "Builds a FortiManager policy from each Policy Request. A person approves Push to Firewall before anything is installed.",
+      "default": "on",
+      "requires": [],
+      "playbooks": [
+        "collection:00 - Policy Request Automation"
+      ],
+      "schedules": [],
+      "overview": {
+        "metrics": [
+          {
+            "label": "Policy Requests",
+            "module": "policy_requests"
+          },
+          {
+            "label": "In progress",
+            "module": "policy_requests",
+            "filters": [
+              {
+                "field": "automationStatus.itemValue",
+                "value": "In progress"
+              }
+            ]
+          },
+          {
+            "label": "Completed",
+            "module": "policy_requests",
+            "filters": [
+              {
+                "field": "automationStatus.itemValue",
+                "value": "Completed"
+              }
+            ],
+            "tone": "ok"
+          },
+          {
+            "label": "On hold or blocked",
+            "module": "policy_requests",
+            "filters": [
+              {
+                "field": "automationStatus.itemValue",
+                "value": "On Hold/Blocked"
+              }
+            ],
+            "tone": "warn"
+          },
+          {
+            "label": "Awaiting feedback",
+            "module": "policy_requests",
+            "filters": [
+              {
+                "field": "automationStatus.itemValue",
+                "value": "Awaiting Feedback"
+              }
+            ],
+            "tone": "bad"
+          }
+        ],
+        "steps": [
+          {
+            "title": "Add a Policy Request",
+            "text": "Create one under Policy Requests with the ADOM, the policy package and the policy JSON, then turn on Start Automation.",
+            "tab": "records"
+          },
+          {
+            "title": "Approve Push to Firewall",
+            "text": "The automation stops and asks a person before anything is installed.",
+            "tab": "inputs"
+          },
+          {
+            "title": "Follow the run",
+            "text": "Each step the automation took, and the one that failed if it did.",
+            "tab": "runs"
+          }
+        ]
+      }
+    },
+    {
+      "id": "B",
+      "label": "ServiceNow approved-change pull",
+      "summary": "Reads approved firewall-rule changes every 5 minutes and starts each one when its maintenance window opens.",
+      "default": "off",
+      "requires": [
+        "A"
+      ],
+      "playbooks": [
+        "collection:NOC Firewall Rule Change",
+        "NOC - Change window guard"
+      ],
+      "schedules": [
+        "NOC firewall rule pull (every 5 min)"
+      ],
+      "overview": {
+        "steps": [
+          {
+            "title": "Check the pull ran",
+            "text": "The pull runs every 5 minutes; each approved change it finds starts its own run.",
+            "tab": "runs"
+          },
+          {
+            "title": "Answer anything it asks",
+            "text": "A change held at the FortiManager review gate waits for a person.",
+            "tab": "inputs"
+          }
+        ]
+      }
+    },
+    {
+      "id": "C",
+      "label": "Threat feed to FortiGates (STIX/TAXII)",
+      "summary": "Publishes ServiceNow devices in quarantine as a STIX/TAXII feed that the FortiGates block from.",
+      "default": "off",
+      "requires": [],
+      "playbooks": [
+        "collection:ServiceNow Asset Threat Feeds"
+      ],
+      "schedules": []
+    },
+    {
+      "id": "D",
+      "label": "Device-down incident and standard change automation",
+      "summary": "Opens an incident when a device goes down, and raises a standard change for the fix in ServiceNow.",
+      "default": "off",
+      "requires": [],
+      "playbooks": [
+        "NOC - Standard change automation",
+        "NOC - Device down incident"
+      ],
+      "schedules": []
+    },
+    {
+      "id": "E",
+      "label": "Demo kit (Setup, Reset, Verify)",
+      "summary": "Seeds the demo data and resets it. Only for a demo box.",
+      "default": "off",
+      "requires": [],
+      "playbooks": [
+        "collection:NOC Demo - Setup and Reset"
+      ],
+      "schedules": [],
+      "overview": {
+        "actions": [
+          {
+            "playbook": "NOC Demo - 00 Setup",
+            "label": "Setup"
+          },
+          {
+            "playbook": "NOC Demo - 10 Reset",
+            "label": "Reset"
+          },
+          {
+            "playbook": "NOC Demo - 20 Verify",
+            "label": "Verify"
+          }
+        ],
+        "steps": [
+          {
+            "title": "Reset, then Verify",
+            "text": "Reset puts the demo data back. Verify reports READY when the box can run the demo.",
+            "tab": "runs"
+          }
+        ]
+      }
+    }
+  ],
+  "connectors": [
+    {
+      "name": "fortinet-fortimanager-json-rpc",
+      "version": "1.2.10",
+      "configs": [],
+      "useCase": [
+        "A",
+        "B"
+      ]
+    },
+    {
+      "name": "servicenow",
+      "version": "3.7.0",
+      "configs": [],
+      "useCase": [
+        "B",
+        "D"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "noc-var-noc_fmg_manager",
+      "kind": "global_variable",
+      "not": [
+        "<FortiManager connector configuration name>"
+      ],
+      "label": "FortiManager connector configuration name is set",
+      "help": "The name of the FortiManager connector configuration the playbooks call. Type it here and save.",
+      "useCase": [
+        "A",
+        "B"
+      ],
+      "group": "FortiSOAR",
+      "name": "NOC_FMG_Manager"
+    },
+    {
+      "id": "noc-var-noc_fmg_adom",
+      "kind": "global_variable",
+      "not": [],
+      "label": "FortiManager ADOM is set",
+      "help": "The ADOM the policy package lives in (the pack ships root). Type it here and save.",
+      "useCase": [
+        "A",
+        "B"
+      ],
+      "group": "FortiSOAR",
+      "name": "NOC_FMG_ADOM"
+    },
+    {
+      "id": "noc-var-noc_fmg_package",
+      "kind": "global_variable",
+      "not": [
+        "<policy package name>"
+      ],
+      "label": "FortiManager policy package is set",
+      "help": "The policy package the new policies are added to. Type it here and save.",
+      "useCase": [
+        "A",
+        "B"
+      ],
+      "group": "FortiSOAR",
+      "name": "NOC_FMG_Package"
+    },
+    {
+      "id": "noc-var-noc_fmg_device",
+      "kind": "global_variable",
+      "not": [
+        "<FortiGate device name in FortiManager>"
+      ],
+      "label": "FortiGate device name is set",
+      "help": "The FortiGate as FortiManager names it, the device the policy is installed on. Type it here and save.",
+      "useCase": [
+        "A",
+        "B"
+      ],
+      "group": "FortiSOAR",
+      "name": "NOC_FMG_Device"
+    },
+    {
+      "id": "noc-var-noc_snow_std_template_id",
+      "kind": "global_variable",
+      "not": [
+        "<sys_id of the Firewall rule request (standard) template>"
+      ],
+      "label": "ServiceNow standard change template is set",
+      "help": "The sys_id of the Firewall rule request (standard) change template. Type it here and save.",
+      "useCase": [
+        "B"
+      ],
+      "group": "FortiSOAR",
+      "name": "NOC_SNOW_Std_Template_ID"
+    },
+    {
+      "id": "noc-role",
+      "kind": "manual",
+      "label": "NOC Policy Request Operator role is given to the people who work Policy Requests",
+      "help": "Under Users, give the role NOC Policy Request Operator to each person who works Policy Requests.",
+      "useCase": "A",
+      "group": "To confirm"
+    },
+    {
+      "id": "noc-full-app-permissions",
+      "kind": "role_permission",
+      "role": "Full App Permissions",
+      "module": "policy_requests",
+      "grants": [
+        "create",
+        "read",
+        "update",
+        "delete",
+        "execute"
+      ],
+      "label": "Full App Permissions can work Policy Requests",
+      "help": "Create, Read, Update, Delete and Execute on Policy Requests. Scheduled playbooks fail with 403 without it. Tick them under Roles > Full App Permissions.",
+      "useCase": [
+        "A",
+        "B"
+      ],
+      "group": "FortiSOAR"
+    },
+    {
+      "id": "taxii-server",
+      "kind": "system_setting",
+      "setting": "taxii",
+      "path": "enabled",
+      "equals": true,
+      "label": "The TAXII server is on",
+      "help": "Turn it on under Intelligence > Feed Configurations > TAXII Server.",
+      "useCase": "C",
+      "group": "FortiSOAR"
+    },
+    {
+      "id": "fortigate-feed-set",
+      "kind": "manual",
+      "label": "Each FortiGate points at the TAXII feed",
+      "help": "On every FortiGate, add the feed URL from the TAXII server to its external threat feeds.",
+      "useCase": "C",
+      "group": "To confirm"
+    }
+  ]
+}

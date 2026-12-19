@@ -161,11 +161,11 @@ test.describe('playbookControlPanel readiness', () => {
     await waitForRender(page);
 
     // Config, default, healthcheck and TAXII pass; the dataset and the manual tick do not.
-    await expect(page.getByTestId('pcp-tab-readiness')).toContainText('Readiness 4/6');
+    await expect(page.getByTestId('pcp-tab-readiness')).toContainText('Use case health');
     await expect(page.getByTestId('pcp-readiness-state-taxii')).toContainText('Ready');
     await expect(page.getByTestId('pcp-readiness-state-feed')).toContainText('Not ready');
     await expect(page.getByTestId('pcp-readiness-state-fgt')).toContainText('To confirm');
-    await expect(page.getByTestId('pcp-tab-badge-settings')).toContainText('2');
+    await expect(page.getByTestId('pcp-tab-badge-readiness')).toContainText('2');
 
     await page.getByTestId('pcp-readiness-wizard').click();
     await expect(page.getByTestId('pcp-wizard-title')).toContainText('Block dataset');

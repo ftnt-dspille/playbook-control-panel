@@ -479,6 +479,7 @@ describe("status tones and relative times", () => {
     expect(pcp.relativeTime("2025-01-01T11:58:00Z", now)).toBe("2m ago");
     expect(pcp.relativeTime(now / 1000 - 3 * 3600, now)).toBe("3h ago");
     expect(pcp.relativeTime(now - 5000, now)).toBe("just now");
+    expect(pcp.relativeTime(now - 30000, now)).toBe("30s ago");
     expect(pcp.relativeTime(now - 2 * 86400e3, now)).toBe("2d ago");
     expect(pcp.relativeTime("", now)).toBe("");
     expect(pcp.relativeTime("not a date", now)).toBe("");
@@ -860,6 +861,40 @@ describe("cheap evaluation", () => {
     expect(pcp.evaluateCheap(decl, { fields: {} }).state).toBe("fail");
   });
 
+  test("a global variable check fails when missing, empty or the example value, and passes once set", () => {
+    const item = { id: "g", kind: "global_variable", variable: "NOC_X", not: ["<example>"] };
+    const ctx = (v) => ({ globals: v === undefined ? {} : { NOC_X: { id: 1, value: v } } });
+    expect(pcp.evaluateCheap(item, ctx()).detail).toBe("Not created yet");
+    expect(pcp.evaluateCheap(item, ctx("  ")).state).toBe("fail");
+    expect(pcp.evaluateCheap(item, ctx("<Example>")).detail).toMatch(/example value/);
+    expect(pcp.evaluateCheap(item, ctx("fmg-lab")).state).toBe("pass");
+  });
+
+  test("a role permission check names what the role lacks, and passes when every grant is on", () => {
+    const item = { id: "r", kind: "role_permission", role: "Full App Permissions", module: "policy_requests", grants: ["create", "read", "delete"] };
+    const all = { create: true, read: true, update: true, "delete": true, execute: true };
+    const ctx = (perms) => ({ roles: { "Full App Permissions": { perms } } });
+    expect(pcp.evaluateCheap(item, ctx({ policy_requests: all })).detail).toBe("Has Create, Read, Delete");
+    expect(pcp.evaluateCheap(item, ctx({ policy_requests: Object.assign({}, all, { "delete": false }) })).detail).toBe("Missing: Delete");
+    expect(pcp.evaluateCheap(item, ctx({})).detail).toMatch(/no grant on policy_requests/);
+    expect(pcp.evaluateCheap(item, { roles: {} }).detail).toBe("No role named Full App Permissions");
+    expect(pcp.evaluateCheap(item, { roles: {}, failed: { roles: "x" } }).state).toBe("error");
+  });
+
+  test("only checks that cost the box a call are remembered as proven", () => {
+    expect(pcp.isProvable({ kind: "role_permission" })).toBe(true);
+    expect(pcp.isProvable({ kind: "record_exists" })).toBe(true);
+    expect(pcp.isProvable({ kind: "manual" })).toBe(false);
+    expect(pcp.isProvable({ kind: "setting_changed" })).toBe(false);
+    expect(pcp.isProvable({ kind: "activation" })).toBe(false);
+  });
+
+  test("a declared global_variable check keeps its name and example values", () => {
+    const decl = { v: 1, connectors: [], checks: [{ id: "g", kind: "global_variable", name: "NOC_X", not: ["a"], label: "L" }] };
+    const it = pcp.expandReadiness(pcp.mergeReadiness([{ playbook: { uuid: "p" }, decl: pcp.readReadinessDecl({ _readiness: JSON.stringify(decl) }), state: {} }])).filter((i) => i.id === "g")[0];
+    expect([it.kind, it.variable, it.not]).toEqual(["global_variable", "NOC_X", ["a"]]);
+  });
+
   test("a manual check passes only once it is ticked, and a slow check waits for its result", () => {
     const decl = { id: "m", kind: "manual" };
     expect(pcp.evaluateCheap(decl, { state: {} }).state).toBe("fail");
@@ -1090,4 +1125,24 @@ test("authored links become app paths, with or without the #", () => {
   expect(pcp.appPath("#/modules/ztpf_managers")).toBe("/modules/ztpf_managers");
   expect(pcp.appPath("/modules/alerts")).toBe("/modules/alerts");
   expect(pcp.appPath("connectors")).toBe("/connectors");
+});
+
+describe("triggerKind", () => {
+  test("a Reference-a-Playbook trigger is called by a playbook, not a manual button", () => {
+    expect(pcp.triggerKind("cybersponse.abstract_trigger", null)).toBe("referenced");
+    expect(pcp.triggerKind("cybersponse.action", null)).toBe("manual");
+  });
+
+describe("healthVerdict wording", () => {
+  test("a Disconnected reply with no message reads as unreachable, not a generic error", () => {
+    const v = pcp.healthVerdict([{ name: "default", status: "Disconnected", message: "" }], "smtp", "SMTP");
+    expect(v.state).toBe("fail");
+    expect(v.detail).toMatch(/could not be reached/);
+    expect(v.detail).toMatch(/^Configuration "default": /);
+  });
+  test("'not reachable' reads as unreachable", () => {
+    const v = pcp.healthVerdict([{ name: "default", status: "error", message: "not reachable" }], "smtp", "SMTP");
+    expect(v.detail).toMatch(/could not be reached/);
+  });
+});
 });

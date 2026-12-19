@@ -34,6 +34,7 @@
   --ok: #22c55e; --warn: #fb923c; --bad: #ef4444; --info: #06b6d4;
   --ok-dim: color-mix(in srgb, var(--ok) 14%, transparent);
   --warn-dim: color-mix(in srgb, var(--warn) 14%, transparent);
+  --warn-line: color-mix(in srgb, var(--warn) 35%, transparent);
   --bad-dim: color-mix(in srgb, var(--bad) 14%, transparent);
   --bad-line: color-mix(in srgb, var(--bad) 30%, transparent);
   --ok-text: color-mix(in srgb, var(--ok) 60%, var(--soar-fg));
@@ -78,6 +79,10 @@
 .pcp-widget .pcp-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* Banners and states */
+.pcp-widget .pcp-btn.warn { color: var(--warn-text); border-color: var(--warn-line); background: var(--warn-dim); font-weight: 600; }
+.pcp-widget .pcp-btn.warn:hover { filter: brightness(1.15); }
+.pcp-widget .pcp-skip-note { display: flex; gap: 10px; align-items: flex-start; margin: 16px 0 0; padding: 12px 14px; border: 1px solid var(--warn-line); background: var(--warn-dim); color: var(--warn-text); border-radius: var(--radius-sm); font-size: 13px; }
+.pcp-widget .pcp-skip-note > div { flex: 1; }
 .pcp-widget .pcp-banner { display: flex; align-items: center; gap: 8px; color: var(--bad-text); font-size: 13px; padding: 12px 14px;
   background: var(--bad-dim); border: 1px solid var(--bad-line); border-radius: var(--radius-sm); margin-bottom: 16px; }
 .pcp-widget .pcp-empty, .pcp-widget .pcp-note { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--text-faint);
@@ -164,6 +169,35 @@
 .pcp-widget .pcp-action { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px; }
 .pcp-widget .pcp-action-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
 .pcp-widget .pcp-action-head strong { font-size: 14px; font-weight: 600; }
+.pcp-widget .pcp-action-head { flex-wrap: wrap; margin-bottom: 6px; }
+.pcp-widget .pcp-action-kind { white-space: nowrap; }
+.pcp-widget .pcp-action-desc { margin: 0 0 4px; font-size: 12.5px; line-height: 1.5; color: var(--text-dim); white-space: pre-line; }
+.pcp-widget .pcp-action-desc.is-clamped { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pcp-widget .pcp-link { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; color: var(--accent-text); cursor: pointer; }
+.pcp-widget .pcp-link:hover { text-decoration: underline; }
+.pcp-widget .pcp-action-facts { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 8px 0 0; font-size: 12px; }
+.pcp-widget .pcp-action-facts dt { color: var(--text-faint); }
+.pcp-widget .pcp-action-facts dd { margin: 0; color: var(--text); }
+.pcp-widget .pcp-action-foot { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 12px; }
+.pcp-widget .pcp-action-links { display: inline-flex; gap: 12px; }
+.pcp-widget.pcp-v-actions-compact .pcp-action-desc.is-clamped { display: none; }
+.pcp-widget.pcp-v-actions-compact .pcp-action-foot { margin-top: 6px; }
+.pcp-widget .pcp-live { display: flex; align-items: center; gap: 8px; color: var(--text-faint); margin-bottom: 10px; }
+.pcp-widget .pcp-live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
+.pcp-widget .pcp-live-dot.is-busy { background: var(--accent); animation: pcp-spin .7s linear infinite; border-radius: 2px; }
+.pcp-widget .pcp-input-card { display: flex; gap: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px; }
+.pcp-widget .pcp-input-pick { padding-top: 2px; }
+.pcp-widget .pcp-input-main { flex: 1; min-width: 0; }
+.pcp-widget .pcp-input-title { font-size: 14px; font-weight: 600; }
+.pcp-widget .pcp-input-meta { margin: 2px 0 6px; }
+.pcp-widget .pcp-input-desc { margin: 0 0 10px; font-size: 13px; line-height: 1.5; color: var(--text); white-space: pre-line; }
+.pcp-widget .pcp-input-fields { margin: 0 0 10px; max-width: 560px; }
+.pcp-widget .pcp-input-answers { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pcp-widget .pcp-ok-text { color: var(--ok-text); }
+.pcp-widget .pcp-bad-text { color: var(--bad-text); }
+.pcp-widget.pcp-v-inputs-compact .pcp-input-card { padding: 8px 12px; margin-bottom: 6px; }
+.pcp-widget.pcp-v-inputs-compact .pcp-input-desc { display: none; }
+.pcp-widget.pcp-v-inputs-compact .pcp-input-meta { margin-bottom: 4px; }
 .pcp-widget .pcp-open { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-top: 14px; }
 .pcp-widget .pcp-subhead { display: flex; justify-content: space-between; align-items: center; font-size: 14px; font-weight: 600; margin: 0 0 10px; }
 .pcp-widget .pcp-section-note { font-size: 12px; color: var(--text-faint); margin-bottom: 12px; }
@@ -185,6 +219,115 @@
 .pcp-widget .pcp-card-title { font-size: 13px; font-weight: 600; margin: 0; }
 .pcp-widget .pcp-card-state { font-size: 11.5px; color: var(--text-faint); }
 .pcp-widget .pcp-card .pcp-table-wrap { background: none; border: none; border-radius: 0; margin: 0; }
+.pcp-widget .pcp-ov-metrics { display: flex; flex-wrap: wrap; gap: 10px; padding: 14px 16px; }
+.pcp-widget .pcp-ov-metric { min-width: 120px; flex: 1 1 120px; background: var(--wash-lo); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+.pcp-widget .pcp-ov-num { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.pcp-widget .pcp-ov-num.ok { color: var(--ok, #3ecf8e); }
+.pcp-widget .pcp-ov-num.warn { color: var(--warn, #f5b942); }
+.pcp-widget .pcp-ov-num.bad { color: var(--bad, #ff6b6b); }
+.pcp-widget .pcp-ov-label { font-size: 11.5px; color: var(--text-dim); margin-top: 2px; }
+.pcp-widget .pcp-ov-steps { margin: 0; padding: 12px 16px 14px 36px; font-size: 13px; }
+.pcp-widget .pcp-ov-steps li { margin: 6px 0; }
+.pcp-widget .pcp-ov-steps .pcp-small { display: block; color: var(--text-dim); }
+.pcp-widget .pcp-rd-global { display: flex; gap: 6px; margin-top: 6px; }
+.pcp-widget .pcp-rd-global input { flex: 1; min-width: 160px; font: inherit; font-size: 12px; color: var(--text); background: var(--surface-hi); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+.pcp-widget .pcp-look-panel { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 8px 12px; margin-bottom: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 11.5px; color: var(--text-dim); }
+.pcp-widget .pcp-look-panel select { font: inherit; font-size: 11.5px; color: var(--text); background: var(--surface-hi); border: 1px solid var(--border); border-radius: 6px; padding: 2px 4px; margin-left: 4px; }
+/* Table tabs: compact and cards views. */
+.pcp-widget.pcp-v-readiness-compact [data-testid="pcp-readiness-table"] th, .pcp-widget.pcp-v-readiness-compact [data-testid="pcp-readiness-table"] td { padding: 4px 10px; font-size: 12px; }
+.pcp-widget.pcp-v-readiness-cards [data-testid="pcp-readiness-table"] thead { display: none; }
+.pcp-widget.pcp-v-readiness-cards [data-testid="pcp-readiness-table"], .pcp-widget.pcp-v-readiness-cards [data-testid="pcp-readiness-table"] tbody { display: block; }
+.pcp-widget.pcp-v-readiness-cards [data-testid="pcp-readiness-table"] tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 16px; margin: 0 0 8px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.pcp-widget.pcp-v-readiness-cards [data-testid="pcp-readiness-table"] td { display: block; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+.pcp-widget.pcp-v-readiness-cards [data-testid="pcp-readiness-table"] td::before { display: block; font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .04em; }
+.pcp-widget.pcp-v-readiness-cards [data-testid="pcp-readiness-table"] td:nth-child(1)::before { content: "Check"; }
+.pcp-widget.pcp-v-readiness-cards [data-testid="pcp-readiness-table"] td:nth-child(2)::before { content: "State"; }
+.pcp-widget.pcp-v-readiness-cards [data-testid="pcp-readiness-table"] td:nth-child(3)::before { content: "Detail"; }
+.pcp-widget.pcp-v-settings-compact [data-testid="pcp-settings-table"] th, .pcp-widget.pcp-v-settings-compact [data-testid="pcp-settings-table"] td { padding: 4px 10px; font-size: 12px; }
+.pcp-widget.pcp-v-settings-cards [data-testid="pcp-settings-table"] thead { display: none; }
+.pcp-widget.pcp-v-settings-cards [data-testid="pcp-settings-table"], .pcp-widget.pcp-v-settings-cards [data-testid="pcp-settings-table"] tbody { display: block; }
+.pcp-widget.pcp-v-settings-cards [data-testid="pcp-settings-table"] tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 16px; margin: 0 0 8px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.pcp-widget.pcp-v-settings-cards [data-testid="pcp-settings-table"] td { display: block; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+.pcp-widget.pcp-v-settings-cards [data-testid="pcp-settings-table"] td::before { display: block; font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .04em; }
+.pcp-widget.pcp-v-settings-cards [data-testid="pcp-settings-table"] td:nth-child(1)::before { content: "Setting"; }
+.pcp-widget.pcp-v-settings-cards [data-testid="pcp-settings-table"] td:nth-child(2)::before { content: "Value"; }
+.pcp-widget.pcp-v-settings-cards [data-testid="pcp-settings-table"] td:nth-child(3)::before { content: "Playbooks"; }
+.pcp-widget.pcp-v-runs-compact [data-testid="pcp-runs-table"] th, .pcp-widget.pcp-v-runs-compact [data-testid="pcp-runs-table"] td { padding: 4px 10px; font-size: 12px; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] thead { display: none; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"], .pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] tbody { display: block; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 16px; margin: 0 0 8px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] td { display: block; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] td::before { display: block; font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .04em; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] td:nth-child(1)::before { content: "Playbook"; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] td:nth-child(2)::before { content: "Status"; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] td:nth-child(3)::before { content: "Started"; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] td:nth-child(4)::before { content: "Ended"; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] td:nth-child(5)::before { content: "Duration"; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] td:nth-child(6)::before { content: "Trigger"; }
+.pcp-widget.pcp-v-runs-cards [data-testid="pcp-runs-table"] td:nth-child(7)::before { content: "Failed step / error"; }
+.pcp-widget.pcp-v-records-compact [data-testid="pcp-records-table"] th, .pcp-widget.pcp-v-records-compact [data-testid="pcp-records-table"] td { padding: 4px 10px; font-size: 12px; }
+.pcp-widget.pcp-v-records-cards [data-testid="pcp-records-table"] thead { display: none; }
+.pcp-widget.pcp-v-records-cards [data-testid="pcp-records-table"], .pcp-widget.pcp-v-records-cards [data-testid="pcp-records-table"] tbody { display: block; }
+.pcp-widget.pcp-v-records-cards [data-testid="pcp-records-table"] tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 16px; margin: 0 0 8px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.pcp-widget.pcp-v-records-cards [data-testid="pcp-records-table"] td { display: block; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+.pcp-widget.pcp-v-records-cards [data-testid="pcp-records-table"] td::before { display: block; font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .04em; }
+.pcp-widget.pcp-v-records-cards [data-testid="pcp-records-table"] td:nth-child(2)::before { content: "Module"; }
+.pcp-widget.pcp-v-records-cards [data-testid="pcp-records-table"] td:nth-child(3)::before { content: "Record"; }
+.pcp-widget.pcp-v-records-cards [data-testid="pcp-records-table"] td:nth-child(4)::before { content: "Action"; }
+.pcp-widget.pcp-v-history-compact [data-testid="pcp-history-table"] th, .pcp-widget.pcp-v-history-compact [data-testid="pcp-history-table"] td { padding: 4px 10px; font-size: 12px; }
+.pcp-widget.pcp-v-history-cards [data-testid="pcp-history-table"] thead { display: none; }
+.pcp-widget.pcp-v-history-cards [data-testid="pcp-history-table"], .pcp-widget.pcp-v-history-cards [data-testid="pcp-history-table"] tbody { display: block; }
+.pcp-widget.pcp-v-history-cards [data-testid="pcp-history-table"] tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 16px; margin: 0 0 8px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.pcp-widget.pcp-v-history-cards [data-testid="pcp-history-table"] td { display: block; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+.pcp-widget.pcp-v-history-cards [data-testid="pcp-history-table"] td::before { display: block; font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .04em; }
+.pcp-widget.pcp-v-history-cards [data-testid="pcp-history-table"] td:nth-child(1)::before { content: "When"; }
+.pcp-widget.pcp-v-history-cards [data-testid="pcp-history-table"] td:nth-child(2)::before { content: "Who"; }
+.pcp-widget.pcp-v-history-cards [data-testid="pcp-history-table"] td:nth-child(3)::before { content: "Changes"; }
+/* Actions */
+.pcp-widget.pcp-v-actions-grid [data-testid="pcp-panel-actions"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+.pcp-widget.pcp-v-actions-grid [data-testid="pcp-panel-actions"] > * { grid-column: 1 / -1; }
+.pcp-widget.pcp-v-actions-grid [data-testid="pcp-panel-actions"] > .pcp-action { grid-column: auto; margin: 0; }
+.pcp-widget.pcp-v-actions-compact .pcp-action { padding: 8px 12px; margin-bottom: 6px; }
+.pcp-widget.pcp-v-actions-compact .pcp-action-head { margin-bottom: 4px; }
+.pcp-widget.pcp-v-actions-compact .pcp-action-head strong { font-size: 12.5px; }
+/* Overview */
+.pcp-widget.pcp-v-overview-tiles .pcp-ov-metric { flex: 1 1 170px; padding: 18px 20px; }
+.pcp-widget.pcp-v-overview-tiles .pcp-ov-num { font-size: 40px; }
+.pcp-widget.pcp-v-overview-tiles .pcp-ov-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; list-style: none; padding: 4px 16px 16px; counter-reset: s; }
+.pcp-widget.pcp-v-overview-tiles .pcp-ov-steps li { margin: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--wash-lo); }
+.pcp-widget.pcp-v-overview-compact .pcp-ov-metrics { padding: 8px 16px; gap: 6px; }
+.pcp-widget.pcp-v-overview-compact .pcp-ov-metric { min-width: 0; flex: 0 1 auto; display: flex; align-items: baseline; gap: 8px; padding: 4px 12px; }
+.pcp-widget.pcp-v-overview-compact .pcp-ov-num { font-size: 16px; }
+.pcp-widget.pcp-v-overview-compact .pcp-ov-label { margin: 0; }
+.pcp-widget.pcp-v-overview-compact .pcp-ov-steps .pcp-small { display: none; }
+.pcp-widget.pcp-v-overview-compact .pcp-ov-steps { padding-top: 6px; padding-bottom: 8px; }
+.pcp-widget .pcp-look { display: inline-flex; gap: 10px; align-items: center; }
+.pcp-widget .pcp-look select { font: inherit; font-size: 11.5px; color: var(--text); background: var(--surface-hi); border: 1px solid var(--border); border-radius: 6px; padding: 2px 4px; }
+/* Tabs: underline */
+.pcp-widget.pcp-tabs-underline .pcp-tabs { width: 100%; gap: 4px; padding: 0; background: none; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; }
+.pcp-widget.pcp-tabs-underline .pcp-tab { border-radius: 0; padding: 9px 14px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.pcp-widget.pcp-tabs-underline .pcp-tab.active { background: none; box-shadow: none; border-bottom-color: var(--accent); }
+/* Tabs: side rail. Header and banners span the row; the rail takes the left column, every panel the right. */
+.pcp-widget.pcp-tabs-rail { display: grid; grid-template-columns: 170px minmax(0, 1fr); column-gap: 16px; align-items: start; }
+.pcp-widget.pcp-tabs-rail > * { grid-column: 2; min-width: 0; }
+.pcp-widget.pcp-tabs-rail > .pcp-header, .pcp-widget.pcp-tabs-rail > .pcp-banner { grid-column: 1 / -1; }
+.pcp-widget.pcp-tabs-rail > .pcp-tabs { grid-column: 1; grid-row: auto / span 40; flex-direction: column; width: auto; position: sticky; top: 8px; }
+.pcp-widget.pcp-tabs-rail .pcp-tab { text-align: left; width: 100%; }
+/* Wizard: side steps (vertical stepper left, the check right) */
+.pcp-widget.pcp-wiz-side .pcp-wiz-body { display: grid; grid-template-columns: 240px minmax(0, 1fr); align-items: start; }
+.pcp-widget.pcp-wiz-side .pcp-wiz-rail { border-right: 1px solid var(--border); padding-bottom: 12px; }
+.pcp-widget.pcp-wiz-side .pcp-stepper { flex-direction: column; flex-wrap: nowrap; padding: 14px 14px 4px; row-gap: 2px; }
+.pcp-widget.pcp-wiz-side .pcp-step { flex: 0 0 auto; max-width: none; text-align: left; display: flex; align-items: center; gap: 10px; }
+.pcp-widget.pcp-wiz-side .pcp-step::after { display: none; }
+.pcp-widget.pcp-wiz-side .pcp-step-node { margin: 0; flex: 0 0 30px; }
+.pcp-widget.pcp-wiz-side .pcp-step-label { margin: 0; flex: 1 1 auto; text-align: left; }
+.pcp-widget.pcp-wiz-side .pcp-step-count { margin: 0; }
+.pcp-widget.pcp-wiz-side .pcp-step-checks { margin: 8px 14px 0; }
+/* Wizard: bar only (a progress bar, no stepper) */
+.pcp-widget .pcp-wiz-bar { display: none; }
+.pcp-widget.pcp-wiz-bar .pcp-wiz-bar { display: block; height: 4px; margin: 0; background: var(--border); }
+.pcp-widget.pcp-wiz-bar .pcp-wiz-bar span { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+.pcp-widget.pcp-wiz-bar .pcp-stepper, .pcp-widget.pcp-wiz-bar .pcp-step-checks { display: none; }
 .pcp-widget .pcp-card-foot { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--border); }
 .pcp-widget .pcp-card-foot .pcp-result { margin-top: 0; }
 .pcp-widget .pcp-error-text { color: var(--bad-text); font-size: 11.5px; margin-top: 4px; }
@@ -219,6 +362,11 @@
 .pcp-widget .pcp-rd-check { min-width: 190px; }
 .pcp-widget .pcp-gate-warn { margin: 12px 18px 0; align-items: flex-start; }
 .pcp-widget .pcp-gate-warn .pcp-btn { margin-left: auto; }
+/* Until the first load is done only the header and the loading line show. */
+.pcp-widget.pcp-booting > :not(.pcp-header):not(.pcp-booting-note):not(.pcp-look-panel):not([data-testid="pcp-error"]) { display: none; }
+.pcp-widget.pcp-tabs-rail > .pcp-booting-note { grid-column: 1 / -1; }
+/* The skipped-setup banner sits on the widget itself: full width, a gap before the tabs. */
+.pcp-widget > .pcp-gate-warn { margin: 0 0 16px; align-items: center; }
 .pcp-widget .pcp-rd-note { font-size: 11.5px; color: var(--text-dim); margin-top: 4px; }
 /* Setup wizard: one card across the widget's full width. Its header carries the gate's title and Skip setup. */
 .pcp-widget .pcp-wizard { width: 100%; box-sizing: border-box; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 12px; overflow: hidden; }
@@ -242,6 +390,9 @@
 .pcp-widget .pcp-step.is-warn .pcp-step-node { background: var(--warn-dim); border-color: var(--warn); color: var(--warn-text); }
 .pcp-widget .pcp-step.is-skipped .pcp-step-node { background: transparent; border-style: dashed; border-color: var(--text-faint); color: var(--text-faint); }
 .pcp-widget .pcp-step-label { display: block; margin-top: 8px; padding: 0 4px; font-size: 11.5px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* "You are here" is separate from done: a finished step you are standing on keeps its green check and gets a ring. */
+.pcp-widget .pcp-step.is-here .pcp-step-node { box-shadow: 0 0 0 3px var(--bg, var(--surface)), 0 0 0 5px var(--accent); }
+.pcp-widget .pcp-step.is-here .pcp-step-label { color: var(--text); font-weight: 600; }
 .pcp-widget .pcp-step.is-current .pcp-step-label { color: var(--text); font-weight: 600; }
 .pcp-widget .pcp-step.is-skipped .pcp-step-label { color: var(--text-faint); }
 .pcp-widget .pcp-step-count { display: block; margin-top: 2px; font-size: 11px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
@@ -274,20 +425,56 @@
 .pcp-widget .pcp-wizard-footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 14px; padding: 12px 18px; border-top: 1px solid var(--border); }
 .pcp-widget .pcp-wizard-warn { margin-top: 10px; margin-bottom: 0; }
 .pcp-widget .pcp-wizard-open { margin: 6px 0 0; padding-left: 18px; color: var(--text-dim); }
+/* Use cases: the choice cards, the plan, the summary. Scoped under the widget root like the rest. */
+.pcp-widget .pcp-uc-top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.pcp-widget .pcp-uc-status { margin: 6px 0 0; color: var(--text); }
+.pcp-widget .pcp-uc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin: 12px 0; }
+.pcp-widget .pcp-uc-card { display: flex; flex-direction: column; gap: 8px; padding: 14px; background: var(--bg-0, var(--surface)); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.pcp-widget .pcp-uc-card.is-on { border-color: var(--accent-line); }
+.pcp-widget .pcp-uc-card { cursor: pointer; }
+.pcp-widget .pcp-uc-card:hover { border-color: var(--border-hi); }
+.pcp-widget .pcp-uc-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pcp-widget .pcp-uc-more { color: var(--accent-text); margin-top: auto; }
+.pcp-widget .pcp-uc-detail { border-top: 1px solid var(--border); padding-top: 8px; max-height: 260px; overflow-y: auto; cursor: default; }
+.pcp-widget .pcp-uc-detail ul { margin: 4px 0 8px; padding-left: 18px; font-size: 12px; color: var(--text-dim); }
+.pcp-widget .pcp-uc-card.is-open { grid-column: span 2; }
+.pcp-widget .pcp-uc-head { display: flex; align-items: center; gap: 8px; }
+.pcp-widget .pcp-uc-badge { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 999px; font-size: 11px; font-weight: 700; color: var(--text-dim); border: 1px solid var(--border); flex: none; }
+.pcp-widget .pcp-uc-card.is-on .pcp-uc-badge { color: var(--accent-text); background: var(--accent-dim); border-color: var(--accent-line); }
+.pcp-widget .pcp-uc-title { flex: 1 1 auto; font-size: 13px; color: var(--text); }
+.pcp-widget .pcp-uc-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-dim); cursor: pointer; flex: none; }
+.pcp-widget .pcp-uc-summary { margin: 0; }
+.pcp-widget .pcp-uc-needs { margin: 0; padding-left: 18px; font-size: 12px; color: var(--text-dim); }
+.pcp-widget .pcp-uc-needs li, .pcp-widget .pcp-uc-list li { color: inherit; }
+.pcp-widget .pcp-uc-plan { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; margin-top: 8px; background: var(--wash-lo); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.pcp-widget .pcp-uc-result { margin-top: 4px; }
+.pcp-widget .pcp-uc-result.is-ok { color: var(--ok-text); }
+.pcp-widget .pcp-uc-result.is-bad { color: var(--bad-text); }
+.pcp-widget .pcp-uc-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin: 10px 0 14px; }
+.pcp-widget .pcp-uc-colhead { margin: 10px 0 6px; font-size: 10.5px; font-weight: 500; letter-spacing: .05em; text-transform: uppercase; color: var(--text-dim); }
+.pcp-widget .pcp-uc-list { margin: 0; padding-left: 18px; font-size: 13px; color: var(--text); }
+.pcp-widget .pcp-uc-list li { margin-bottom: 4px; }
 .pcp-widget .pcp-btn.ghost[disabled] { opacity: .5; }
 </style>
 
-<div class="pcp-widget" data-testid="pcp-root">
+<div class="pcp-widget pcp-tabs-{{ look.tabs }} pcp-wiz-{{ look.wizard }} {{ viewClassString() }}" data-testid="pcp-root">
   <div class="pcp-header">
     <div class="pcp-title"><span class="pcp-title-dot" aria-hidden="true"></span><span data-testid="pcp-title">{{ collection.name || 'Playbook Control Panel' }}</span></div>
     <div class="pcp-header-actions">
-      <span class="pcp-meta" data-testid="pcp-count">{{ playbooks.length }} playbook(s)</span>
+      <button type="button" class="pcp-btn" data-ng-if="look.picker" data-ng-click="look.open = !look.open" data-testid="pcp-look-toggle">Layout</button>
+      <span class="pcp-meta" data-ng-if="booted !== false" data-testid="pcp-count">{{ playbooks.length + adopted.length }} playbook(s)</span>
       <button type="button" class="pcp-btn" data-testid="pcp-reload" data-ng-click="load()" data-ng-disabled="loading">
         <i class="pcp-ic pcp-ic-refresh" aria-hidden="true"></i>Reload
       </button>
     </div>
   </div>
+  <div class="pcp-look-panel" data-ng-if="look.picker && look.open" data-testid="pcp-look">
+    <label>Tabs <select data-ng-model="look.tabs" data-ng-change="lookChanged()" data-testid="pcp-look-tabs"><option data-ng-repeat="o in lookTabs" value="{{ o.id }}">{{ o.label }}</option></select></label>
+    <label>Wizard <select data-ng-model="look.wizard" data-ng-change="lookChanged()" data-testid="pcp-look-wizard"><option data-ng-repeat="o in lookWizard" value="{{ o.id }}">{{ o.label }}</option></select></label>
+    <label data-ng-repeat="p in lookPanels">{{ tabLabel(p) }} <select data-ng-model="look.panels[p]" data-ng-change="lookChanged()" data-testid="pcp-look-{{ p }}"><option data-ng-repeat="o in lookViews[p]" value="{{ o.id }}">{{ o.label }}</option></select></label>
+  </div>
 
+  <div class="pcp-loading pcp-booting-note" data-ng-if="booted === false && !error" data-testid="pcp-booting">Loading</div>
   <div class="pcp-banner" role="alert" data-ng-if="error" data-testid="pcp-error"><i class="pcp-ic pcp-ic-alert" aria-hidden="true"></i><span>{{ error }}</span></div>
   <div class="pcp-empty" data-ng-if="!error && !loading && !collection" data-testid="pcp-unconfigured">
     <i class="pcp-ic pcp-ic-list" aria-hidden="true"></i>
@@ -301,8 +488,8 @@
   </div>
 
   <div class="pcp-tabs" role="tablist" data-testid="pcp-tabs" data-ng-if="!gate.on">
-    <button type="button" role="tab" class="pcp-tab" data-ng-repeat="p in panels" data-ng-class="{active: isPanel(p)}"
-            data-ng-click="setActive(p)" data-ng-attr-aria-selected="{{ isPanel(p) ? 'true' : 'false' }}" data-testid="pcp-tab-{{ p }}">{{ tabLabel(p) }}<span class="pcp-tab-badge" data-ng-if="tabBadge(p)" data-testid="pcp-tab-badge-{{ p }}">{{ tabBadge(p) }}</span></button>
+    <button type="button" role="tab" class="pcp-tab" data-ng-repeat="p in panels" data-ng-if="panelShown(p)" data-ng-class="{active: isPanel(p)}"
+            data-ng-click="setActive(p)" data-ng-attr-aria-selected="{{ isPanel(p) ? 'true' : 'false' }}" data-testid="pcp-tab-{{ p }}">{{ tabLabel(p) }}<span class="pcp-tab-badge" data-ng-if="tabBadge(p)" data-ng-attr-title="{{ tabBadgeTitle() }}" data-testid="pcp-tab-badge-{{ p }}">{{ tabBadge(p) }}</span></button>
   </div>
 
   <!-- 0. READINESS: the checklist, and the setup wizard that walks the same checks -->
@@ -312,19 +499,21 @@
     <div class="pcp-wizard" data-ng-if="wizard.open" data-testid="pcp-wizard">
       <div class="pcp-wizard-head">
         <div class="pcp-wizard-headtext">
-          <div class="pcp-wizard-heading" data-ng-if="gate.on" data-testid="pcp-gate-title">Set up this use case first</div>
+          <div class="pcp-wizard-heading" data-ng-if="gate.on" data-testid="pcp-gate-title">{{ useCaseMode() ? 'Set up the pack first' : 'Set up this use case first' }}</div>
           <div class="pcp-wizard-heading" data-ng-if="!gate.on">Setup checks</div>
           <div class="pcp-small" data-ng-if="gate.on">These checks make sure the playbooks can run. The other tabs open when setup is done.</div>
         </div>
         <div class="pcp-wizard-headactions">
-          <span class="pcp-small" data-testid="pcp-wizard-progress" data-ng-if="!wizardDone()">Step {{ wizard.index + 1 }} of {{ wizard.list.length }}</span>
-          <span class="pcp-small" data-ng-if="wizardDone()">Done</span>
-          <button type="button" class="pcp-btn ghost" data-ng-if="gate.on && !gate.confirm" data-ng-click="gateSkip()" data-testid="pcp-gate-skip">Skip setup</button>
+          <span class="pcp-small" data-testid="pcp-wizard-progress" data-ng-if="wizardStage() === 'check' && !wizardDone()">Step {{ wizard.index + 1 }} of {{ wizard.list.length }} · {{ wizardReady() }} ready</span>
+          <span class="pcp-small" data-ng-if="wizardStage() === 'choose'" data-testid="pcp-wizard-stage">Use cases</span>
+          <span class="pcp-small" data-ng-if="wizardStage() === 'summary' || (wizardDone() && useCaseMode())" data-testid="pcp-wizard-stage-summary">Summary</span>
+          <span class="pcp-small" data-ng-if="wizardDone() && !useCaseMode()">Done</span>
+          <button type="button" class="pcp-btn warn" data-ng-if="gate.on && !gate.confirm" data-ng-click="gateSkip()" title="Open the other tabs without finishing setup. Playbooks that need the open checks can fail." data-testid="pcp-gate-skip">Skip setup</button>
           <button type="button" class="pcp-btn ghost" data-ng-if="!gate.on" data-testid="pcp-wizard-close" data-ng-click="closeWizard()">Back to checklist</button>
         </div>
       </div>
 
-      <div class="pcp-banner pcp-gate-warn" role="alert" data-ng-if="gate.confirm" data-testid="pcp-gate-confirm">
+      <div class="pcp-banner pcp-gate-warn" role="alert" data-ng-if="gate.confirm && wizardStage() !== 'summary'" data-testid="pcp-gate-confirm">
         <i class="pcp-ic pcp-ic-alert" aria-hidden="true"></i>
         <div>
           <strong>Skipping setup can make this use case fail.</strong>
@@ -337,9 +526,19 @@
         </div>
       </div>
 
+      <div class="pcp-wiz-body"><div class="pcp-wiz-rail">
+      <div class="pcp-wiz-bar" data-ng-if="wizardStage() === 'check' && !wizardDone()" aria-hidden="true"><span data-ng-style="{width: wizardPct() + '%'}"></span></div>
       <!-- One node per group of checks (a connector's product, FortiSOAR, To confirm), with its state and count. -->
-      <ol class="pcp-stepper" data-ng-if="!wizardDone()" data-testid="pcp-stepper">
-        <li class="pcp-step" data-ng-repeat="g in wizard.groups track by $index" data-ng-class="'is-' + wizardGroupState($index)"
+      <ol class="pcp-stepper" data-ng-if="!wizardDone() || useCaseMode()" data-testid="pcp-stepper">
+        <li class="pcp-step" data-ng-if="useCaseMode()" data-ng-class="['is-' + wizardChooseState(), {'is-here': wizardStage() === 'choose'}]" data-testid="pcp-step-usecases">
+          <button type="button" class="pcp-step-node" data-ng-click="wizardToChoose()" title="Use cases" aria-label="Use cases"
+                  data-ng-attr-aria-current="{{ wizardStage() === 'choose' ? 'step' : undefined }}" data-testid="pcp-step-node-usecases">
+            <i class="pcp-ic pcp-ic-check" data-ng-if="wizardChooseState() === 'done'" aria-hidden="true"></i>
+            <span class="pcp-step-dot" data-ng-if="wizardChooseState() !== 'done'" aria-hidden="true"></span>
+          </button>
+          <span class="pcp-step-label" data-testid="pcp-step-label-usecases">Use cases</span>
+        </li>
+        <li class="pcp-step" data-ng-repeat="g in wizard.groups track by $index" data-ng-class="['is-' + wizardGroupState($index), {'is-here': wizardStage() === 'check' && wizardGroupCurrent() === $index}]"
             data-testid="pcp-step-{{ $index + 1 }}">
           <button type="button" class="pcp-step-node" data-ng-disabled="!wizardGroupClickable($index)" data-ng-click="wizardGroupGoto($index)"
                   title="{{ g.name }}" aria-label="{{ g.name }}: {{ wizardGroupCount($index).passing }} of {{ wizardGroupCount($index).total }} ready"
@@ -351,9 +550,16 @@
           <span class="pcp-step-label" data-testid="pcp-step-label-{{ $index + 1 }}" title="{{ g.name }}">{{ g.name }}</span>
           <span class="pcp-step-count" data-testid="pcp-step-count-{{ $index + 1 }}">{{ wizardGroupCount($index).passing }}/{{ wizardGroupCount($index).total }}</span>
         </li>
+        <li class="pcp-step" data-ng-if="useCaseMode()" data-ng-class="['is-' + wizardSummaryState(), {'is-here': wizardStage() === 'summary'}]" data-testid="pcp-step-summary">
+          <button type="button" class="pcp-step-node" data-ng-click="wizardToSummary()" title="Summary" aria-label="Summary"
+                  data-ng-attr-aria-current="{{ wizardStage() === 'summary' ? 'step' : undefined }}" data-testid="pcp-step-node-summary">
+            <span class="pcp-step-dot" aria-hidden="true"></span>
+          </button>
+          <span class="pcp-step-label" data-testid="pcp-step-label-summary">Summary</span>
+        </li>
       </ol>
       <!-- The current group's checks, each with its own state. -->
-      <ul class="pcp-step-checks" data-ng-if="!wizardDone() && wizardGroupItems().length" data-testid="pcp-step-checks">
+      <ul class="pcp-step-checks" data-ng-if="wizardStage() === 'check' && !wizardDone() && wizardGroupItems().length" data-testid="pcp-step-checks">
         <li data-ng-repeat="i in wizardGroupItems() track by $index" data-ng-class="'is-' + wizardNodeState(i)" data-testid="pcp-step-check-{{ i + 1 }}">
           <button type="button" class="pcp-step-check" data-ng-disabled="!wizardNodeClickable(i)" data-ng-click="wizardGoto(i)"
                   data-testid="pcp-step-check-btn-{{ i + 1 }}" title="{{ wizard.list[i].label }}">
@@ -364,12 +570,121 @@
         </li>
       </ul>
 
-      <div class="pcp-wizard-panel" data-ng-if="!wizardDone() && wizardItem()" data-testid="pcp-wizard-step">
+      <!-- Use cases: what to set up. A card per use case, the plan for the switch, then Save or Continue. -->
+      </div><div class="pcp-wiz-main">
+      <div class="pcp-wizard-panel" data-ng-if="useCaseMode() && wizardStage() === 'choose'" data-testid="pcp-usecases">
+        <h4 class="pcp-wizard-title" data-testid="pcp-usecases-title">What do you want to set up?</h4>
+        <p class="pcp-small">Turn on only what you need. Anything left off is not asked for, not counted, and its playbooks and schedules stay off.</p>
+        <div class="pcp-uc-grid">
+          <div class="pcp-uc-card" data-ng-repeat="c in useCaseCards() track by c.id" data-ng-class="{'is-on': c.on, 'is-open': ucOpen[c.id]}"
+               data-ng-click="ucToggleOpen(c.id, $event)" role="button" tabindex="0" data-ng-keydown="$event.keyCode === 13 && ucToggleOpen(c.id)"
+               data-ng-attr-aria-expanded="{{ ucOpen[c.id] ? 'true' : 'false' }}" data-testid="pcp-usecase-card-{{ c.id }}">
+            <div class="pcp-uc-head">
+              <span class="pcp-uc-badge" aria-hidden="true">{{ c.id }}</span>
+              <strong class="pcp-uc-title">{{ c.label }}</strong>
+              <label class="pcp-uc-switch">
+                <input type="checkbox" data-ng-checked="useCaseChosen(c.id)" data-ng-click="useCaseToggle(c.id)" data-ng-disabled="useCaseRun.busy"
+                       aria-label="Set up {{ c.label }}" data-testid="pcp-usecase-toggle-{{ c.id }}">
+                <span data-testid="pcp-usecase-state-{{ c.id }}">{{ useCaseChosen(c.id) ? 'On' : 'Off' }}</span>
+              </label>
+            </div>
+            <p class="pcp-small pcp-uc-summary">{{ c.summary }}</p>
+            <ul class="pcp-uc-needs" data-testid="pcp-usecase-needs-{{ c.id }}">
+              <li data-ng-repeat="n in c.needs track by $index">{{ n }}</li>
+              <li data-ng-if="!c.needs.length">Nothing to configure.</li>
+            </ul>
+            <p class="pcp-small" data-ng-if="c.requires.length" data-testid="pcp-usecase-requires-{{ c.id }}">Needs {{ c.requires.join(', ') }}. Turning this on turns those on too.</p>
+            <div class="pcp-uc-more pcp-small" data-ng-if="c.playbooks.length || c.schedules.length">{{ ucOpen[c.id] ? 'Hide details' : 'Show the ' + c.playbooks.length + ' playbook(s)' + (c.schedules.length ? ' and schedule' : '') }}</div>
+            <div class="pcp-uc-detail" data-ng-if="ucOpen[c.id]" data-testid="pcp-usecase-detail-{{ c.id }}">
+              <strong class="pcp-small" data-ng-if="c.playbooks.length">Playbooks turned on</strong>
+              <ul><li data-ng-repeat="n in c.playbooks track by $index">{{ n }}</li></ul>
+              <strong class="pcp-small" data-ng-if="c.schedules.length">Schedules turned on</strong>
+              <ul data-ng-if="c.schedules.length"><li data-ng-repeat="n in c.schedules track by $index">{{ n }}</li></ul>
+            </div>
+          </div>
+        </div>
+        <div class="pcp-uc-plan" data-testid="pcp-usecase-plan">
+          <strong data-testid="pcp-usecase-plan-text">{{ useCasePlan().text }}</strong>
+          <div class="pcp-small" data-ng-if="useCaseMissingText()" data-testid="pcp-usecase-missing">{{ useCaseMissingText() }}</div>
+          <div class="pcp-small" data-ng-if="useCaseDirty()" data-testid="pcp-usecase-unsaved">Your choice is not saved yet.</div>
+          <div class="pcp-wizard-actions">
+            <button type="button" class="pcp-btn primary" data-ng-click="useCaseApply()" data-testid="pcp-usecase-apply"
+                    data-ng-disabled="useCaseRun.busy || !canSave || useCasePlanEmpty()"
+                    title="{{ canSave ? '' : 'You need permission to update playbooks to change them.' }}">{{ (useCasePlan().turnOn.playbooks.length + useCasePlan().turnOn.schedules.length) ? 'Turn these on' : 'Apply changes' }}</button>
+          </div>
+          <div class="pcp-small pcp-uc-result" data-ng-if="useCaseRun.result" data-ng-class="useCaseRun.result.ok ? 'is-ok' : 'is-bad'"
+               role="status" data-testid="pcp-usecase-result">{{ useCaseRun.result.text }}</div>
+        </div>
+        <div class="pcp-wizard-actions">
+          <button type="button" class="pcp-btn" data-ng-click="useCaseSave()" data-ng-disabled="useCaseRun.busy || !useCaseDirty()"
+                  data-testid="pcp-usecase-save">Save choice</button>
+          <button type="button" class="pcp-btn primary" data-ng-click="wizardContinue()" data-ng-disabled="wizard.busy || useCaseRun.busy"
+                  data-testid="pcp-usecase-continue">{{ wizard.busy ? 'Saving...' : 'Continue' }}</button>
+        </div>
+        <div class="pcp-banner pcp-wizard-warn" role="status" data-ng-if="wizard.message" data-testid="pcp-usecase-message">{{ wizard.message }}</div>
+      </div>
+
+      <!-- The summary: what is on, what is off, and what each person must do now. -->
+      <div class="pcp-wizard-panel" data-ng-if="wizardStage() === 'summary' || (wizardDone() && useCaseMode())" data-testid="pcp-usecase-summary">
+        <h4 class="pcp-wizard-title" data-testid="pcp-summary-title">Summary</h4>
+        <p class="pcp-small pcp-uc-status" data-testid="pcp-summary-status">{{ useCaseStatusText() }}</p>
+        <div class="pcp-uc-cols">
+          <div>
+            <div class="pcp-uc-colhead">On</div>
+            <ul class="pcp-uc-list" data-testid="pcp-summary-on">
+              <li data-ng-repeat="c in useCaseCards() track by c.id" data-ng-if="c.on" data-testid="pcp-summary-on-{{ c.id }}">
+                <strong>{{ c.id }}. {{ c.label }}</strong> <span class="pcp-small">{{ useCaseCardStatus(c) }}</span>
+              </li>
+              <li data-ng-if="!useCaseStatus().ready.length && !useCaseStatus().open.length" class="pcp-small">Nothing is on.</li>
+            </ul>
+          </div>
+          <div>
+            <div class="pcp-uc-colhead">Off</div>
+            <ul class="pcp-uc-list" data-testid="pcp-summary-off">
+              <li data-ng-repeat="c in useCaseCards() track by c.id" data-ng-if="!c.on" data-testid="pcp-summary-off-{{ c.id }}">
+                <strong>{{ c.id }}. {{ c.label }}</strong>
+              </li>
+            </ul>
+          </div>
+        </div>
+        <div class="pcp-uc-colhead">What each person must do now</div>
+        <ul class="pcp-uc-list" data-testid="pcp-summary-todo">
+          <li data-ng-repeat="t in summaryTodo() track by t.id" data-testid="pcp-summary-todo-{{ t.id }}"><strong>{{ t.who }}:</strong> {{ t.text }}</li>
+          <li data-ng-if="!summaryTodo().length" class="pcp-small" data-testid="pcp-summary-todo-none">Nothing. Every check passes.</li>
+        </ul>
+        <div class="pcp-skip-note" role="note" data-ng-if="gate.on && !gate.confirm && gateOpenChecks().length" data-testid="pcp-summary-skip-note">
+          <i class="pcp-ic pcp-ic-alert" aria-hidden="true"></i>
+          <div><strong>{{ gateOpenChecks().length }} check(s) are still open.</strong> You can skip setup and open the other tabs now, but the playbooks that depend on those checks can fail or do nothing.</div>
+          <button type="button" class="pcp-btn warn" data-ng-click="gateSkip()" data-testid="pcp-summary-skip">Skip setup anyway</button>
+        </div>
+        <div class="pcp-banner pcp-gate-warn" role="alert" data-ng-if="gate.confirm" data-testid="pcp-gate-confirm-summary">
+        <i class="pcp-ic pcp-ic-alert" aria-hidden="true"></i>
+        <div>
+          <strong>Skipping setup can make this use case fail.</strong>
+          <div class="pcp-small">{{ gateOpenChecks().length }} check(s) are not ready:</div>
+          <ul class="pcp-wizard-open" data-testid="pcp-gate-open-list-summary"><li data-ng-repeat="it in gateOpenChecks()">{{ it.label }}</li></ul>
+          <div class="pcp-wizard-actions">
+            <button type="button" class="pcp-btn primary" data-ng-click="gateStay()" data-testid="pcp-gate-stay-summary">Continue setup</button>
+            <button type="button" class="pcp-btn" data-ng-click="gateSkipAnyway()" data-testid="pcp-gate-skip-anyway-summary">Skip anyway</button>
+          </div>
+        </div>
+      </div>
+        <div class="pcp-wizard-actions">
+          <button type="button" class="pcp-btn" data-ng-click="wizardToChoose()" data-testid="pcp-summary-change">Change use cases</button>
+          <button type="button" class="pcp-btn" data-ng-click="loadReadiness({force: true})" title="Ask the box again, including checks that already passed" data-testid="pcp-summary-recheck">Re-check all</button>
+        </div>
+      </div>
+
+      <div class="pcp-wizard-panel" data-ng-if="wizardStage() === 'check' && !wizardDone() && wizardItem()" data-testid="pcp-wizard-step">
         <div class="pcp-wizard-phead">
           <h4 class="pcp-wizard-title" data-testid="pcp-wizard-title">{{ wizardItem().label }}</h4>
           <span class="pcp-rd-state" data-ng-class="readinessTone(wizardItem())" data-testid="pcp-wizard-state">{{ readinessWord(wizardItem()) }}</span>
         </div>
         <p class="pcp-small" data-ng-if="wizardItem().help" data-testid="pcp-wizard-why">{{ wizardItem().help }}</p>
+        <div class="pcp-rd-global" data-ng-if="wizardItem().kind === 'global_variable'">
+          <input type="text" data-ng-model="globalDraft[wizardItem().id]" placeholder="{{ globalDraftValue(wizardItem()) || 'value' }}" data-ng-disabled="!!readinessBlocked(wizardItem())" data-testid="pcp-wizard-global-input">
+          <button type="button" class="pcp-btn primary" data-ng-click="globalSave(wizardItem())" data-ng-disabled="!!readinessBlocked(wizardItem()) || readiness.busy[wizardItem().id] || !globalDraft[wizardItem().id]" data-testid="pcp-wizard-global-save">Save</button>
+        </div>
         <p class="pcp-small pcp-wizard-now" data-testid="pcp-wizard-detail">{{ wizardDetail() }}
           <button type="button" class="pcp-link" data-ng-if="readinessResult(wizardItem()).raw" data-ng-click="toggleRaw(wizardItem().id)"
                   data-testid="pcp-wizard-details">{{ rawOpen[wizardItem().id] ? 'Hide details' : 'Details' }}</button>
@@ -382,20 +697,20 @@
           <button type="button" class="pcp-btn" data-ng-if="wizardItem().kind === 'manual'" data-ng-click="readinessTick(wizardItem())"
                   data-ng-disabled="!!readinessBlocked(wizardItem()) || readiness.busy[wizardItem().id]"
                   title="{{ readinessBlocked(wizardItem()) }}" data-testid="pcp-wizard-tick">{{ readinessResult(wizardItem()).state === 'pass' ? 'Undo' : 'I did it' }}</button>
-          <button type="button" class="pcp-btn" data-ng-if="wizardItem().target === 'settings' || wizardItem().linkUrl" data-ng-click="readinessGo(wizardItem())"
-                  data-testid="pcp-wizard-go">{{ wizardItem().target === 'settings' ? 'Take me to the field' : (wizardItem().linkLabel || 'Take me there') }}</button>
+          <button type="button" class="pcp-btn" data-ng-if="wizardItem().target === 'settings' || wizardItem().target === 'usecases' || wizardItem().linkUrl" data-ng-click="readinessGo(wizardItem())"
+                  data-testid="pcp-wizard-go">{{ wizardItem().target === 'settings' ? 'Take me to the field' : (wizardItem().target === 'usecases' ? 'Choose use cases' : (wizardItem().linkLabel || 'Take me there')) }}</button>
         </div>
         <p class="pcp-small pcp-rd-note" data-ng-if="readiness.notes[wizardItem().id]" data-testid="pcp-wizard-note">{{ readiness.notes[wizardItem().id] }}</p>
         <div class="pcp-banner pcp-wizard-warn" role="status" data-ng-if="wizard.message" data-testid="pcp-wizard-message">{{ wizard.message }}</div>
       </div>
 
-      <div class="pcp-wizard-footer" data-ng-if="!wizardDone()" data-testid="pcp-wizard-footer">
+      <div class="pcp-wizard-footer" data-ng-if="wizardStage() === 'check' && !wizardDone()" data-testid="pcp-wizard-footer">
         <button type="button" class="pcp-btn" data-ng-click="wizardBack()" data-ng-disabled="wizard.index === 0 || wizard.busy" data-testid="pcp-wizard-back">Back</button>
         <button type="button" class="pcp-btn" data-ng-click="wizardNext(true)" data-ng-disabled="wizard.busy" data-testid="pcp-wizard-skip">Skip for now</button>
         <button type="button" class="pcp-btn primary" data-ng-click="wizardNext(false)" data-ng-disabled="wizard.busy || readiness.loading" data-testid="pcp-wizard-next">{{ wizard.busy ? 'Checking...' : (wizardIsLast() ? 'Finish' : 'Re-check and next') }}</button>
       </div>
 
-      <div class="pcp-wizard-panel" data-ng-if="wizardDone()" data-testid="pcp-wizard-ready">
+      <div class="pcp-wizard-panel" data-ng-if="wizardDone() && !useCaseMode()" data-testid="pcp-wizard-ready">
         <div data-ng-if="!wizardOpenItems().length">
           <h4 class="pcp-wizard-title" data-testid="pcp-wizard-ready-title">Ready</h4>
           <p class="pcp-small">Every check passes. The collection can run.</p>
@@ -414,19 +729,24 @@
           </div>
         </div>
       </div>
+      </div></div>
     </div>
 
     <div data-ng-if="!wizard.open">
+      <div class="pcp-uc-top" data-ng-if="useCaseMode()" data-testid="pcp-usecase-top">
+        <span class="pcp-small" data-testid="pcp-usecase-status">{{ useCaseStatusText() }}</span>
+        <button type="button" class="pcp-btn" data-testid="pcp-usecase-change" data-ng-click="openUseCases()">Change use cases</button>
+      </div>
       <div class="pcp-rd-top">
         <span class="pcp-small" data-testid="pcp-readiness-stamp">
           <span data-ng-if="readiness.loading">Checking the box...</span>
-          <span data-ng-if="!readiness.loading && (readiness.cheapAt || readiness.slowAt)" title="{{ readinessAgoTitle() }}">Checked {{ readinessAgo() }}</span>
+          <span data-ng-if="!readiness.loading && (readiness.cheapAt || readiness.slowAt)" title="{{ readinessAgoTitle() }}">Checked {{ readinessAgo() }}<span data-ng-if="readiness.provenCount" data-testid="pcp-proven-count"> · {{ readiness.provenCount }} already proven, not asked again</span></span>
           <span data-ng-if="readiness.slowBusy"> · running live checks</span>
         </span>
         <div class="pcp-header-actions">
-          <button type="button" class="pcp-btn" data-testid="pcp-readiness-recheck" data-ng-click="loadReadiness({force: true})"
+          <button type="button" class="pcp-btn" data-testid="pcp-readiness-recheck" title="Ask the box again, including checks that already passed" data-ng-click="loadReadiness({force: true})"
                   data-ng-disabled="readiness.loading || readiness.slowBusy">
-            <i class="pcp-ic pcp-ic-refresh" aria-hidden="true"></i>Re-check
+            <i class="pcp-ic pcp-ic-refresh" aria-hidden="true"></i>Re-check all
           </button>
           <button type="button" class="pcp-btn primary" data-testid="pcp-readiness-wizard" data-ng-click="openWizard()"
                   data-ng-disabled="!readiness.items.length">Setup wizard</button>
@@ -470,6 +790,10 @@
                 <button type="button" class="pcp-link" data-ng-if="readinessResult(it).raw" data-ng-click="toggleRaw(it.id)"
                         data-testid="pcp-readiness-details-{{ it.id }}">{{ rawOpen[it.id] ? 'Hide details' : 'Details' }}</button>
                 <pre class="pcp-raw" data-ng-if="rawOpen[it.id] && readinessResult(it).raw" data-testid="pcp-readiness-raw-{{ it.id }}">{{ readinessResult(it).raw }}</pre>
+                <div class="pcp-rd-global" data-ng-if="it.kind === 'global_variable'">
+                  <input type="text" data-ng-model="globalDraft[it.id]" placeholder="{{ globalDraftValue(it) || 'value' }}" data-ng-disabled="!!readinessBlocked(it)" data-testid="pcp-global-input-{{ it.id }}">
+                  <button type="button" class="pcp-btn primary" data-ng-click="globalSave(it)" data-ng-disabled="!!readinessBlocked(it) || readiness.busy[it.id] || !globalDraft[it.id]" data-testid="pcp-global-save-{{ it.id }}">Save</button>
+                </div>
                 <div class="pcp-rd-note" data-ng-if="readiness.notes[it.id]" data-testid="pcp-readiness-note-{{ it.id }}">{{ readiness.notes[it.id] }}</div>
               </td>
               <td class="pcp-rd-actions">
@@ -480,8 +804,8 @@
                 <button type="button" class="pcp-btn" data-ng-if="it.kind === 'manual'" data-ng-click="readinessTick(it)"
                         data-ng-disabled="!!readinessBlocked(it) || readiness.busy[it.id]"
                         title="{{ readinessBlocked(it) }}" data-testid="pcp-readiness-tick-{{ it.id }}">{{ readiness.state[it.id] ? 'Undo' : 'I did it' }}</button>
-                <button type="button" class="pcp-btn ghost" data-ng-if="readinessResult(it).state === 'fail' && (it.target === 'settings' || it.linkUrl)"
-                        data-ng-click="readinessGo(it)" data-testid="pcp-readiness-go-{{ it.id }}">{{ it.target === 'settings' ? 'Take me to the field' : (it.linkLabel || 'Take me there') }}</button>
+                <button type="button" class="pcp-btn ghost" data-ng-if="readinessResult(it).state === 'fail' && (it.target === 'settings' || it.target === 'usecases' || it.linkUrl)"
+                        data-ng-click="readinessGo(it)" data-testid="pcp-readiness-go-{{ it.id }}">{{ it.target === 'settings' ? 'Take me to the field' : (it.target === 'usecases' ? 'Choose use cases' : (it.linkLabel || 'Take me there')) }}</button>
                 <button type="button" class="pcp-btn ghost" data-ng-if="!readinessPending(it) && it.kind !== 'manual'"
                         data-ng-click="readinessRecheck(it)" data-ng-disabled="readiness.loading || readiness.busy[it.id]"
                         data-testid="pcp-readiness-recheck-{{ it.id }}">Re-check</button>
@@ -491,6 +815,39 @@
           </tbody>
         </table>
       </div>
+    </div>
+  </div>
+
+  <!-- OVERVIEW: what each chosen use case shows once it is set up, from the declaration -->
+  <div data-ng-if="isPanel('overview')" data-testid="pcp-panel-overview">
+    <div class="pcp-card" data-ng-repeat="u in overviewCards()" data-testid="pcp-overview-{{ u.id }}">
+      <div class="pcp-card-head">
+        <h3 class="pcp-card-title">{{ u.label }}</h3>
+        <span class="pcp-card-state" data-ng-if="u.overview.metrics.length">
+          {{ overview.loading ? 'Counting...' : '' }}
+          <button type="button" class="pcp-btn" data-ng-click="loadOverview()" data-ng-disabled="overview.loading" data-testid="pcp-overview-refresh">Refresh</button>
+        </span>
+      </div>
+      <div class="pcp-ov-metrics" data-ng-if="u.overview.metrics.length">
+        <div class="pcp-ov-metric" data-ng-repeat="m in u.overview.metrics" data-testid="pcp-metric-{{ u.id }}-{{ $index }}">
+          <div class="pcp-ov-num" data-ng-class="m.tone" data-testid="pcp-metric-num-{{ u.id }}-{{ $index }}">{{ metricText(u.id, $index) }}</div>
+          <div class="pcp-ov-label">{{ m.label }}</div>
+        </div>
+      </div>
+      <div class="pcp-card-foot" data-ng-if="u.overview.actions.length">
+        <span class="pcp-small">Start now:</span>
+        <span data-ng-repeat="a in u.overview.actions">
+          <button type="button" class="pcp-btn primary" data-ng-click="overviewRun(a)" data-ng-disabled="overview.run[a.playbook].busy" data-testid="pcp-overview-run-{{ $index }}">{{ a.label }}</button>
+          <span class="pcp-small" data-ng-if="overview.run[a.playbook].message" data-testid="pcp-overview-run-result-{{ $index }}">{{ overview.run[a.playbook].message }}</span>
+        </span>
+      </div>
+      <ol class="pcp-ov-steps" data-ng-if="u.overview.steps.length" data-testid="pcp-overview-steps-{{ u.id }}">
+        <li data-ng-repeat="s in u.overview.steps">
+          <strong>{{ s.title }}</strong>
+          <span class="pcp-small" data-ng-if="s.text">{{ s.text }}</span>
+          <button type="button" class="pcp-btn" data-ng-if="s.tab" data-ng-click="setActive(s.tab)" data-testid="pcp-overview-step-{{ u.id }}-{{ $index }}">Open {{ tabLabel(s.tab) }}</button>
+        </li>
+      </ol>
     </div>
   </div>
 
@@ -595,12 +952,19 @@
     <div class="pcp-note" data-ng-if="!actions.rows.length" data-testid="pcp-no-actions">
       No active manual playbooks in this collection.
     </div>
-    <div class="pcp-action" data-ng-repeat="a in actions.rows" data-testid="pcp-action-{{ a.uuid }}">
+    <div class="pcp-action" data-ng-repeat="a in actions.rows" data-ng-class="{'is-open': a.open}" data-testid="pcp-action-{{ a.uuid }}">
       <div class="pcp-action-head">
         <strong>{{ a.name }}</strong>
-        <button type="button" class="pcp-btn primary" data-ng-click="runAction(a)"
-                data-ng-disabled="actionBlocked(a)" data-testid="pcp-run-{{ a.uuid }}">Run</button>
+        <span class="pcp-action-kind pcp-small">Manual<span data-ng-if="a.module"> · {{ a.module }}</span></span>
       </div>
+      <p class="pcp-action-desc" data-ng-class="{'is-clamped': !a.open}" data-testid="pcp-action-desc-{{ a.uuid }}">{{ a.description || 'No description. Add one in the playbook designer.' }}</p>
+      <button type="button" class="pcp-link" data-ng-click="actionToggle(a)"
+              data-ng-attr-aria-expanded="{{ a.open ? 'true' : 'false' }}" data-testid="pcp-action-more-{{ $index }}">{{ a.open ? 'Less' : 'More details' }}</button>
+      <dl class="pcp-action-facts" data-ng-if="a.open" data-testid="pcp-action-facts-{{ a.uuid }}">
+        <dt>Collection</dt><dd>{{ collection.name || 'This collection' }}</dd>
+        <dt>Runs on</dt><dd>{{ a.module ? a.module + ' records you pick' : 'Nothing: it starts on its own' }}</dd>
+        <dt>Inputs</dt><dd>{{ a.fields.length ? a.fields.length + ' (' + actionRequired(a) + ' required)' : 'None' }}</dd>
+      </dl>
       <!-- Start-form fields: the playbook's own parameter definitions, rendered by the platform's
            field (choices -> select, ipv4 -> IP field, defaults prefilled). Required ones block Run. -->
       <div class="pcp-fields" data-ng-if="a.fields.length">
@@ -616,6 +980,14 @@
           <div class="pcp-error-text" data-ng-if="a.errors[f.name]" data-testid="pcp-start-error-{{ a.uuid }}-{{ f.name }}">{{ a.errors[f.name] }}</div>
         </div>
       </div>
+      <div class="pcp-action-foot">
+        <button type="button" class="pcp-btn primary" data-ng-click="runAction(a)"
+                data-ng-disabled="actionBlocked(a)" data-testid="pcp-run-{{ a.uuid }}">Run</button>
+        <span class="pcp-action-links">
+          <button type="button" class="pcp-link" data-ng-click="openPlaybook(a)" data-testid="pcp-open-playbook-{{ a.uuid }}">Open playbook</button>
+          <button type="button" class="pcp-link" data-ng-click="openCollection()" data-testid="pcp-open-collection-{{ a.uuid }}">Open collection</button>
+        </span>
+      </div>
       <div class="pcp-result" data-ng-if="actions.last[a.uuid]" data-ng-class="actions.last[a.uuid].ok ? 'pcp-ok' : 'pcp-bad'"
            data-testid="pcp-run-result-{{ a.uuid }}">{{ actions.last[a.uuid].message }}</div>
     </div>
@@ -627,7 +999,7 @@
       <select class="pcp-input" data-testid="pcp-runs-playbook"
               data-ng-model="runs.filter.playbook" data-ng-change="setRunFilter()">
         <option value="all">All playbooks</option>
-        <option data-ng-repeat="p in playbooks" value="{{ p.uuid }}">{{ p.name }}</option>
+        <option data-ng-repeat="p in scopedPlaybooks()" value="{{ p.uuid }}">{{ p.name }}</option>
       </select>
       <select class="pcp-input" data-testid="pcp-runs-status"
               data-ng-model="runs.filter.status" data-ng-change="setRunFilter()">
@@ -644,7 +1016,7 @@
         <option value="7">Last 7 days</option>
         <option value="30">Last 30 days</option>
       </select>
-      <button type="button" class="pcp-btn" data-ng-click="loadRuns()" data-testid="pcp-runs-refresh" data-ng-disabled="runs.busy">Refresh</button>
+      <span class="pcp-small pcp-live" data-testid="pcp-runs-live"><span class="pcp-live-dot" data-ng-class="{'is-busy': runs.busy}"></span>Updates by itself{{ runs.checkedAt ? ', checked ' + ago(runs.checkedAt) : '' }}.</span>
     </div>
     <div class="pcp-table-wrap"><table class="pcp-table" data-testid="pcp-runs-table">
       <thead><tr><th>Playbook</th><th>Status</th><th>Started</th><th>Ended</th><th>Duration</th><th>Trigger</th><th>Failed step / error</th><th></th></tr></thead>
@@ -689,7 +1061,7 @@
 
   <!-- 4. RECORDS -->
   <div data-ng-if="isPanel('records')" data-testid="pcp-panel-records">
-    <div class="pcp-note">Records the newest runs of each playbook in this collection ({{ records.sample }} run(s) sampled, up to 10 per playbook) took as input or touched.</div>
+    <div class="pcp-note" data-testid="pcp-records-note">The records these playbooks worked on. Runs shows what happened; this shows what it happened to, one row per record, from the latest {{ records.sample }} run(s) (up to 10 per playbook). Tick records to change a field on all of them, or start a playbook on all of them.</div>
     <div class="pcp-filters" data-ng-if="records.rows.length">
       <select class="pcp-input" data-testid="pcp-records-module" data-ng-model="records.filter.module" aria-label="Module">
         <option value="all">All modules</option>
@@ -698,7 +1070,7 @@
       <label class="pcp-check-inline"><input type="checkbox" data-testid="pcp-records-show-comments" data-ng-model="records.filter.showComments" /> Show comments</label>
     </div>
     <div class="pcp-table-wrap"><table class="pcp-table" data-testid="pcp-records-table">
-      <thead><tr><th></th><th>Module</th><th>Record</th><th>Action</th></tr></thead>
+      <thead><tr><th></th><th>Module</th><th>Record</th><th>What the runs did</th></tr></thead>
       <tbody>
         <tr data-ng-repeat="r in recordRows()" data-testid="pcp-record-{{ r.uuid }}">
           <td><input type="checkbox" data-ng-model="records.selected[r.iri]"
@@ -791,23 +1163,30 @@
 
   <!-- 5. MANUAL INPUTS -->
   <div data-ng-if="isPanel('inputs')" data-testid="pcp-panel-inputs">
-    <button type="button" class="pcp-btn" data-ng-click="loadInputs()" data-ng-disabled="inputs.busy"
-            data-testid="pcp-inputs-refresh">Refresh inbox</button>
-    <div class="pcp-note" data-ng-if="!inputs.rows.length && !inputs.busy" data-testid="pcp-inputs-empty">No pending inputs for this collection.</div>
-    <div class="pcp-table-wrap"><table class="pcp-table" data-ng-if="inputs.rows.length" data-testid="pcp-inputs-table">
-      <thead><tr><th></th><th>#</th><th>Playbook</th><th>Prompt</th><th>Record</th><th>Listed as</th></tr></thead>
-      <tbody>
-        <tr data-ng-repeat="r in inputs.rows" data-testid="pcp-input-{{ r.id }}">
-          <td><input type="checkbox" data-ng-model="inputs.selected[r.id]" data-testid="pcp-input-pick-{{ r.id }}" /></td>
-          <td>{{ r.id }}</td><td>{{ r.playbook }}</td><td>{{ r.title }}</td>
-          <td class="pcp-small"><a data-ng-if="r.recordUuid" data-ng-href="#/modules/view-panel/{{ r.recordModule }}/{{ r.recordUuid }}"
-                 target="_blank" rel="noopener" data-ng-bind="r.recordName || r.recordLabel"></a></td>
-          <td class="pcp-small">{{ r.flag ? 'unauthenticated' : 'authenticated' }}</td>
-        </tr>
-      </tbody>
-    </table></div>
-    <div class="pcp-footer" data-ng-if="selectedInputs().length" data-testid="pcp-answer-bar">
-      <span class="pcp-small">{{ selectedInputs().length }} selected</span>
+    <div class="pcp-small pcp-live" data-testid="pcp-inputs-live"><span class="pcp-live-dot" data-ng-class="{'is-busy': inputs.busy}"></span>Updates by itself{{ inputs.checkedAt ? ', checked ' + ago(inputs.checkedAt) : '' }}.</div>
+    <div class="pcp-note" data-ng-if="!inputs.rows.length && !inputs.busy" data-testid="pcp-inputs-empty">Nothing is waiting on a person in this collection.</div>
+    <div class="pcp-input-card" data-ng-repeat="r in inputs.rows" data-testid="pcp-input-{{ r.id }}">
+      <label class="pcp-input-pick" title="Tick several to answer them all the same way"><input type="checkbox" data-ng-model="inputs.selected[r.id]" data-testid="pcp-input-pick-{{ r.id }}" aria-label="Select to answer together" /></label>
+      <div class="pcp-input-main">
+        <div class="pcp-input-title">{{ r.title }}</div>
+        <div class="pcp-small pcp-input-meta">{{ r.playbook }}<span data-ng-if="r.created"> · waiting {{ ago(r.created) }}</span><span data-ng-if="r.recordUuid"> · <a data-ng-href="#/modules/view-panel/{{ r.recordModule }}/{{ r.recordUuid }}" target="_blank" rel="noopener" data-ng-bind="r.recordName || r.recordLabel"></a></span></div>
+        <p class="pcp-input-desc" data-ng-if="r.description" data-testid="pcp-input-desc-{{ r.id }}">{{ r.description }}</p>
+        <div class="pcp-input-fields" data-ng-if="r.fields.length">
+          <div class="pcp-field" data-ng-repeat="f in r.fields">
+            <label class="pcp-small">{{ f.label }}<span data-ng-if="f.required"> (required)</span></label>
+            <textarea class="pcp-input" rows="2" data-ng-if="f.type === 'textarea'" data-ng-model="r.values[f.name]" data-testid="pcp-input-field-{{ r.id }}-{{ f.name }}"></textarea>
+            <input type="text" class="pcp-input" data-ng-if="f.type !== 'textarea'" data-ng-model="r.values[f.name]" data-testid="pcp-input-field-{{ r.id }}-{{ f.name }}" />
+          </div>
+        </div>
+        <div class="pcp-input-answers">
+          <button type="button" class="pcp-btn" data-ng-class="{ primary: o.primary }" data-ng-repeat="o in r.options"
+                  data-ng-click="answerInput(r, o.label)" data-ng-disabled="inputBlocked(r)" data-testid="pcp-input-answer-{{ r.id }}-{{ o.label }}">{{ o.label }}</button>
+          <span class="pcp-small" data-ng-class="r.message.ok ? 'pcp-ok-text' : 'pcp-bad-text'" data-ng-if="r.message">{{ r.message.text }}</span>
+        </div>
+      </div>
+    </div>
+    <div class="pcp-footer" data-ng-if="selectedInputs().length > 1" data-testid="pcp-answer-bar">
+      <span class="pcp-small">Answer the {{ selectedInputs().length }} selected the same way:</span>
       <button type="button" class="pcp-btn primary" data-ng-repeat="o in inputs.options"
               data-testid="pcp-answer-{{ o }}" data-ng-click="bulkAnswer(o)" data-ng-disabled="inputs.busy">{{ o }}</button>
       <div class="pcp-note" data-ng-if="inputs.fields.length">

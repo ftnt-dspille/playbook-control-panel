@@ -35,6 +35,24 @@ read, only its default flag changes, and it is refused if a secret came back mas
 declared setup playbook. Manual confirmations are stored in the `_readiness_state` variable of the
 `Configuration` step, with who and when.
 
+## Use cases
+
+A pack that holds several use cases declares them in the `_readiness` block of its home Configuration step
+(`useCases`). The setup wizard then opens on **What do you want to set up?**: a card per use case, a switch each, and
+the `requires` links enforced (turning B on turns its requirement A on; turning A off takes B off).
+
+- `useCases: [{id, label, summary, default: "on"|"off", requires: [ids], playbooks: [name | "collection:<name>"], schedules: [task name]}]`
+- A connector or check carries `useCase: "<id>"` (or a list). It is shown, counted and gates "ready" only when one of its
+  use cases is chosen. An item with no tag is part of every set-up. Without `useCases` nothing changes.
+- The choice is saved as `_use_cases_state` on the home Configuration step, with who and when.
+- Turning a use case on switches its playbooks and schedules on, and turning one off switches them off (a playbook
+  another chosen use case needs stays on). The plan is shown first ("Will turn on 14 playbooks and 1 schedule"), and
+  every change is read back. Playbooks go through `PUT /api/3/workflows/<uuid>` with `isActive`; schedules through a
+  full-record `PUT` on `/api/wf/api/scheduled/<id>/` with `enabled`. The widget needs playbook update permission for both.
+- The summary lists what is on, what is off, and what each person must do now.
+
+A worked declaration for the ServiceNow NOC pack is in `examples/noc-policy-request.readiness.json`.
+
 ## Permissions
 
 Saving settings needs permission to update playbooks. Bulk record updates and input answers run

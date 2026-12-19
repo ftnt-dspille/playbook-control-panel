@@ -13,7 +13,7 @@
   editPlaybookControlPanel1014DevCtrl.$inject = ["$scope", "$uibModalInstance", "config", "$http"];
 
   var ALL_PANELS = [
-    { id: "readiness", label: "Readiness" },
+    { id: "readiness", label: "Use case health" },
     { id: "settings", label: "Settings" },
     { id: "actions", label: "Actions" },
     { id: "runs", label: "Runs" },
@@ -25,7 +25,26 @@
   function editPlaybookControlPanel1014DevCtrl($scope, $uibModalInstance, config, $http) {
     var cfg = config || {};
     $scope.panelOptions = ALL_PANELS;
+    $scope.tabStyles = [{ id: "pills", label: "Pills" }, { id: "underline", label: "Underline" }, { id: "rail", label: "Side rail" }];
+    $scope.wizardStyles = [{ id: "top", label: "Steps on top" }, { id: "side", label: "Steps on the side" }, { id: "bar", label: "Progress bar" }];
+    var TV = [{ id: "table", label: "Table" }, { id: "compact", label: "Compact table" }, { id: "cards", label: "Cards" }];
+    $scope.viewOptions = [
+      { id: "overview", label: "Overview", views: [{ id: "tiles", label: "Tiles" }, { id: "cards", label: "Cards" }, { id: "compact", label: "Compact" }] },
+      { id: "readiness", label: "Use case health", views: TV },
+      { id: "settings", label: "Settings", views: TV },
+      { id: "actions", label: "Actions", views: [{ id: "grid", label: "Grid of cards" }, { id: "list", label: "List" }, { id: "compact", label: "Compact" }] },
+      { id: "runs", label: "Runs", views: TV },
+      { id: "records", label: "Affected records", views: TV },
+      { id: "inputs", label: "Manual inputs", views: [{ id: "cards", label: "Cards" }, { id: "compact", label: "Compact" }] },
+      { id: "history", label: "History", views: TV }
+    ];
+    var styles = {};
+    $scope.viewOptions.forEach(function (v) { styles[v.id] = (cfg.panelStyles && cfg.panelStyles[v.id]) || v.views[0].id; });
     $scope.config = {
+      panelStyles: styles,
+      tabStyle: cfg.tabStyle || "pills",
+      wizardStyle: cfg.wizardStyle || "top",
+      layoutPicker: cfg.layoutPicker === true,
       collection: cfg.collection || null,
       panels: (cfg.panels && cfg.panels.length) ? cfg.panels.slice() : ALL_PANELS.map(function (p) { return p.id; })
     };
@@ -55,7 +74,8 @@
     $scope.save = function () {
       if (!$scope.canSave()) return;
       var panels = ALL_PANELS.map(function (p) { return p.id; }).filter(function (id) { return $scope.isOn(id); });
-      $uibModalInstance.close(angular.extend({}, config, { collection: $scope.config.collection, panels: panels }));
+      $uibModalInstance.close(angular.extend({}, config, { collection: $scope.config.collection, panels: panels,
+        tabStyle: $scope.config.tabStyle, panelStyles: $scope.config.panelStyles, wizardStyle: $scope.config.wizardStyle, layoutPicker: $scope.config.layoutPicker }));
     };
     $scope.cancel = function () { $uibModalInstance.dismiss("cancel"); };
   }
