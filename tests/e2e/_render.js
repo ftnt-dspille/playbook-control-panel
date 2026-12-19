@@ -21,11 +21,28 @@ const UIB_STUB = `
   app.factory('config', ['$window', function ($window) { return $window.__HARNESS_CONFIG || {}; }]);
   // The platform's field control (cs-field): a plain input, readonly when the widget says disabled, reporting changes the same way.
   app.directive('csField', ['$parse', function ($parse) { return { restrict: 'A', require: 'ngModel', link: function (scope, el, attrs, ngModel) {
-    var spec = $parse(attrs.csField)(scope) || {}, input = angular.element('<input class="form-control" />');
+    var spec = $parse(attrs.csField)(scope) || {}, kind = spec.formType || spec.type || 'text', disabled = scope.$eval(attrs.disabled), input;
+    if (kind === 'select' || (spec.options && spec.options.length && kind !== 'checkbox')) {
+      input = angular.element('<select class="form-control"></select>');
+      // The platform control redraws when the options arrive later (a picklist is read after the form is built).
+      scope.$watchCollection(function () { return spec.options; }, function (opts) {
+        var keep = input.val();
+        input.empty().append('<option value=""></option>');
+        (opts || []).forEach(function (o) { input.append(angular.element('<option></option>').attr('value', o).text(o)); });
+        input.val(ngModel.$viewValue == null ? keep : ngModel.$viewValue);
+      });
+    } else if (kind === 'checkbox') input = angular.element('<input type="checkbox" />');
+    else input = angular.element('<input class="form-control" />');
     el.append(input);
-    ngModel.$render = function () { input.val(ngModel.$viewValue == null ? '' : ngModel.$viewValue); };
-    if (scope.$eval(attrs.disabled)) input.attr('readonly', 'readonly');
-    input.on('input', function () { scope.$apply(function () { ngModel.$setViewValue(input.val()); var fn = scope[attrs.changeMethod]; if (fn) fn(input.val(), spec); }); });
+    ngModel.$render = function () {
+      if (kind === 'checkbox') input.prop('checked', !!ngModel.$viewValue); else input.val(ngModel.$viewValue == null ? '' : ngModel.$viewValue);
+    };
+    if (disabled) input.attr(kind === 'checkbox' || kind === 'select' ? 'disabled' : 'readonly', kind === 'checkbox' || kind === 'select' ? 'disabled' : 'readonly');
+    input.on(kind === 'select' || kind === 'checkbox' ? 'change' : 'input', function () {
+      var v = kind === 'checkbox' ? input.prop('checked') : input.val();
+      if ((kind === 'integer' || kind === 'decimal') && v !== '') v = Number(v);
+      scope.$apply(function () { ngModel.$setViewValue(v); var fn = scope[attrs.changeMethod]; if (fn) fn(v, spec); });
+    });
   } }; }]);
   // The edit form closes its modal with the saved config; keep it where a spec can read it.
   app.factory('$uibModalInstance', function () { return { close: function (v) { window.__modalClosed = v; }, dismiss: function (r) { window.__modalDismissed = r || true; }, result: { then: function () {}, catch: function () {} } }; });
