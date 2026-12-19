@@ -487,9 +487,13 @@
 .pcp-widget .pcp-att-n { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pcp-widget .pcp-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border); flex: none; display: inline-block; margin-right: 4px; }
 .pcp-widget .pcp-dot.ok { background: var(--ok); } .pcp-widget .pcp-dot.bad { background: var(--bad); } .pcp-widget .pcp-dot.warn { background: var(--warn); } .pcp-widget .pcp-dot.info { background: var(--info); }
-.pcp-widget .pcp-heat-row { display: grid; grid-template-columns: minmax(120px, 1.6fr) repeat(14, 1fr); gap: 4px; align-items: center; padding: 2px 0; font-size: 12px; }
+.pcp-widget .pcp-heat-row { display: grid; gap: 3px; align-items: center; padding: 2px 0; font-size: 12px; }
 .pcp-widget .pcp-heat-head { opacity: .6; font-size: 11px; } .pcp-widget .pcp-heat-c { text-align: center; }
-.pcp-widget .pcp-heat-cell { display: block; height: 16px; border-radius: 3px; background: var(--accent); } .pcp-widget .pcp-heat-cell.none { background: var(--wash-lo); opacity: 1 !important; }
+.pcp-widget .pcp-heat-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pcp-widget .pcp-heat-t { text-align: right; font-variant-numeric: tabular-nums; opacity: .8; }
+.pcp-widget .pcp-heat-all { margin-left: 12px; cursor: pointer; } .pcp-widget .pcp-heat-all input { accent-color: var(--accent); vertical-align: middle; margin-right: 4px; }
+.pcp-widget .pcp-heat-cell { display: block; height: 22px; line-height: 22px; font-style: normal; font-size: 11px; font-weight: 600; text-align: center; color: #fff; border-radius: 4px; background: var(--ok); }
+.pcp-widget .pcp-heat-cell.bad { background: var(--bad); } .pcp-widget .pcp-heat-cell.none { background: var(--wash-lo); opacity: 1 !important; }
 </style>
 
 <div class="pcp-widget pcp-tabs-{{ look.tabs }} pcp-wiz-{{ look.wizard }} {{ viewClassString() }}" data-testid="pcp-root">
@@ -930,12 +934,15 @@
             </div>
           </div>
           <div class="pcp-card pcp-dash-card pcp-dash-wide" data-ng-if="dashHas('heatmap')" data-testid="pcp-dash-heatmap">
-            <div class="pcp-card-head"><strong>Playbook activity</strong><span class="pcp-small">runs per day</span></div>
-            <div class="pcp-small" data-ng-if="!dash.stats.heat.rows.length">No runs in the last {{ dash.days }} days.</div>
-            <div class="pcp-heat" data-ng-if="dash.stats.heat.rows.length">
-              <div class="pcp-heat-row pcp-heat-head" data-ng-style="{'grid-template-columns': 'minmax(160px, 1.6fr) repeat(' + dash.stats.heat.days.length + ', 1fr)'}"><span></span><span class="pcp-heat-c" data-ng-repeat="d in dash.stats.heat.days">{{ d.label }}</span></div>
-              <div class="pcp-heat-row" data-ng-style="{'grid-template-columns': 'minmax(160px, 1.6fr) repeat(' + dash.stats.heat.days.length + ', 1fr)'}" data-ng-repeat="h in dash.stats.heat.rows" data-testid="pcp-heat-{{ $index }}"><span class="pcp-att-n">{{ h.name }}</span>
-                <span class="pcp-heat-c" data-ng-repeat="n in h.cells track by $index"><i class="pcp-heat-cell" data-ng-style="{opacity: dashHeat(n)}" data-ng-class="{none: !n}" title="{{ n }} runs"></i></span></div>
+            <div class="pcp-card-head"><strong>Playbook activity</strong>
+              <span class="pcp-small">runs per day, red = had failures
+                <label class="pcp-heat-all" data-ng-if="dash.stats.heat.hidden"><input type="checkbox" data-ng-model="dash.heatAll" data-testid="pcp-heat-all" /> include {{ dash.stats.heat.hidden }} helper playbooks</label></span></div>
+            <div class="pcp-small" data-ng-if="!heat().rows.length">No runs in the last {{ dash.days }} days.</div>
+            <div class="pcp-heat" data-ng-if="heat().rows.length">
+              <div class="pcp-heat-row pcp-heat-head" data-ng-style="heatCols()"><span></span><span class="pcp-heat-c" data-ng-repeat="d in heat().days">{{ d.label }}</span><span class="pcp-heat-t">Total</span></div>
+              <div class="pcp-heat-row" data-ng-style="heatCols()" data-ng-repeat="h in heat().rows" data-testid="pcp-heat-{{ $index }}"><span class="pcp-heat-n" title="{{ h.name }}">{{ h.name }}</span>
+                <span class="pcp-heat-c" data-ng-repeat="c in h.cells track by $index"><i class="pcp-heat-cell" data-ng-class="{none: !c.n, bad: c.bad}" data-ng-style="{background: heatBg(c)}" title="{{ c.n }} runs{{ c.bad ? ', ' + c.bad + ' failed' : '' }}">{{ c.n || '' }}</i></span>
+                <span class="pcp-heat-t">{{ h.total }}</span></div>
             </div>
           </div>
         </div>

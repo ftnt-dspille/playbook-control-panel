@@ -599,7 +599,14 @@
     $scope.dashBarTitle = function (b) { return b.date + ": " + b.total + " runs (" + b.ok + " succeeded, " + b.bad + " failed, " + b.waiting + " waiting)"; };
     $scope.dashSpark = function (key) { return $scope.dash.stats ? pcp.sparkPoints($scope.dash.stats.spark[key], 90, 26) : ""; };
     $scope.dashRing = function () { return pcp.ringDash($scope.wizardPct() / 100, 42); };
-    $scope.dashHeat = function (n) { var m = $scope.dash.stats ? $scope.dash.stats.heat.max : 0; return n && m ? Math.max(0.15, n / m) : 0; };
+    $scope.heat = function () { var st = $scope.dash.stats; return st ? (st.heatAll && $scope.dash.heatAll ? st.heatAll : st.heat) : { rows: [], days: [], max: 0 }; };
+    $scope.heatCols = function () { return { "grid-template-columns": "minmax(160px, 2fr) repeat(" + $scope.heat().days.length + ", minmax(34px, 1fr)) 44px" }; };
+    $scope.heatBg = function (c) {
+      if (!c.n) return null;
+      var pct = Math.round(35 + 65 * (c.n / ($scope.heat().max || 1)));
+      return "color-mix(in srgb, var(" + (c.bad ? "--bad" : "--ok") + ") " + pct + "%, transparent)";
+    };
+    $scope.dashHeat = function (n) { var m = $scope.heat().max; return n && m ? Math.max(0.35, n / m) : 0; };
     $scope.dashTime = function (ms) { return ms ? pcp.relativeTime(ms) : ""; };
     $scope.dashDuration = function (ms) { return pcp.formatDuration(ms) || "n/a"; };
     $scope.dashFuture = function (ms) {

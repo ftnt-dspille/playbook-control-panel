@@ -445,6 +445,18 @@
     var t = statusTone(status);
     return t === "ok" ? "ok" : t === "bad" ? "bad" : t === "warn" ? "waiting" : "other";
   }
+  // Rows of the activity heatmap. By default only playbooks that ran on their own (not as a step of another
+  // playbook), because helper playbooks would drown the ones people know; `all` lists every playbook.
+  function heatmap(list, buckets, all) {
+    var rows = list.filter(function (pb) { return all || pb.top > 0; });
+    var max = 0;
+    rows.forEach(function (pb) { Object.keys(pb.byDay).forEach(function (k) { if (pb.byDay[k] > max) max = pb.byDay[k]; }); });
+    return { max: max, hidden: list.length - list.filter(function (pb) { return pb.top > 0; }).length,
+      days: buckets.map(function (b) { return { key: b.key, label: b.label }; }),
+      rows: rows.sort(function (a, b) { return b.total - a.total; }).slice(0, 10).map(function (pb) {
+        return { name: pb.name, total: pb.total, bad: pb.bad, cells: buckets.map(function (b) { return { n: pb.byDay[b.key] || 0, bad: pb.badDay[b.key] || 0 }; }) };
+      }) };
+  }
   function dashboardStats(runs, opts) {
     var o = opts || {};
     var days = o.days || 7;
@@ -474,7 +486,9 @@
       if (r.durationMs !== null && r.durationMs !== undefined && k === "ok") b.durations.push(r.durationMs);
       if (k === "waiting" && (!oldest || at < oldest.at)) oldest = { name: r.name || "(unnamed)", at: at };
       var name = r.name || "(unnamed)";
-      var pb = per[name] || (per[name] = { name: name, total: 0, bad: 0, ok: 0, durations: [], last: null, lastStatus: null, byDay: {} });
+      var pb = per[name] || (per[name] = { name: name, total: 0, bad: 0, ok: 0, durations: [], last: null, lastStatus: null, byDay: {}, badDay: {}, top: 0 });
+      if (!r.parentPk) pb.top += 1;
+      if (k === "bad") pb.badDay[b.key] = (pb.badDay[b.key] || 0) + 1;
       pb.total += 1;
       if (k === "bad") pb.bad += 1;
       if (k === "ok") { pb.ok += 1; if (r.durationMs !== null && r.durationMs !== undefined) pb.durations.push(r.durationMs); }
@@ -487,8 +501,6 @@
     var list = Object.keys(per).map(function (k) { return per[k]; });
     var maxDay = 0;
     buckets.forEach(function (b) { if (b.total > maxDay) maxDay = b.total; });
-    var heatMax = 0;
-    list.forEach(function (pb) { Object.keys(pb.byDay).forEach(function (k) { if (pb.byDay[k] > heatMax) heatMax = pb.byDay[k]; }); });
     return {
       days: buckets,
       maxDay: maxDay,
@@ -500,11 +512,8 @@
         .map(function (pb) { return { name: pb.name, bad: pb.bad, total: pb.total, last: pb.last }; }),
       slowest: list.map(function (pb) { return { name: pb.name, ms: median(pb.durations), runs: pb.ok }; })
         .filter(function (x) { return x.ms !== null; }).sort(function (a, b) { return b.ms - a.ms; }).slice(0, 5),
-      feed: kept.slice().sort(function (a, b) { return Date.parse(b.created || b.modified) - Date.parse(a.created || a.modified); }).slice(0, 12),
-      heat: { max: heatMax, days: buckets.map(function (b) { return { key: b.key, label: b.label }; }),
-        rows: list.sort(function (a, b) { return b.total - a.total; }).slice(0, 12).map(function (pb) {
-          return { name: pb.name, total: pb.total, cells: buckets.map(function (b) { return pb.byDay[b.key] || 0; }) };
-        }) },
+      feed: (kept.filter(function (r) { return !r.parentPk; }).length ? kept.filter(function (r) { return !r.parentPk; }) : kept).slice().sort(function (a, b) { return Date.parse(b.created || b.modified) - Date.parse(a.created || a.modified); }).slice(0, 12),
+      heat: heatmap(list, buckets, false), heatAll: heatmap(list, buckets, true),
       spark: { runs: buckets.map(function (b) { return b.total; }), failed: buckets.map(function (b) { return b.bad; }),
         rate: buckets.map(function (b) { return b.ok + b.bad ? b.ok / (b.ok + b.bad) : null; }) }
     };

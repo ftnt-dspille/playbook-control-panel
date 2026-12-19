@@ -1176,6 +1176,17 @@ describe("dashboard stats", () => {
     expect(pcp.sparkPoints([1], 90, 26)).toBe("");
     expect(pcp.ringDash(0.5, 42).split(" ")[0]).toBe(String(Math.round(Math.PI * 42 * 10) / 10));
   });
+  test("heatmap lists top-level playbooks, helpers on request", () => {
+    const s = pcp.dashboardStats([
+      { name: "top", status: "finished", created: new Date(now - 3600000).toISOString(), parentPk: null },
+      { name: "top", status: "failed", created: new Date(now - 3600000).toISOString(), parentPk: null },
+      { name: "helper", status: "finished", created: new Date(now - 3600000).toISOString(), parentPk: "9" }
+    ], { days: 7, now });
+    expect(s.heat.rows.map((r) => r.name)).toEqual(["top"]);
+    expect(s.heat.hidden).toBe(1);
+    expect(s.heatAll.rows).toHaveLength(2);
+    expect(s.heat.rows[0].cells[6]).toEqual({ n: 2, bad: 1 });
+  });
   test("nextFire finds the next matching minute", () => {
     const n = pcp.nextFire({ minute: "*/5", hour: "*", day_of_month: "*", month_of_year: "*", day_of_week: "*" }, Date.UTC(2026, 11, 19, 12, 1));
     expect(new Date(n).getUTCMinutes()).toBe(5);
