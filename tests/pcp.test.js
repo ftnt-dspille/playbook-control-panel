@@ -1165,7 +1165,7 @@ describe("dashboard stats", () => {
   });
   test("failing, slowest and oldest waiting", () => {
     expect(stats.failing[0].name).toBe("a");
-    expect(stats.slowest[0]).toEqual({ name: "a", ms: 3000, runs: 2 });
+    expect(stats.slowest[0]).toEqual({ name: "a", uuid: null, ms: 3000, runs: 2 });
     expect(stats.oldestWaiting.name).toBe("b");
   });
   test("chart bars, sparkline and ring are drawable", () => {

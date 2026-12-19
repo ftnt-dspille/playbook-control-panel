@@ -457,6 +457,10 @@
 .pcp-widget .pcp-btn.ghost[disabled] { opacity: .5; }
 
 /* Overview dashboard blocks */
+.pcp-widget .pcp-click { cursor: pointer; }
+.pcp-widget .pcp-kpi.pcp-click:hover, .pcp-widget .pcp-ring-wrap.pcp-click:hover { border-color: var(--accent-line); }
+.pcp-widget .pcp-att-row.pcp-click:hover, .pcp-widget .pcp-feed-row.pcp-click:hover, .pcp-widget .pcp-sched-row.pcp-click:hover { background: var(--accent-dim); border-radius: 6px; }
+.pcp-widget g.pcp-click:hover rect { filter: brightness(1.2); }
 .pcp-widget .pcp-dash { margin-bottom: 14px; }
 .pcp-widget .pcp-dash-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .pcp-widget .pcp-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
@@ -870,19 +874,19 @@
       <div class="pcp-empty" data-ng-if="!dash.stats && !dash.error" data-testid="pcp-dash-loading">Loading run data...</div>
       <div data-ng-if="dash.stats">
         <div class="pcp-kpis" data-ng-if="dashHas('kpis')" data-testid="pcp-dash-kpis">
-          <div class="pcp-kpi"><div class="pcp-kpi-l">Runs</div><div class="pcp-kpi-n" data-testid="pcp-kpi-runs">{{ dash.stats.kpi.total }}</div>
+          <div class="pcp-kpi pcp-click" role="button" tabindex="0" data-ng-click="goRuns(null, '')" data-testid="pcp-kpi-link-runs" title="Open Runs"><div class="pcp-kpi-l">Runs</div><div class="pcp-kpi-n" data-testid="pcp-kpi-runs">{{ dash.stats.kpi.total }}</div>
             <svg class="pcp-spark" viewBox="0 0 90 26" aria-hidden="true"><polyline fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round" data-ng-attr-points="{{ dashSpark('runs') }}" /></svg>
             <div class="pcp-kpi-s">{{ dash.stats.kpi.today }} today</div></div>
-          <div class="pcp-kpi"><div class="pcp-kpi-l">Success rate</div>
+          <div class="pcp-kpi pcp-click" role="button" tabindex="0" data-ng-click="goRuns(null, '')" data-testid="pcp-kpi-link-rate" title="Open Runs"><div class="pcp-kpi-l">Success rate</div>
             <div class="pcp-kpi-n" data-ng-class="dash.stats.kpi.rate === null ? '' : (dash.stats.kpi.rate >= 95 ? 'ok' : (dash.stats.kpi.rate >= 80 ? 'warn' : 'bad'))" data-testid="pcp-kpi-rate">{{ dash.stats.kpi.rate === null ? 'n/a' : dash.stats.kpi.rate + '%' }}</div>
             <svg class="pcp-spark" viewBox="0 0 90 26" aria-hidden="true"><polyline fill="none" stroke="var(--ok)" stroke-width="1.8" stroke-linejoin="round" data-ng-attr-points="{{ dashSpark('rate') }}" /></svg>
             <div class="pcp-kpi-s">{{ dash.stats.kpi.ok }} ok, {{ dash.stats.kpi.bad }} failed</div></div>
-          <div class="pcp-kpi"><div class="pcp-kpi-l">Failed</div><div class="pcp-kpi-n" data-ng-class="{bad: dash.stats.kpi.bad}" data-testid="pcp-kpi-failed">{{ dash.stats.kpi.bad }}</div>
+          <div class="pcp-kpi pcp-click" role="button" tabindex="0" data-ng-click="goRuns(null, 'failed')" data-testid="pcp-kpi-link-failed" title="Open failed runs"><div class="pcp-kpi-l">Failed</div><div class="pcp-kpi-n" data-ng-class="{bad: dash.stats.kpi.bad}" data-testid="pcp-kpi-failed">{{ dash.stats.kpi.bad }}</div>
             <svg class="pcp-spark" viewBox="0 0 90 26" aria-hidden="true"><polyline fill="none" stroke="var(--bad)" stroke-width="1.8" stroke-linejoin="round" data-ng-attr-points="{{ dashSpark('failed') }}" /></svg>
             <div class="pcp-kpi-s">last {{ dash.days }} days</div></div>
-          <div class="pcp-kpi"><div class="pcp-kpi-l">Typical duration</div><div class="pcp-kpi-n" data-testid="pcp-kpi-median">{{ dashDuration(dash.stats.kpi.medianMs) }}</div>
+          <div class="pcp-kpi pcp-click" role="button" tabindex="0" data-ng-click="goRuns(null, 'finished')" data-testid="pcp-kpi-link-median" title="Open finished runs"><div class="pcp-kpi-l">Typical duration</div><div class="pcp-kpi-n" data-testid="pcp-kpi-median">{{ dashDuration(dash.stats.kpi.medianMs) }}</div>
             <div class="pcp-kpi-s">median of successful runs</div></div>
-          <div class="pcp-kpi"><div class="pcp-kpi-l">Waiting on a person</div><div class="pcp-kpi-n" data-ng-class="{warn: dash.stats.kpi.waiting}" data-testid="pcp-kpi-waiting">{{ dash.stats.kpi.waiting }}</div>
+          <div class="pcp-kpi pcp-click" role="button" tabindex="0" data-ng-click="goTab('inputs')" data-testid="pcp-kpi-link-waiting" title="Open Inputs"><div class="pcp-kpi-l">Waiting on a person</div><div class="pcp-kpi-n" data-ng-class="{warn: dash.stats.kpi.waiting}" data-testid="pcp-kpi-waiting">{{ dash.stats.kpi.waiting }}</div>
             <div class="pcp-kpi-s">runs awaiting input</div></div>
         </div>
         <div class="pcp-dash-grid">
@@ -892,14 +896,14 @@
             <div class="pcp-empty" data-ng-if="!dash.stats.kpi.total">No runs in the last {{ dash.days }} days.</div>
             <svg class="pcp-chart" viewBox="0 0 1000 170" data-ng-if="dash.stats.kpi.total" role="img" aria-label="Runs per day by outcome">
               <line x1="0" y1="150" x2="1000" y2="150" class="pcp-axis" />
-              <g data-ng-repeat="b in dash.bars" data-testid="pcp-bar-{{ $index }}"><title>{{ dashBarTitle(b) }}</title>
+              <g data-ng-repeat="b in dash.bars" class="pcp-click" data-ng-click="goRuns(null, '')" data-testid="pcp-bar-{{ $index }}"><title>{{ dashBarTitle(b) }}</title>
                 <rect data-ng-repeat="r in b.segs" data-ng-attr-x="{{ r.x }}" data-ng-attr-y="{{ r.y }}" data-ng-attr-width="{{ r.w }}" data-ng-attr-height="{{ r.h }}" rx="2" data-ng-class="'pcp-seg-' + r.cls" />
                 <text data-ng-attr-x="{{ b.cx }}" y="166" text-anchor="middle" class="pcp-axis-t">{{ b.label }}</text></g>
             </svg>
           </div>
           <div class="pcp-card pcp-dash-card" data-ng-if="dashHas('ring')" data-testid="pcp-dash-ring">
             <div class="pcp-card-head"><strong>Setup progress</strong></div>
-            <div class="pcp-ring-wrap">
+            <div class="pcp-ring-wrap pcp-click" role="button" tabindex="0" data-ng-click="goTab('readiness')" data-testid="pcp-ring-link" title="Open Use case health">
               <svg viewBox="0 0 100 100" class="pcp-ring" role="img" aria-label="Setup progress"><circle cx="50" cy="50" r="42" class="pcp-ring-bg" /><circle cx="50" cy="50" r="42" class="pcp-ring-fg" data-ng-attr-stroke-dasharray="{{ dashRing() }}" transform="rotate(-90 50 50)" /><text x="50" y="56" text-anchor="middle" class="pcp-ring-t" data-testid="pcp-ring-pct">{{ wizardPct() }}%</text></svg>
               <div class="pcp-small" data-testid="pcp-ring-note">{{ wizardOpenItems().length ? 'Next: ' + wizardOpenItems()[0].label : 'Every check passes' }}</div>
             </div>
@@ -909,25 +913,25 @@
             <div class="pcp-att">
               <div class="pcp-att-h">Failing most</div>
               <div class="pcp-small" data-ng-if="!dash.stats.failing.length">No failures in the last {{ dash.days }} days.</div>
-              <div class="pcp-att-row" data-ng-repeat="f in dash.stats.failing" data-testid="pcp-failing-{{ $index }}"><span class="pcp-att-n">{{ f.name }}</span><span class="pcp-badge pcp-badge-bad">{{ f.bad }} of {{ f.total }}</span></div>
+              <div class="pcp-att-row pcp-click" role="button" tabindex="0" data-ng-click="goRuns(f.uuid, 'failed')" data-ng-repeat="f in dash.stats.failing" data-testid="pcp-failing-{{ $index }}"><span class="pcp-att-n">{{ f.name }}</span><span class="pcp-badge pcp-badge-bad">{{ f.bad }} of {{ f.total }}</span></div>
               <div class="pcp-att-h">Slowest (median)</div>
-              <div class="pcp-att-row" data-ng-repeat="f in dash.stats.slowest.slice(0, 3)" data-testid="pcp-slowest-{{ $index }}"><span class="pcp-att-n">{{ f.name }}</span><span class="pcp-small">{{ dashDuration(f.ms) }}</span></div>
+              <div class="pcp-att-row pcp-click" role="button" tabindex="0" data-ng-click="goRuns(f.uuid, 'finished')" data-ng-repeat="f in dash.stats.slowest.slice(0, 3)" data-testid="pcp-slowest-{{ $index }}"><span class="pcp-att-n">{{ f.name }}</span><span class="pcp-small">{{ dashDuration(f.ms) }}</span></div>
               <div class="pcp-att-h">Oldest waiting approval</div>
-              <div class="pcp-att-row" data-ng-if="dash.stats.oldestWaiting" data-testid="pcp-oldest-waiting"><span class="pcp-att-n">{{ dash.stats.oldestWaiting.name }}</span><span class="pcp-badge pcp-badge-warn">{{ dashTime(dash.stats.oldestWaiting.at) }}</span></div>
+              <div class="pcp-att-row pcp-click" role="button" tabindex="0" data-ng-click="goTab('inputs')" data-ng-if="dash.stats.oldestWaiting" data-testid="pcp-oldest-waiting"><span class="pcp-att-n">{{ dash.stats.oldestWaiting.name }}</span><span class="pcp-badge pcp-badge-warn">{{ dashTime(dash.stats.oldestWaiting.at) }}</span></div>
               <div class="pcp-small" data-ng-if="!dash.stats.oldestWaiting">Nothing waiting.</div>
             </div>
           </div>
           <div class="pcp-card pcp-dash-card" data-ng-if="dashHas('feed')" data-testid="pcp-dash-feed">
             <div class="pcp-card-head"><strong>Recent runs</strong></div>
             <div class="pcp-small" data-ng-if="!dash.stats.feed.length">No runs yet.</div>
-            <div class="pcp-feed-row" data-ng-repeat="r in dash.stats.feed" data-testid="pcp-feed-{{ $index }}">
+            <div class="pcp-feed-row pcp-click" role="button" tabindex="0" data-ng-click="goRuns(r.playbookUuid, ''); openRun(r)" data-ng-repeat="r in dash.stats.feed" data-testid="pcp-feed-{{ $index }}">
               <span class="pcp-dot" data-ng-class="tone(r.status)"></span><span class="pcp-att-n">{{ r.name }}</span><span class="pcp-small">{{ dashTime(r.created) }}</span>
             </div>
           </div>
           <div class="pcp-card pcp-dash-card" data-ng-if="dashHas('schedules')" data-testid="pcp-dash-schedules">
             <div class="pcp-card-head"><strong>Schedules</strong></div>
             <div class="pcp-small" data-ng-if="!dash.schedules.length">No active schedules for these playbooks.</div>
-            <div class="pcp-sched-row" data-ng-repeat="s in dash.schedules" data-testid="pcp-sched-{{ $index }}">
+            <div class="pcp-sched-row pcp-click" role="button" tabindex="0" data-ng-click="goRuns(s.uuid, '')" data-ng-repeat="s in dash.schedules" data-testid="pcp-sched-{{ $index }}">
               <span class="pcp-att-n">{{ s.playbook }}</span>
               <span class="pcp-small">next {{ dashFuture(s.next) }}</span>
               <span class="pcp-small" data-ng-if="s.last"><span class="pcp-dot" data-ng-class="tone(s.last.status)"></span>last {{ dashTime(s.last.t) }}</span>
@@ -940,8 +944,8 @@
             <div class="pcp-small" data-ng-if="!heat().rows.length">No runs in the last {{ dash.days }} days.</div>
             <div class="pcp-heat" data-ng-if="heat().rows.length">
               <div class="pcp-heat-row pcp-heat-head" data-ng-style="heatCols()"><span></span><span class="pcp-heat-c" data-ng-repeat="d in heat().days">{{ d.label }}</span><span class="pcp-heat-t">Total</span></div>
-              <div class="pcp-heat-row" data-ng-style="heatCols()" data-ng-repeat="h in heat().rows" data-testid="pcp-heat-{{ $index }}"><span class="pcp-heat-n" title="{{ h.name }}">{{ h.name }}</span>
-                <span class="pcp-heat-c" data-ng-repeat="c in h.cells track by $index"><i class="pcp-heat-cell" data-ng-class="{none: !c.n, bad: c.bad}" data-ng-style="{background: heatBg(c)}" title="{{ c.n }} runs{{ c.bad ? ', ' + c.bad + ' failed' : '' }}">{{ c.n || '' }}</i></span>
+              <div class="pcp-heat-row" data-ng-style="heatCols()" data-ng-repeat="h in heat().rows" data-testid="pcp-heat-{{ $index }}"><span class="pcp-heat-n pcp-click" data-ng-click="goRuns(h.uuid, '')" title="Open runs of {{ h.name }}">{{ h.name }}</span>
+                <span class="pcp-heat-c" data-ng-repeat="c in h.cells track by $index"><i class="pcp-heat-cell" data-ng-class="{none: !c.n, bad: c.bad, 'pcp-click': c.n}" data-ng-click="c.n && goRuns(h.uuid, c.bad ? 'failed' : '')" data-ng-style="{background: heatBg(c)}" title="{{ c.n }} runs{{ c.bad ? ', ' + c.bad + ' failed' : '' }}">{{ c.n || '' }}</i></span>
                 <span class="pcp-heat-t">{{ h.total }}</span></div>
             </div>
           </div>

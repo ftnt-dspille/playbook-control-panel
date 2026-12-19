@@ -595,6 +595,16 @@
         D.error = null;
       }).catch(function (e) { D.error = describe(e); }).finally(function () { D.busy = false; });
     };
+    // Every block leads to where the detail is: Runs filtered to the playbook/status/period, Inputs, or Use case health.
+    $scope.goRuns = function (uuid, status) {
+      var f = $scope.runs.filter;
+      f.playbook = uuid && scoped().some(function (p) { return p.uuid === uuid; }) ? uuid : "all";
+      f.status = status || "";
+      f.days = Number($scope.dash.days) > 7 ? "30" : "7";
+      $scope.runs.page = 1;
+      $scope.setActive("runs");
+    };
+    $scope.goTab = function (p) { if ($scope.panels.indexOf(p) >= 0) $scope.setActive(p); };
     $scope.dashDays = function (n) { $scope.dash.days = n; return $scope.loadDash(); };
     $scope.dashBarTitle = function (b) { return b.date + ": " + b.total + " runs (" + b.ok + " succeeded, " + b.bad + " failed, " + b.waiting + " waiting)"; };
     $scope.dashSpark = function (key) { return $scope.dash.stats ? pcp.sparkPoints($scope.dash.stats.spark[key], 90, 26) : ""; };

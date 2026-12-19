@@ -454,7 +454,7 @@
     return { max: max, hidden: list.length - list.filter(function (pb) { return pb.top > 0; }).length,
       days: buckets.map(function (b) { return { key: b.key, label: b.label }; }),
       rows: rows.sort(function (a, b) { return b.total - a.total; }).slice(0, 10).map(function (pb) {
-        return { name: pb.name, total: pb.total, bad: pb.bad, cells: buckets.map(function (b) { return { n: pb.byDay[b.key] || 0, bad: pb.badDay[b.key] || 0 }; }) };
+        return { name: pb.name, uuid: pb.uuid, total: pb.total, bad: pb.bad, cells: buckets.map(function (b) { return { n: pb.byDay[b.key] || 0, bad: pb.badDay[b.key] || 0 }; }) };
       }) };
   }
   function dashboardStats(runs, opts) {
@@ -484,9 +484,9 @@
       b[k] += 1;
       b.total += 1;
       if (r.durationMs !== null && r.durationMs !== undefined && k === "ok") b.durations.push(r.durationMs);
-      if (k === "waiting" && (!oldest || at < oldest.at)) oldest = { name: r.name || "(unnamed)", at: at };
+      if (k === "waiting" && (!oldest || at < oldest.at)) oldest = { name: r.name || "(unnamed)", uuid: r.playbookUuid || null, at: at };
       var name = r.name || "(unnamed)";
-      var pb = per[name] || (per[name] = { name: name, total: 0, bad: 0, ok: 0, durations: [], last: null, lastStatus: null, byDay: {}, badDay: {}, top: 0 });
+      var pb = per[name] || (per[name] = { name: name, uuid: r.playbookUuid || null, total: 0, bad: 0, ok: 0, durations: [], last: null, lastStatus: null, byDay: {}, badDay: {}, top: 0 });
       if (!r.parentPk) pb.top += 1;
       if (k === "bad") pb.badDay[b.key] = (pb.badDay[b.key] || 0) + 1;
       pb.total += 1;
@@ -509,8 +509,8 @@
         rate: ok + bad ? Math.round(ok * 1000 / (ok + bad)) / 10 : null,
         medianMs: median(buckets.reduce(function (a, b) { return a.concat(b.durations); }, [])) },
       failing: list.filter(function (pb) { return pb.bad > 0; }).sort(function (a, b) { return b.bad - a.bad || b.total - a.total; }).slice(0, 5)
-        .map(function (pb) { return { name: pb.name, bad: pb.bad, total: pb.total, last: pb.last }; }),
-      slowest: list.map(function (pb) { return { name: pb.name, ms: median(pb.durations), runs: pb.ok }; })
+        .map(function (pb) { return { name: pb.name, uuid: pb.uuid, bad: pb.bad, total: pb.total, last: pb.last }; }),
+      slowest: list.map(function (pb) { return { name: pb.name, uuid: pb.uuid, ms: median(pb.durations), runs: pb.ok }; })
         .filter(function (x) { return x.ms !== null; }).sort(function (a, b) { return b.ms - a.ms; }).slice(0, 5),
       feed: (kept.filter(function (r) { return !r.parentPk; }).length ? kept.filter(function (r) { return !r.parentPk; }) : kept).slice().sort(function (a, b) { return Date.parse(b.created || b.modified) - Date.parse(a.created || a.modified); }).slice(0, 12),
       heat: heatmap(list, buckets, false), heatAll: heatmap(list, buckets, true),
