@@ -5,8 +5,7 @@
 //
 //   make test-e2e-spec WIDGET=playbookControlPanel   # from the dev-kit root
 
-const { test, expect } = require('@playwright/test');
-const { waitForRender } = require('../../../../fortisoar-widget-harness/tests/e2e/_render');
+const { test, expect, waitForRender } = require('./_render');
 
 const HARNESS = `http://localhost:${Number(process.env.E2E_BASE_PORT) || 14401}`;
 const CID = 'cccccccc-0000-4000-8000-0000000000c1';
@@ -160,6 +159,13 @@ test.describe('playbookControlPanel readiness', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await waitForRender(page);
 
+    // Setup is open, so the widget starts on the setup screen at the first open check (step 5 of 6).
+    await expect(page.getByTestId('pcp-wizard')).toContainText('Set up this use case first');
+    await expect(page.getByTestId('pcp-wizard')).toContainText('Step 5 of 6');
+    await expect(page.getByTestId('pcp-wizard')).toContainText('Block dataset');
+    await page.getByTestId('pcp-gate-skip').click();
+    await page.getByTestId('pcp-gate-skip-anyway').click();
+
     // Config, default, healthcheck and TAXII pass; the dataset and the manual tick do not.
     await expect(page.getByTestId('pcp-tab-readiness')).toContainText('Use case health');
     await expect(page.getByTestId('pcp-readiness-state-taxii')).toContainText('Ready');
@@ -168,7 +174,6 @@ test.describe('playbookControlPanel readiness', () => {
     await expect(page.getByTestId('pcp-tab-badge-readiness')).toContainText('2');
 
     await page.getByTestId('pcp-readiness-wizard').click();
-    await expect(page.getByTestId('pcp-wizard-title')).toContainText('Block dataset');
-    await expect(page.getByTestId('pcp-wizard-progress')).toContainText('Step 5 of 6');
+    await expect(page.getByTestId('pcp-wizard')).toContainText('Step 5 of 6');
   });
 });

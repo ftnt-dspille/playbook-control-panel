@@ -620,6 +620,9 @@
       f.status = status || "";
       f.days = Number($scope.dash.days) > 7 ? "30" : "7";
       $scope.runs.page = 1;
+      // Rows loaded under another filter must not stay on screen: the tab loads again with this one.
+      $scope.runs.rows = [];
+      $scope.runs.checkedAt = 0;
       $scope.setActive("runs");
     };
     $scope.goTab = function (p) { if ($scope.panels.indexOf(p) >= 0) $scope.setActive(p); };
@@ -834,7 +837,9 @@
       }).catch(function () { return []; });
     }
 
+    var runsSeq = 0;
     $scope.loadRuns = function () {
+      var seq = ++runsSeq;
       var targets = $scope.runs.filter.playbook === "all" ? scoped() : scoped().filter(function (p) { return p.uuid === $scope.runs.filter.playbook; });
       $scope.runs.busy = true;
       var page = $scope.runs.page;
@@ -848,6 +853,8 @@
       }).then(function (lists) {
         var all = [];
         lists.forEach(function (l) { if (l && !l.error) all = all.concat(l); });
+        // A newer load (another filter) has started since: its rows win.
+        if (seq !== runsSeq) return null;
         all = pcp.sortRunsNewestFirst(pcp.dedupeRuns(all));
         var days = Number($scope.runs.filter.days) || 0;
         var cutoff = days ? Date.now() - days * 86400000 : 0;
@@ -2219,13 +2226,17 @@
     $scope.$on("$destroy", function () { if (liveTimer) $timeout.cancel(liveTimer); });
 
     // ------------------------------------------------------------ boot
-    $scope.$watch("active", function (p) {
+    // What a tab shows is loaded when it opens, and once more when the first load of the playbooks finishes (a tile
+    // that starts on Runs, Inputs or Overview opens its tab before there are any playbooks to read runs for).
+    function loadPanelData(p) {
       if (p === "overview" && $scope.playbooks.length && Date.now() - ($scope.dash.checkedAt || 0) > 15000) $scope.loadDash();
       if (p === "runs" && $scope.playbooks.length && (!$scope.runs.rows.length || Date.now() - ($scope.runs.checkedAt || 0) > 5000)) $scope.loadRuns();
       if (p === "records" && !$scope.records.rows.length && $scope.playbooks.length) $scope.loadRecords();
       if (p === "inputs" && $scope.playbooks.length && (!$scope.inputs.rows.length || Date.now() - ($scope.inputs.checkedAt || 0) > 5000)) $scope.loadInputs();
       if (p === "history" && $scope.collection) $scope.loadHistory();
-    });
+    }
+    $scope.$watch("active", loadPanelData);
+    $scope.$watch("booted", function (b) { if (b) loadPanelData($scope.active); });
 
     actor().then(function (who) { $scope.currentUserIri = who; });
     get("/api/3/actors/current").then(function (me) {
