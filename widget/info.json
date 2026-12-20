@@ -2,9 +2,9 @@
   "name": "playbookControlPanel",
   "title": "Playbook Control Panel",
   "subTitle": "Change a playbook collection's settings, run its actions and watch its runs without the designer.",
-  "version": "1.0.17",
+  "version": "1.0.18",
   "published_date": 1765324800,
-  "releaseNotes": "Setup wizard and use-case health: choose the use cases, set what each needs from the widget (global variables, role permissions), proven checks are not asked again. New layouts with defaults (pills tabs, steps-on-top wizard, tiles overview, grid actions, tables) and an optional Layout button. Actions cards show the description, details and links to the playbook and collection. Inputs show the prompt and answer on the card and update by themselves. Records is Affected records.",
+  "releaseNotes": "Overview dashboard: KPI strip with trend lines, run outcomes by day, needs attention, recent runs, setup ring, schedules and a playbook activity heatmap, chosen per tile in the settings, each linking to the matching runs or inputs. One tile can cover several playbook collections, with a collection tag on actions and heatmap rows. Inputs answer fields are drawn like a start form (select, picklist, lookup, checkbox, integer, IP), conditional fields follow their visibility rule, and hidden fields neither block nor are sent. Fixes: Runs loads at once on a Runs-first tile, dashboard links reload stale rows, settings dropdowns show their options.",
   "development": true,
   "metadata": {
     "description": "One dashboard panel for any playbook collection. Settings are the vars of each playbook's Configuration step (read and written in place). Actions run the collection's manual playbooks. Runs, records and manual inputs come from the playbook execution log. Save changes only the Configuration step's variables and records a change-log comment.",
