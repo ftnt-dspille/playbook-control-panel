@@ -4,6 +4,16 @@ A dashboard widget that turns a playbook collection into an operator page, so pe
 run a use case without opening the playbook designer. Point it at a collection; it builds the page
 from the playbooks themselves.
 
+![Overview dashboard](docs/images/station/04-overview.png)
+
+![Actions with start forms](docs/images/station/05-actions.png)
+
+![Inputs with typed answer fields](docs/images/station/08-inputs.png)
+
+![Setup wizard](docs/images/station/01-choose.png)
+
+The pictures are from the [Space Station sample pack](docs/tutorial-space-station.md).
+
 ## Panels
 
 | Panel | What it does |
