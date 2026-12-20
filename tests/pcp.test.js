@@ -263,6 +263,43 @@ describe("manual inputs inbox", () => {
     expect(pcp.openFlag({ listedUnder: [true] })).toBe(true);
   });
 
+  describe("answer fields", () => {
+    const full = { input: { schema: { inputVariables: [
+      { name: "level", label: "Level", formType: "dynamicList", dataType: "dynamicList", required: true, options: ["Normal", "Reduced", "Emergency"] },
+      { name: "broadcast", label: "Message", formType: "textarea", required: true, visibilityQuery: { logic: "AND", filters: [{ field: "level", operator: "eq", value: "Emergency" }] } },
+      { name: "ack", label: "Ack", formType: "checkbox", required: false },
+      { name: "n", label: "N", formType: "integer", required: false, defaultValue: "3" }
+    ] } } };
+    test("a dynamic list is a select with its options; a checkbox and an integer keep their kind and default", () => {
+      const f = pcp.inputFieldList(full);
+      expect(f[0]).toMatchObject({ name: "level", formType: "select", options: ["Normal", "Reduced", "Emergency"], required: true });
+      expect(f[2].formType).toBe("checkbox");
+      expect(pcp.answerDefaults(f)).toEqual({ level: null, broadcast: "", ack: false, n: 3 });
+    });
+    test("a conditional field shows only while its rule holds", () => {
+      const f = pcp.inputFieldList(full);
+      expect(pcp.fieldVisible(f[1], { level: "Normal" })).toBe(false);
+      expect(pcp.fieldVisible(f[1], { level: "Emergency" })).toBe(true);
+      expect(pcp.fieldVisible(f[0], {})).toBe(true);
+    });
+    test("operators: neq, in, nin, isnull, gt, OR", () => {
+      const mk = (filters, logic) => ({ visibleWhen: { logic: logic || "AND", filters } });
+      expect(pcp.fieldVisible(mk([{ field: "a", operator: "neq", value: "x" }]), { a: "y" })).toBe(true);
+      expect(pcp.fieldVisible(mk([{ field: "a", operator: "in", value: ["x", "y"] }]), { a: "y" })).toBe(true);
+      expect(pcp.fieldVisible(mk([{ field: "a", operator: "nin", value: ["x", "y"] }]), { a: "y" })).toBe(false);
+      expect(pcp.fieldVisible(mk([{ field: "a", operator: "isnull", value: true }]), {})).toBe(true);
+      expect(pcp.fieldVisible(mk([{ field: "a", operator: "gt", value: 2 }]), { a: "5" })).toBe(true);
+      expect(pcp.fieldVisible(mk([{ field: "a", operator: "eq", value: 1 }, { field: "b", operator: "eq", value: 2 }], "OR"), { a: 1, b: 9 })).toBe(true);
+    });
+    test("a hidden required field neither blocks the answer nor travels with it", () => {
+      const f = pcp.inputFieldList(full);
+      expect(Object.keys(pcp.answerErrors(f, { level: "Normal", broadcast: "" }))).toEqual([]);
+      expect(pcp.answerErrors(f, { level: "Emergency", broadcast: "" }).broadcast).toBe("Required.");
+      expect(pcp.answerErrors(f, { level: null }).level).toBe("Required.");
+      expect(pcp.answerValues(f, { level: "Normal", broadcast: "left over", ack: false, n: 3 })).toEqual({ level: "Normal", ack: false, n: 3 });
+    });
+  });
+
   test("inputOptions and sharedInputFields", () => {
     const full = { response_mapping: { options: [{ label: "Approve", step_iri: "/x/1", primary: true }, { label: "Deny", step_iri: "/x/2" }] },
       input: { variables: [{ name: "reason", type: "text" }, { name: "score", type: "integer" }] } };

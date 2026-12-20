@@ -21,6 +21,12 @@ const inputs = () => [
   { id: 502, run: 802, pb: APPROVE, title: 'Approve block of an address', vars: [{ name: 'reason', label: 'Reason', required: true, formType: 'text' }] },
   { id: 503, run: 803, pb: SECOND, title: 'Second pack approval' },
   { id: 504, run: 804, pb: ELSEWHERE, title: 'Belongs to another collection' },
+  { id: 506, run: 806, pb: APPROVE, title: 'Ration oxygen', vars: [
+    { name: 'level', label: 'Level', formType: 'dynamicList', dataType: 'dynamicList', required: true, options: ['Normal', 'Reduced', 'Emergency'] },
+    { name: 'broadcast', label: 'Message to the crew', formType: 'textarea', required: true, visibilityQuery: { logic: 'AND', filters: [{ field: 'level', operator: 'eq', value: 'Emergency' }] } },
+    { name: 'ack', label: 'Crew told', formType: 'checkbox', required: false },
+    { name: 'hours', label: 'Hours', formType: 'integer', required: false },
+    { name: 'sev', label: 'Severity', formType: 'picklist', dataType: 'picklist', required: false, dataSource: { model: 'picklists', query: { filters: [{ field: 'listName__name', value: 'Severity' }] } } }] },
   { id: 505, run: 805, pb: APPROVE, title: 'Escalate or approve', options: [{ option: 'Approve', primary: true }, { option: 'Escalate' }] }
 ];
 const cfg = (extra) => ({ collection: { uuid: CA, name: 'Approvals' }, panels: ['inputs', 'runs'], layoutPicker: false, ...(extra || {}) });
@@ -94,7 +100,7 @@ test.describe('Inputs: answering one', () => {
     await start(p, page, request, cfg());
     await expect(page.getByTestId(answer(502, 'Approve'))).toBeDisabled();
     await expect(page.getByTestId(answer(502, 'Deny'))).toBeDisabled();
-    await page.getByTestId('pcp-input-field-502-reason').fill('Seen in the threat feed');
+    await page.getByTestId('pcp-input-field-502-reason').locator('input').fill('Seen in the threat feed');
     await expect(page.getByTestId(answer(502, 'Approve'))).toBeEnabled();
     await page.getByTestId(answer(502, 'Approve')).click();
     await expect(page.getByTestId('pcp-input-502')).toHaveCount(0);
@@ -110,6 +116,70 @@ test.describe('Inputs: answering one', () => {
     await expect(page.getByTestId('pcp-input-501')).not.toContainText('The run already moved on');
     await expect(page.getByTestId('pcp-input-501')).toBeVisible();
     await expect(page.getByTestId(answer(501, 'Approve'))).toBeEnabled();
+  });
+});
+
+test.describe('Inputs: every kind of answer field', () => {
+  const rationRow = (page) => page.getByTestId('pcp-input-506');
+  test('a dynamic list is a select with its options, and a picklist lists the platform picklist', async ({ page, request }) => {
+    await start(fake({ picklists: { Severity: ['Low', 'High'] } }), page, request, cfg());
+    const level = page.getByTestId('pcp-input-field-506-level').locator('select');
+    await expect.poll(async () => (await level.locator('option').allTextContents()).join('|')).toBe('|Normal|Reduced|Emergency');
+    const sev = page.getByTestId('pcp-input-field-506-sev').locator('select');
+    await expect.poll(async () => (await sev.locator('option').allTextContents()).join('|')).toBe('|Low|High');
+  });
+
+  test('a conditional field appears only for the answer that asks for it, and a hidden required field does not block', async ({ page, request }) => {
+    await start(fake(), page, request, cfg());
+    await expect(page.getByTestId('pcp-input-fieldrow-506-broadcast')).toHaveCount(0);
+    await expect(page.getByTestId(answer(506, 'Approve'))).toBeDisabled();
+    await page.getByTestId('pcp-input-field-506-level').locator('select').selectOption('Normal');
+    await expect(page.getByTestId('pcp-input-fieldrow-506-broadcast')).toHaveCount(0);
+    await expect(page.getByTestId(answer(506, 'Approve'))).toBeEnabled();
+    await page.getByTestId('pcp-input-field-506-level').locator('select').selectOption('Emergency');
+    await expect(page.getByTestId('pcp-input-fieldrow-506-broadcast')).toBeVisible();
+    await expect(page.getByTestId(answer(506, 'Approve'))).toBeDisabled();
+    await expect(page.getByTestId('pcp-input-error-506-broadcast')).toHaveText('Required.');
+  });
+
+  test('the answer carries the typed values: the choice, the ticked box, a number, and no hidden leftovers', async ({ page, request }) => {
+    const p = fake({ picklists: { Severity: ['Low', 'High'] } });
+    await start(p, page, request, cfg());
+    await page.getByTestId('pcp-input-field-506-level').locator('select').selectOption('Emergency');
+    await page.getByTestId('pcp-input-field-506-broadcast').locator('input').fill('All hands to the pods');
+    await page.getByTestId('pcp-input-field-506-ack').locator('input[type=checkbox]').check();
+    await page.getByTestId('pcp-input-field-506-hours').locator('input').fill('4');
+    await expect.poll(async () => (await page.getByTestId('pcp-input-field-506-sev').locator('option').allTextContents()).length).toBe(3);
+    await page.getByTestId('pcp-input-field-506-sev').locator('select').selectOption('High');
+    await page.getByTestId(answer(506, 'Approve')).click();
+    await expect(page.getByTestId('pcp-input-506')).toHaveCount(0);
+    expect(p.log.answers[0].body.input).toEqual({ level: 'Emergency', broadcast: 'All hands to the pods', ack: true, hours: 4, sev: 'High' });
+  });
+
+  test('switching back to a value that hides the field drops what was typed in it', async ({ page, request }) => {
+    const p = fake();
+    await start(p, page, request, cfg());
+    await page.getByTestId('pcp-input-field-506-level').locator('select').selectOption('Emergency');
+    await page.getByTestId('pcp-input-field-506-broadcast').locator('input').fill('typed then hidden');
+    await page.getByTestId('pcp-input-field-506-level').locator('select').selectOption('Reduced');
+    await page.getByTestId(answer(506, 'Approve')).click();
+    await expect(page.getByTestId('pcp-input-506')).toHaveCount(0);
+    expect(p.log.answers[0].body.input).toEqual({ level: 'Reduced', ack: false });
+  });
+
+  test('answering several together offers the shared select too, and its choice goes to every answer', async ({ page, request }) => {
+    const second = { id: 507, run: 807, pb: APPROVE, title: 'Ration oxygen again', vars: inputs()[4].vars };
+    const p = fake({ inputs: [inputs()[4], second] });
+    await start(p, page, request, cfg());
+    await page.getByTestId('pcp-input-pick-506').check();
+    await page.getByTestId('pcp-input-pick-507').check();
+    await expect(page.getByTestId('pcp-answer-Approve')).toBeDisabled();
+    await page.getByTestId('pcp-answer-field-level').locator('select').selectOption('Reduced');
+    await expect(page.getByTestId('pcp-answer-Approve')).toBeEnabled();
+    await page.getByTestId('pcp-answer-Approve').click();
+    await expect(page.getByTestId('pcp-answer-result')).toContainText('#507: answered');
+    expect(p.log.answers).toHaveLength(2);
+    for (const a of p.log.answers) expect(a.body.input).toMatchObject({ level: 'Reduced' });
   });
 });
 
@@ -152,7 +222,7 @@ test.describe('Inputs: answering several together', () => {
     await start(p, page, request, cfg());
     await page.getByTestId('pcp-input-pick-501').check();
     await page.getByTestId('pcp-input-pick-502').check();
-    await page.getByTestId('pcp-answer-field-reason').fill('Reviewed together');
+    await page.getByTestId('pcp-answer-field-reason').locator('input').fill('Reviewed together');
     await page.getByTestId('pcp-answer-Deny').click();
     await expect(page.getByTestId('pcp-answer-result')).toContainText('#502: answered');
     expect(p.log.answers).toHaveLength(2);

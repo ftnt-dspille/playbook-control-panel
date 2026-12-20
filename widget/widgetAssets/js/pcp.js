@@ -908,10 +908,76 @@
     var sch = full && full.input && full.input.schema;
     return (sch && sch.description) ? String(sch.description) : "";
   }
+  // A manual input's answer fields are drawn like a start form: the same specs (select, picklist, lookup, checkbox,
+  // integer, IP...), plus the rule that shows the field only when another answer has a given value.
   function inputFieldList(full) {
-    return inputVariablesOf(full).map(function (v) {
-      return { name: v.name || v.variable, label: v.label || v.title || v.name || v.variable, type: v.formType || v.type || "text", required: !!v.required, options: v.options || null };
-    }).filter(function (f) { return f.name; });
+    var vars = inputVariablesOf(full);
+    var specs = actionFieldSpecs(vars);
+    var byName = {};
+    vars.forEach(function (v) { if (v && typeof v === "object") byName[v.name || v.variable] = v; });
+    specs.forEach(function (s) {
+      var v = byName[s.name];
+      var q = v && (v.visibilityQuery || v.visibleWhen);
+      s.visibleWhen = q && Array.isArray(q.filters) && q.filters.length ? { logic: q.logic === "OR" ? "OR" : "AND", filters: q.filters } : null;
+    });
+    return specs;
+  }
+
+  function sameAnswer(a, b) {
+    if (a === null || a === undefined) a = "";
+    if (b === null || b === undefined) b = "";
+    return String(a) === String(b);
+  }
+
+  function visibleFilterHolds(f, values) {
+    var v = values ? values[f.field] : undefined;
+    var op = f.operator || "eq";
+    var list = Array.isArray(f.value) ? f.value : [f.value];
+    var empty = v === null || v === undefined || v === "";
+    if (op === "eq") return sameAnswer(v, f.value);
+    if (op === "neq") return !sameAnswer(v, f.value);
+    if (op === "in") return list.some(function (x) { return sameAnswer(v, x); });
+    if (op === "nin") return !list.some(function (x) { return sameAnswer(v, x); });
+    if (op === "isnull") return f.value === false || f.value === "false" ? !empty : empty;
+    var n = Number(v), m = Number(f.value);
+    if (empty || isNaN(n) || isNaN(m)) return false;
+    if (op === "lt") return n < m;
+    if (op === "lte") return n <= m;
+    if (op === "gt") return n > m;
+    if (op === "gte") return n >= m;
+    return true;
+  }
+
+  // A conditional field shows only while its rule holds for the answers typed so far.
+  function fieldVisible(spec, values) {
+    var q = spec && spec.visibleWhen;
+    if (!q || !q.filters || !q.filters.length) return true;
+    var holds = q.filters.map(function (f) { return visibleFilterHolds(f, values || {}); });
+    return q.logic === "OR" ? holds.some(Boolean) : holds.every(Boolean);
+  }
+
+  // Errors for the fields a person can see; a hidden field is never required.
+  function answerErrors(specs, values) {
+    return actionErrors((specs || []).filter(function (s) { return fieldVisible(s, values); }), values || {});
+  }
+
+  // The answer body: visible fields with a value (a ticked or unticked checkbox is a value).
+  function answerValues(specs, values) {
+    var out = {};
+    (specs || []).forEach(function (s) {
+      if (!fieldVisible(s, values)) return;
+      var v = (values || {})[s.name];
+      if (v === null || v === undefined || v === "") return;
+      out[s.name] = v;
+    });
+    return out;
+  }
+
+  // The starting values of an answer form: each field's default.
+  function answerDefaults(specs) {
+    var out = {};
+    (specs || []).forEach(function (s) { out[s.name] = actionDefault(s); });
+    return out;
   }
 
   // Shared field definitions across many inputs: keyed by variable name, the
@@ -921,12 +987,9 @@
     var fields = {};
     var clash = {};
     (fulls || []).forEach(function (full) {
-      inputVariablesOf(full).forEach(function (v) {
-        var name = v.name || v.variable;
-        if (!name) return;
-        var type = v.formType || v.type || "text";
-        if (fields[name] && fields[name].type !== type) clash[name] = true;
-        if (!fields[name]) fields[name] = { name: name, type: type, label: v.label || v.title || name, options: v.options || null };
+      inputFieldList(full).forEach(function (spec) {
+        if (fields[spec.name] && fields[spec.name].formType !== spec.formType) clash[spec.name] = true;
+        if (!fields[spec.name]) fields[spec.name] = spec;
       });
     });
     return Object.keys(fields).filter(function (n) { return !clash[n]; }).map(function (n) { return fields[n]; });
@@ -1041,7 +1104,8 @@
     text: "text", string: "text", textarea: "textarea", richtext: "textarea",
     email: "email", url: "url", domain: "domain", ipv4: "ipv4", ipv6: "ipv6",
     integer: "integer", decimal: "decimal", checkbox: "checkbox", boolean: "checkbox",
-    select: "select", picklist: "picklist", multiselectpicklist: "picklist"
+    select: "select", picklist: "picklist", multiselectpicklist: "picklist",
+    dynamiclist: "select", multiselect: "select"
   };
   var ACTION_VALIDATE = { ipv4: "ipv4", integer: "integer", email: "email" };
 
@@ -1083,7 +1147,7 @@
       var name = typed ? v : (v.name || v.variable);
       var raw = typed ? "text" : String(v.formType || v.type || "text");
       var choices = typed ? [] : (v.options || v.choices || []);
-      var form = ACTION_FORM[raw] || "text";
+      var form = ACTION_FORM[raw] || ACTION_FORM[raw.toLowerCase()] || "text";
       // A picklist parameter names its list in dataSource (listName__name = X). The platform
       // picklist control needs item objects this widget does not have, and in a run form it
       // grows an expression box: draw it as a plain select filled from that list instead.
@@ -2311,6 +2375,10 @@
     inputTitle: inputTitle,
     inputDescription: inputDescription,
     inputFieldList: inputFieldList,
+    fieldVisible: fieldVisible,
+    answerErrors: answerErrors,
+    answerValues: answerValues,
+    answerDefaults: answerDefaults,
     inputVariablesOf: inputVariablesOf,
     historyFromAudit: historyFromAudit,
     pageOf: pageOf,

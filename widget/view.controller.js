@@ -1093,7 +1093,7 @@
                 run: runPk, playbook: pbUuids[uuid].name, title: pcp.inputTitle(o.full),
                 record: o.full.record || "", stepId: o.full.step_id, stepIri: null,
                 options: pcp.inputOptions(o.full), full: o.full, selected: false,
-                description: pcp.inputDescription(o.full), fields: pcp.inputFieldList(o.full), values: {}, created: o.full.created || "", message: null, busy: false
+                description: pcp.inputDescription(o.full), fields: pcp.inputFieldList(o.full), values: null, created: o.full.created || "", message: null, busy: false
               });
             }
           });
@@ -1110,7 +1110,11 @@
             });
             var old = {};
             ($scope.inputs.rows || []).forEach(function (r) { old[r.id] = r; });
-            rows.forEach(function (r) { if (old[r.id]) { r.values = old[r.id].values || {}; r.message = old[r.id].message || null; } });
+            rows.forEach(function (r) {
+              r.values = old[r.id] && old[r.id].values ? old[r.id].values : pcp.answerDefaults(r.fields);
+              if (old[r.id]) r.message = old[r.id].message || null;
+              fillPicklists(r.fields);
+            });
             $scope.inputs.rows = rows.sort(function (a, b) { return a.id - b.id; });
             // A refresh keeps the rows the operator has already ticked, for answers that still wait.
             var keep = {};
@@ -1129,15 +1133,19 @@
     // One input answered from its own row: the row's option and the values typed on that row.
     $scope.inputBlocked = function (row) {
       if (row.busy) return true;
-      return (row.fields || []).some(function (f) { return f.required && !String(row.values[f.name] === undefined ? "" : row.values[f.name]).trim(); });
+      return Object.keys(pcp.answerErrors(row.fields, row.values)).length > 0;
     };
+    $scope.fieldVisible = function (f, values) { return pcp.fieldVisible(f, values); };
+    $scope.answerErrorsOf = function (row) { return pcp.answerErrors(row.fields, row.values); };
+    $scope.bulkBlocked = function () { return Object.keys($scope.bulkErrors()).length > 0; };
+    $scope.bulkErrors = function () { return pcp.answerErrors($scope.inputs.fields, $scope.inputs.values); };
     $scope.answerInput = function (row, optionLabel) {
       var opt = (row.options || []).filter(function (o) { return o.label === optionLabel; })[0];
       if (!opt || $scope.inputBlocked(row)) return $q.when();
       row.busy = true;
       row.message = null;
       return post("/api/wf/api/workflows/" + row.run + "/wfinput_resume/?format=json", {
-        input: row.values, step_iri: opt.stepIri, step_id: row.stepId, manual_input_id: Number(row.id), user: $scope.currentUserIri
+        input: pcp.answerValues(row.fields, row.values), step_iri: opt.stepIri, step_id: row.stepId, manual_input_id: Number(row.id), user: $scope.currentUserIri
       }).then(function () {
         row.message = { ok: true, text: "Answered: " + optionLabel };
         return $scope.loadInputs();
@@ -1147,7 +1155,7 @@
     };
     $scope.bulkAnswer = function (optionLabel) {
       var picked = $scope.selectedInputs();
-      if (!picked.length || !optionLabel) return $q.when();
+      if (!picked.length || !optionLabel || Object.keys($scope.bulkErrors()).length) return $q.when();
       $scope.inputs.busy = true;
       $scope.inputs.result = null;
       return $q.when().then(function () {
@@ -1155,7 +1163,7 @@
           var opt = row.options.filter(function (o) { return o.label === optionLabel; })[0];
           if (!opt) return { id: row.id, ok: false, message: "No option \"" + optionLabel + "\" on this input." };
           return post("/api/wf/api/workflows/" + row.run + "/wfinput_resume/?format=json", {
-            input: $scope.inputs.values,
+            input: pcp.answerValues($scope.inputs.fields, $scope.inputs.values),
             step_iri: opt.stepIri,
             step_id: row.stepId,
             manual_input_id: Number(row.id),
@@ -1180,7 +1188,10 @@
         return picked.every(function (r) { return r.options.some(function (o) { return o.label === label; }); });
       });
       $scope.inputs.options = common;
-      $scope.inputs.fields = pcp.sharedInputFields(picked.map(function (r) { return r.full; }));
+      var shared = pcp.sharedInputFields(picked.map(function (r) { return r.full; }));
+      fillPicklists(shared);
+      $scope.inputs.fields = shared;
+      shared.forEach(function (f) { if ($scope.inputs.values[f.name] === undefined) $scope.inputs.values[f.name] = pcp.actionDefault(f); });
     }, true);
 
     // ------------------------------------------------------------ history

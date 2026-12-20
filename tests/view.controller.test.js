@@ -137,7 +137,8 @@ describe("playbook control panel controller", () => {
     row.values.reason = "ok";
     expect(s.inputBlocked(row)).toBe(false);
     expect(window.pcp.inputDescription({ input: { schema: { description: "Keep it?" } } })).toBe("Keep it?");
-    expect(window.pcp.inputFieldList({ input: { schema: { inputVariables: [{ name: "reason", label: "Reason", formType: "textarea", required: false }] } } })).toEqual([{ name: "reason", label: "Reason", type: "textarea", required: false, options: null }]);
+    const spec = window.pcp.inputFieldList({ input: { schema: { inputVariables: [{ name: "reason", label: "Reason", formType: "textarea", required: false }] } } })[0];
+    expect(spec).toMatchObject({ name: "reason", label: "Reason", formType: "textarea", required: false, visibleWhen: null });
   });
 
   test("an action card carries the playbook description, expands, and counts its inputs", () => {

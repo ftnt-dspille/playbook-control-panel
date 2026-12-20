@@ -1308,10 +1308,15 @@
         <div class="pcp-small pcp-input-meta">{{ r.playbook }}<span data-ng-if="r.created"> · waiting {{ ago(r.created) }}</span><span data-ng-if="r.recordUuid"> · <a data-ng-href="#/modules/view-panel/{{ r.recordModule }}/{{ r.recordUuid }}" target="_blank" rel="noopener" data-ng-bind="r.recordName || r.recordLabel"></a></span></div>
         <p class="pcp-input-desc" data-ng-if="r.description" data-testid="pcp-input-desc-{{ r.id }}">{{ r.description }}</p>
         <div class="pcp-input-fields" data-ng-if="r.fields.length">
-          <div class="pcp-field" data-ng-repeat="f in r.fields">
+          <div class="pcp-field" data-ng-repeat="f in r.fields" data-ng-if="fieldVisible(f, r.values)" data-testid="pcp-input-fieldrow-{{ r.id }}-{{ f.name }}">
             <label class="pcp-small">{{ f.label }}<span data-ng-if="f.required"> (required)</span></label>
-            <textarea class="pcp-input" rows="2" data-ng-if="f.type === 'textarea'" data-ng-model="r.values[f.name]" data-testid="pcp-input-field-{{ r.id }}-{{ f.name }}"></textarea>
-            <input type="text" class="pcp-input" data-ng-if="f.type !== 'textarea'" data-ng-model="r.values[f.name]" data-testid="pcp-input-field-{{ r.id }}-{{ f.name }}" />
+            <select class="pcp-input pcp-lookup" data-ng-if="f.lookupModel" data-ng-model="r.values[f.name]"
+                    data-ng-options="o.iri as o.label for o in f.lookupOptions" aria-label="{{ f.label }}"
+                    data-testid="pcp-input-field-{{ r.id }}-{{ f.name }}-lookup"><option value="">{{ f.lookupLoading ? 'Loading...' : 'Select a record' }}</option></select>
+            <div class="pcp-field-control" data-ng-if="!f.lookupModel" data-cs-field="f" data-ng-model="r.values[f.name]"
+                 data-ignore-editable="true" data-use-placeholder="false" data-form-name="'pcpAnswer'"
+                 data-testid="pcp-input-field-{{ r.id }}-{{ f.name }}"></div>
+            <div class="pcp-error-text" data-ng-if="answerErrorsOf(r)[f.name]" data-testid="pcp-input-error-{{ r.id }}-{{ f.name }}">{{ answerErrorsOf(r)[f.name] }}</div>
           </div>
         </div>
         <div class="pcp-input-answers">
@@ -1324,11 +1329,17 @@
     <div class="pcp-footer" data-ng-if="selectedInputs().length > 1" data-testid="pcp-answer-bar">
       <span class="pcp-small">Answer the {{ selectedInputs().length }} selected the same way:</span>
       <button type="button" class="pcp-btn primary" data-ng-repeat="o in inputs.options"
-              data-testid="pcp-answer-{{ o }}" data-ng-click="bulkAnswer(o)" data-ng-disabled="inputs.busy">{{ o }}</button>
+              data-testid="pcp-answer-{{ o }}" data-ng-click="bulkAnswer(o)" data-ng-disabled="inputs.busy || bulkBlocked()">{{ o }}</button>
       <div class="pcp-note" data-ng-if="inputs.fields.length">
-        <div data-ng-repeat="f in inputs.fields" class="pcp-field">
-          <label class="pcp-small">{{ f.label }}</label>
-          <input type="text" class="pcp-input" data-ng-model="inputs.values[f.name]" data-testid="pcp-answer-field-{{ f.name }}" />
+        <div data-ng-repeat="f in inputs.fields" data-ng-if="fieldVisible(f, inputs.values)" class="pcp-field">
+          <label class="pcp-small">{{ f.label }}<span data-ng-if="f.required"> (required)</span></label>
+          <select class="pcp-input pcp-lookup" data-ng-if="f.lookupModel" data-ng-model="inputs.values[f.name]"
+                  data-ng-options="o.iri as o.label for o in f.lookupOptions" aria-label="{{ f.label }}"
+                  data-testid="pcp-answer-field-{{ f.name }}-lookup"><option value="">{{ f.lookupLoading ? 'Loading...' : 'Select a record' }}</option></select>
+          <div class="pcp-field-control" data-ng-if="!f.lookupModel" data-cs-field="f" data-ng-model="inputs.values[f.name]"
+               data-ignore-editable="true" data-use-placeholder="false" data-form-name="'pcpAnswerAll'"
+               data-testid="pcp-answer-field-{{ f.name }}"></div>
+          <div class="pcp-error-text" data-ng-if="bulkErrors()[f.name]" data-testid="pcp-answer-error-{{ f.name }}">{{ bulkErrors()[f.name] }}</div>
         </div>
       </div>
     </div>
