@@ -53,6 +53,11 @@ the `requires` links enforced (turning B on turns its requirement A on; turning 
 
 A worked declaration for the ServiceNow NOC pack is in `examples/noc-policy-request.readiness.json`.
 
+## Tutorial
+
+[Space Station sample pack](docs/tutorial-space-station.md): a tour of every panel with pictures, then how to give your own
+solution pack and playbooks the same control panel.
+
 ## Permissions
 
 Saving settings needs permission to update playbooks. Bulk record updates and input answers run
