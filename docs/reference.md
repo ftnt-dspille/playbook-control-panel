@@ -1,0 +1,121 @@
+# Reference: setting up a pack for the Playbook Control Panel
+
+What you can declare, and what each part turns into. The [Space Station tutorial](tutorial-space-station.md) shows
+all of it working.
+
+## 1. Where things live
+
+| Thing | Where it is stored |
+|---|---|
+| Tile settings (collections, panels, styles, overview charts) | The widget's own settings, set in the dashboard editor |
+| Settings form | The `set_variable` step named `Configuration` in each playbook |
+| Setup declaration | The `_readiness` variable on the `Configuration` step of the pack's home playbook (JSON text) |
+| Manual ticks | `_readiness_state` on the same step: who ticked it and when |
+| Use case choice | `_use_cases_state` on the same step |
+
+Variables whose names start with `_` never appear on the Settings form. If several playbooks declare checks, they are
+merged by id (the first one wins); the use cases come from the first playbook that has them.
+
+## 2. Tile settings (dashboard editor)
+
+- **Playbook collection(s):** one tile can cover several collections; Actions cards and heatmap rows carry a collection tag.
+- **Panels to show:** Readiness, Overview, Settings, Actions, Runs, Affected records, Manual inputs, History.
+- **Overview charts:** key numbers with trends, run outcomes by day, needs attention, recent runs, setup progress,
+  schedules, playbook activity heatmap.
+- **Tab style:** pills, underline or side rail. **Setup wizard style:** steps on top, steps on the side, progress bar.
+- **Per-panel views**, and an optional **Layout button** that lets viewers switch styles themselves.
+
+## 3. The setup declaration (`_readiness`)
+
+```json
+{
+  "v": 1,
+  "connectors": [ {"name": "...", "version": null, "configs": ["..."], "useCase": ["A"]} ],
+  "useCases": [ ... ],
+  "checks":   [ ... ]
+}
+```
+
+### Use cases
+
+```json
+{"id": "A", "label": "Short name", "summary": "One sentence.", "default": "on",
+ "requires": ["B"], "playbooks": ["collection:My Collection", "Some playbook"],
+ "schedules": ["Scheduled task name"], "overview": { ... }}
+```
+
+- `id` is required and unique. `label` defaults to the id. `default` is `"on"` unless you write `"off"`.
+- `requires` keeps only ids that exist. Turning a use case on turns what it requires on; turning one off turns off
+  everything that requires it.
+- `playbooks` takes a playbook name or `collection:<name>`. `schedules` takes scheduled task names.
+- Turning a use case on activates its playbooks and schedules; off deactivates them (a playbook another chosen use case
+  needs stays on). The wizard shows the plan first and reads every change back.
+- Playbooks and schedules that a use case names but the box does not have are reported as missing.
+
+### Connectors
+
+Each entry in `connectors` becomes three checks: it has a configuration, one is the default, its healthcheck passes.
+`version` pins a version; `configs` names accepted configuration names. The widget never creates a configuration. It
+can mark an existing one as default (it refuses if the secret came back masked).
+
+### Checks
+
+Every check has `id`, `kind`, `label`, and optionally `help`, `after` (another check's id; this one comes later),
+`useCase` (an id or list of ids; no tag means it counts for every setup), `group` (a heading in the list), `cost` and
+`fix`.
+
+| `kind` | Passes when | Kind fields |
+|---|---|---|
+| `system_setting` | a System Configuration value equals what you expect | `setting`, `path`, `equals` |
+| `record_exists` | at least `min` records match | `module`, `where` (a filter), `min` (default 1) |
+| `setting_changed` | a playbook setting no longer holds its placeholder value | `setting`, `not` (list of values that count as unchanged) |
+| `global_variable` | a global variable is set and not one of the placeholders | `name`, `not` |
+| `role_permission` | a role holds the grants on a module | `role`, `module`, `grants` (any of create, read, update, delete, execute; default all) |
+| `connector_action` | a connector operation succeeds (or errors, with `expect: "error"`) | `connector`, `operation`, `params`, `expect` |
+| `manual` | a person ticks it (stored with name and time) | none |
+
+Checks that call the box run after the first paint, and a pass is cached for five minutes. A pass on `manual`,
+`setting_changed` and the activation items is not re-asked.
+
+`fix` is `"link"`, `{"url": "/some/path"}` or `{"run": "<setup playbook name>"}`. The widget can also set a
+connector's default. It does not create credentials or connector configurations.
+
+## 4. The Overview use-case block
+
+Each use case may carry an `overview`, shown when that use case is chosen:
+
+```json
+"overview": {
+  "metrics": [{"label": "Station alerts", "module": "alerts",
+               "filters": [{"field": "name", "operator": "like", "value": "Station:%"}],
+               "tone": "warn"}],
+  "actions": ["Playbook name", {"playbook": "Other playbook", "label": "Button text"}],
+  "steps":   [{"title": "Try this", "text": "What to do.", "tab": "actions"}]
+}
+```
+
+- A **metric** is a record count. `tone` is `ok`, `warn` or `bad` and colours the number. A picklist field is filtered
+  as `<field>.itemValue`.
+- **actions** are quick-run buttons for named playbooks.
+- **steps** are a short "try this" list; `tab` is one of readiness, overview, settings, actions, runs, records, inputs,
+  history and the step opens that tab.
+
+The charts (outcomes, attention, feed, heatmap) need no declaration. They come from the run log.
+
+## 5. What a playbook gives each panel
+
+| Panel | The playbook needs |
+|---|---|
+| Actions | A manual start step on a module; `button_label`; inputs on the start step become the form |
+| Settings | A `set_variable` step named `Configuration` (typed settings with the fsr-playbook-framework `settings:` block) |
+| Runs | Nothing |
+| Affected records | The playbook's **debug** option on |
+| Manual inputs | A `manual_input` or approval step. Field kinds: text types, select, picklist, multiselect, lookup, checkbox, integer, IP, datetime, email and more; `required`; `visible_when` for conditional fields |
+| History | Nothing (FortiSOAR audit log) |
+
+## 6. Gotchas
+
+- Republishing a collection overwrites `_readiness` on its home playbook. Keep the JSON in your repo and write it
+  again after each publish, then read it back.
+- When writing the steps list back, send the whole list; a partial list fails with a foreign key error.
+- Scheduled tasks are shipped disabled and get switched on by the wizard.

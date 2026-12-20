@@ -131,6 +131,8 @@ A manual input that asks an extra question only when needed:
 
 ### Step 2: declare what the pack needs (`_readiness`)
 
+Every field, check kind and overview block is listed in the [reference](reference.md).
+
 The setup wizard, health checks and overview all come from one JSON declaration kept on the `Configuration` step of
 one "home" playbook (here **Station - Pack setup**). Start from `examples/noc-policy-request.readiness.json` or this
 shape:
