@@ -58,6 +58,11 @@ A worked declaration for the ServiceNow NOC pack is in `examples/noc-policy-requ
 [Space Station sample pack](docs/tutorial-space-station.md): a tour of every panel with pictures, then how to give your own
 solution pack and playbooks the same control panel.
 
+## Reference
+
+[Setting up a pack](docs/reference.md): tile settings, the `_readiness` declaration (use cases, check kinds, overview
+blocks) and what a playbook must carry for each panel.
+
 ## Permissions
 
 Saving settings needs permission to update playbooks. Bulk record updates and input answers run
