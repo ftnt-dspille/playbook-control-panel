@@ -2,7 +2,7 @@
   "name": "playbookControlPanel",
   "title": "Playbook Control Panel",
   "subTitle": "Change a playbook collection's settings, run its actions and watch its runs without the designer.",
-  "version": "1.0.18",
+  "version": "1.0.19",
   "published_date": 1765324800,
   "releaseNotes": "Overview dashboard: KPI strip with trend lines, run outcomes by day, needs attention, recent runs, setup ring, schedules and a playbook activity heatmap, chosen per tile in the settings, each linking to the matching runs or inputs. One tile can cover several playbook collections, with a collection tag on actions and heatmap rows. Inputs answer fields are drawn like a start form (select, picklist, lookup, checkbox, integer, IP), conditional fields follow their visibility rule, and hidden fields neither block nor are sent. Fixes: Runs loads at once on a Runs-first tile, dashboard links reload stale rows, settings dropdowns show their options.",
   "development": true,
