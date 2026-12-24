@@ -32,6 +32,7 @@ const collections = () => [
 ];
 const cfg = (extra) => ({ collection: { uuid: CA, name: 'Run Pack' }, panels: ['actions', 'runs'], layoutPicker: false, ...(extra || {}) });
 const fake = (o) => platform({ collections: collections(), runs: [], ...(o || {}) });
+const openForm = (page, pb) => page.getByTestId(`pcp-action-fill-${pb}`).click();
 const field = (page, pb, name) => page.getByTestId(`pcp-start-${pb}-${name}`);
 
 test.describe('Actions: what is listed', () => {
@@ -56,8 +57,33 @@ test.describe('Actions: what is listed', () => {
     await expect(facts).toHaveCount(0);
   });
 
+  test('cards start closed and line up; the form opens on its own row, and Close puts it away', async ({ page, request }) => {
+    await fake().open(page, request, cfg());
+    await expect(page.getByTestId(`pcp-action-form-${FORM}`)).toHaveCount(0);
+    await expect(page.getByTestId(`pcp-run-${FORM}`)).toHaveCount(0);
+    const plain = await page.getByTestId(`pcp-action-${PLAIN}`).boundingBox();
+    const shut = await page.getByTestId(`pcp-action-${FORM}`).boundingBox();
+    expect(Math.abs(plain.width - shut.width)).toBeLessThan(2);
+    await openForm(page, FORM);
+    const wide = await page.getByTestId(`pcp-action-${FORM}`).boundingBox();
+    expect(wide.width).toBeGreaterThan(shut.width * 2);
+    await page.getByTestId(`pcp-action-close-${FORM}`).click();
+    await expect(page.getByTestId(`pcp-action-form-${FORM}`)).toHaveCount(0);
+  });
+
+  test('a card is headed by the button label; the playbook name is in its details', async ({ page, request }) => {
+    const cols = collections();
+    cols[0].playbooks[1].buttonLabel = 'Put the demo back';
+    await fake({ collections: cols }).open(page, request, cfg());
+    const card = page.getByTestId(`pcp-action-${PLAIN}`);
+    await expect(card.locator('.pcp-action-head strong')).toHaveText('Put the demo back');
+    await card.getByRole('button', { name: 'More details' }).click();
+    await expect(page.getByTestId(`pcp-action-facts-${PLAIN}`)).toContainText('Reset demo');
+  });
+
   test('Open playbook goes to the playbook', async ({ page, request }) => {
     await fake().open(page, request, cfg());
+    await page.getByTestId(`pcp-action-${PLAIN}`).getByRole('button', { name: 'More details' }).click();
     await page.getByTestId(`pcp-open-playbook-${PLAIN}`).click();
     await expect.poll(() => page.evaluate(() => location.href)).toContain(`/playbooks/${PLAIN}`);
   });
@@ -66,6 +92,7 @@ test.describe('Actions: what is listed', () => {
 test.describe('Actions: the start form', () => {
   test('each parameter gets the control its type calls for, with its default', async ({ page, request }) => {
     await fake().open(page, request, cfg());
+    await openForm(page, FORM);
     await expect(field(page, FORM, 'attacker_ip').locator('input')).toHaveValue('');
     const scenario = field(page, FORM, 'scenario').locator('select');
     await expect(scenario).toHaveValue('Random');
@@ -77,9 +104,11 @@ test.describe('Actions: the start form', () => {
 
   test('Run stays blocked until the required parameter is a valid value', async ({ page, request }) => {
     await fake().open(page, request, cfg());
+    await openForm(page, FORM);
     const run = page.getByTestId(`pcp-run-${FORM}`);
     await expect(run).toBeDisabled();
-    await expect(page.getByTestId(`pcp-start-error-${FORM}-attacker_ip`)).toHaveText('Required.');
+    await expect(page.getByTestId(`pcp-start-error-${FORM}-attacker_ip`)).toHaveCount(0);
+    await expect(page.getByTestId(`pcp-action-missing-${FORM}`)).toHaveText('Fill in 1 required field to run.');
     await field(page, FORM, 'attacker_ip').locator('input').fill('not-an-ip');
     await expect(run).toBeDisabled();
     await expect(page.getByTestId(`pcp-start-error-${FORM}-attacker_ip`)).not.toHaveText('Required.');
@@ -90,6 +119,7 @@ test.describe('Actions: the start form', () => {
 
   test('a typed optional parameter is checked too: an integer field refuses letters', async ({ page, request }) => {
     await fake().open(page, request, cfg());
+    await openForm(page, FORM);
     await field(page, FORM, 'attacker_ip').locator('input').fill('203.0.113.9');
     await field(page, FORM, 'count').locator('input').fill('abc');
     await expect(page.getByTestId(`pcp-run-${FORM}`)).toBeDisabled();
@@ -100,6 +130,7 @@ test.describe('Actions: the start form', () => {
 
   test('picklist parameters list the platform picklist and lookups list the target records', async ({ page, request }) => {
     await fake({ picklists: { Severity: ['Low', 'High', 'Critical'] }, lookups: { people: [{ uuid: 'u2', name: 'Zed Z' }, { uuid: 'u1', name: 'Ann A' }] } }).open(page, request, cfg());
+    await openForm(page, PICK);
     const sev = field(page, PICK, 'severity').locator('select');
     await expect.poll(async () => (await sev.locator('option').allTextContents()).join('|')).toBe('|Low|High|Critical');
     const owner = page.getByTestId(`pcp-start-${PICK}-owner-lookup`);
@@ -115,6 +146,7 @@ test.describe('Actions: running', () => {
   test('Run posts the typed values as top-level inputs, and says it started', async ({ page, request }) => {
     const p = fake();
     await p.open(page, request, cfg());
+    await openForm(page, FORM);
     await field(page, FORM, 'attacker_ip').locator('input').fill('203.0.113.9');
     await field(page, FORM, 'scenario').locator('select').selectOption('Brute force');
     await field(page, FORM, 'note').locator('input').fill('hello there');
@@ -130,6 +162,7 @@ test.describe('Actions: running', () => {
   test('an empty optional text parameter is left out of the request', async ({ page, request }) => {
     const p = fake();
     await p.open(page, request, cfg());
+    await openForm(page, FORM);
     await field(page, FORM, 'attacker_ip').locator('input').fill('198.51.100.7');
     await page.getByTestId(`pcp-run-${FORM}`).click();
     await expect(page.getByTestId(`pcp-run-result-${FORM}`)).toBeVisible();
@@ -177,6 +210,7 @@ test.describe('Actions: running', () => {
   test('on a two-collection tile a playbook from the second collection starts under its own id', async ({ page, request }) => {
     const p = fake();
     await p.open(page, request, cfg({ collections: [{ uuid: CA, name: 'Run Pack' }, { uuid: CB, name: 'Second Pack' }] }));
+    await openForm(page, OTHER);
     await expect(page.getByTestId(`pcp-action-col-${OTHER}`)).toHaveText('Second Pack');
     await expect(page.getByTestId(`pcp-run-${OTHER}`)).toBeDisabled();
     await field(page, OTHER, 'tag').locator('input').fill('blue');

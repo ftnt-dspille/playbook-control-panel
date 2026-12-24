@@ -10,11 +10,11 @@ The pack holds two playbook collections:
 
 ## Install the sample
 
-You need FortiSOAR 8.0.0 or later and permission to install widgets and solution packs. The sample needs no connector
+You need FortiSOAR 8.0.1 and permission to install widgets and solution packs. The sample needs no connector
 and no module and adds alerts whose names start with `Station:`, so use a lab box.
 
-1. Install the widget: download `playbookControlPanel-1.0.19.tgz` from the
-   [v1.0.19 release](https://github.com/ftnt-dspille/playbook-control-panel/releases/tag/v1.0.19) and upload it
+1. Install the widget: download the newest `playbookControlPanel-<version>.tgz` from the
+   [latest release](https://github.com/ftnt-dspille/playbook-control-panel/releases/latest) and upload it
    in **Content Hub**, **Manage**, **Widgets** (or install the widget from soarshelf).
 2. Download [`space-station-control-room-sample-1.0.3.zip`](../examples/space-station-control-room-sample-1.0.3.zip)
    and import it as a solution pack (**Content Hub**, **Manage**, import a pack). From a script,
@@ -187,7 +187,8 @@ Rules worth knowing:
 - Check kinds include `connector_action`, `global_variable`, `role_permission`, `record_exists`, `system_setting`,
   `setting_changed` and `manual`. The widget never creates credentials; it can only mark an existing connector
   configuration as default or run a setup playbook you named.
-- If you write the pack in fsr-playbook-framework YAML, the compiler's `readiness:` block produces the same data.
+- If you write the pack in fsr-playbook-framework YAML, use the compiler's `readiness:` block. Use cases, `global_variable`
+  and `role_permission` need a compiler version whose `docs/READINESS_SCHEMA.md` lists `useCases`.
 
 Write the JSON onto the home playbook's `Configuration` step as the `_readiness` variable. Republishing the collection
 overwrites it, so keep the JSON in your repo and write it again after each publish (the sample's `set_readiness.py`
@@ -196,7 +197,8 @@ does this and checks the read-back).
 ### Step 3: add the widget to a dashboard
 
 1. Install the widget (Content Hub, or deploy the package).
-2. Edit a dashboard, add **Playbook Control Panel**, and in its settings choose your collection(s) and the home playbook.
+2. Edit a dashboard, add **Playbook Control Panel**, and in its settings tick your collection(s). The panel finds the declaration on
+   whichever playbook's `Configuration` step carries it.
 3. Open the dashboard. The panel shows readiness first; run the wizard once.
 
 ### Step 4: check it like a user would

@@ -41,7 +41,8 @@ test.describe('several collections on one tile', () => {
 
   test('Open collection on a card goes to that playbook\'s own collection', async ({ page, request }) => {
     await fake().open(page, request, { ...two, panels: ['actions'] });
-    await page.getByTestId(`pcp-action-${B1}`).getByRole('button', { name: 'Open collection' }).click();
+    await page.getByTestId(`pcp-action-${B1}`).getByRole('button', { name: 'More details' }).click();
+    await page.getByTestId(`pcp-open-collection-${B1}`).click();
     await expect.poll(() => page.evaluate(() => location.href)).toContain(`/playbooks/collections/${CB}`);
   });
 
@@ -50,6 +51,11 @@ test.describe('several collections on one tile', () => {
     await expect(page.getByTestId('pcp-title')).toHaveText('Alpha Pack');
     await expect(page.getByTestId(`pcp-action-${A1}`)).toBeVisible();
     await expect(page.locator('[data-testid^="pcp-action-col-"]')).toHaveCount(0);
+  });
+
+  test('a title from the settings replaces the collection names', async ({ page, request }) => {
+    await fake().open(page, request, { ...two, panels: ['actions'], panelTitle: 'Rule changes' });
+    await expect(page.getByTestId('pcp-title')).toHaveText('Rule changes');
   });
 
   test('three collections are titled by their count', async ({ page, request }) => {

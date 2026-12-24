@@ -205,25 +205,25 @@ describe("status line and to-do list", () => {
     { id: "b1", ucs: ["B"], kind: "manual", label: "b1" }
   ];
 
-  test("reads 'Ready for: A, B (C not selected)' when the chosen ones pass", () => {
+  test("names the use cases that are ready and the ones not turned on", () => {
     const results = { a1: { state: "pass" }, b1: { state: "pass" } };
     const s = pcp.useCaseStatus(useCases, { A: true, B: true }, items, results);
-    expect(s.text).toBe("Ready for: A, B (C not selected)");
+    expect(s.text).toBe("Ready: Core, Pull. Not turned on: Feed");
     expect(s.open).toEqual([]);
   });
 
-  test("a chosen use case with a check not yet passing is named as still open", () => {
+  test("a chosen use case with a check not yet passing is named as not ready yet", () => {
     const results = { a1: { state: "pass" }, b1: { state: "fail" } };
     const s = pcp.useCaseStatus(useCases, { A: true, B: true }, items, results);
     expect(s.ready).toEqual(["A"]);
     expect(s.open).toEqual(["B"]);
-    expect(s.text).toBe("Ready for: A (C not selected). Still open: B");
+    expect(s.text).toBe("Ready: Core. Not ready yet: Pull. Not turned on: Feed");
   });
 
   test("an unchosen use case's failing checks never count", () => {
     const s = pcp.useCaseStatus(useCases, { A: true }, items, { a1: { state: "pass" }, b1: { state: "fail" } });
     expect(s.open).toEqual([]);
-    expect(s.text).toBe("Ready for: A (B, C not selected)");
+    expect(s.text).toBe("Ready: Core. Not turned on: Pull, Feed");
   });
 
   test("todoFor names the owner and the step in plain words", () => {

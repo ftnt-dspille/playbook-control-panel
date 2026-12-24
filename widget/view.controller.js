@@ -27,11 +27,11 @@
 (function () {
   angular
     .module("cybersponse")
-    .controller("playbookControlPanel1020DevCtrl", playbookControlPanel1020DevCtrl);
+    .controller("playbookControlPanel1022DevCtrl", playbookControlPanel1022DevCtrl);
 
-  playbookControlPanel1020DevCtrl.$inject = ["$scope", "config", "$http", "$q", "$timeout", "$window", "$injector", "$uibModal"];
+  playbookControlPanel1022DevCtrl.$inject = ["$scope", "config", "$http", "$q", "$timeout", "$window", "$injector", "$uibModal"];
 
-  function playbookControlPanel1020DevCtrl($scope, config, $http, $q, $timeout, $window, $injector, $uibModal) {
+  function playbookControlPanel1022DevCtrl($scope, config, $http, $q, $timeout, $window, $injector, $uibModal) {
     var pcp = $window.pcp;
     var PANELS = ["readiness", "overview", "settings", "actions", "runs", "records", "inputs", "history"];
     var RUN_PAGE = 25;
@@ -87,12 +87,22 @@
         return f.module === "all" || r.module === f.module;
       });
     };
-    $scope.recordModules = function () {
+    // The page asks for these lists on every digest. Handing back a new array of new objects each time makes
+    // AngularJS redraw until it gives up (infdig), so the last list is kept until its content changes.
+    function steady(build) {
+      var key, last;
+      return function () {
+        var next = build(), k = angular.toJson(next);
+        if (k !== key) { key = k; last = next; }
+        return last;
+      };
+    }
+    $scope.recordModules = steady(function () {
       var seen = {};
       $scope.records.rows.forEach(function (r) { if (r.module !== "comments" || $scope.records.filter.showComments) seen[r.module] = pcp.moduleLabel(r.module); });
       return Object.keys(seen).map(function (m) { return { value: m, label: seen[m] }; })
         .sort(function (a, b) { return a.label < b.label ? -1 : 1; });
-    };
+    });
     $scope.inputs = { rows: [], selected: {}, options: [], optionStep: null, values: {}, fields: [], busy: false, result: null, scope: "" };
     $scope.history = { entries: [], busy: false, error: null };
 
@@ -461,7 +471,8 @@
       $scope.actions.rows = scoped().filter(function (p) { return p.active && p.kind === "manual"; }).map(function (p) {
         var fields = pcp.actionFieldSpecs((p.triggerArgs && p.triggerArgs.inputVariables) || []);
         fields.forEach(function (f) { f.value = pcp.actionDefault(f); });
-        var row = { uuid: p.uuid, name: p.name, description: p.description || "", open: false, module: (p.triggerArgs && p.triggerArgs.resources && p.triggerArgs.resources[0]) || null, fields: fields, errors: {} };
+        var title = String((p.triggerArgs && p.triggerArgs.title) || "").trim();
+        var row = { uuid: p.uuid, name: p.name, label: title || p.name, description: p.description || "", open: false, form: false, module: (p.triggerArgs && p.triggerArgs.resources && p.triggerArgs.resources[0]) || null, fields: fields, errors: {} };
         row.errors = pcp.actionErrors(fields, actionValues(row));
         fillPicklists(fields);
         return row;
@@ -470,6 +481,18 @@
     // Actions card: expandable description and links into the designer.
     $scope.actionLong = function (a) { return !!a.description && (a.description.length > 110 || a.description.indexOf("\n") >= 0); };
     $scope.actionToggle = function (a) { a.open = !a.open; };
+    $scope.actionModule = function (a) { return pcp.moduleLabel(a.module); };
+    // The start form stays closed until someone wants to run the playbook, so the cards line up.
+    $scope.actionForm = function (a, open) { a.form = open; };
+    // A field nobody has filled in yet is not an error: the line by Run says what is missing.
+    $scope.actionFieldError = function (a, f) {
+      var empty = f.value === undefined || f.value === null || f.value === "";
+      return empty ? "" : ((a.errors || {})[f.name] || "");
+    };
+    $scope.actionMissing = function (a) {
+      var n = (a.fields || []).filter(function (f) { return a.errors[f.name] && !$scope.actionFieldError(a, f); }).length;
+      return n ? "Fill in " + n + " required " + (n === 1 ? "field" : "fields") + " to run." : "";
+    };
     $scope.actionRequired = function (a) { return (a.fields || []).filter(function (f) { return f.required; }).length; };
     function goTo(path) {
       var loc = $injector.has("$location") ? $injector.get("$location") : null;
@@ -655,6 +678,11 @@
     $scope.overviewCards = function () {
       var R = $scope.readiness;
       return pcp.overviewCards(R.resolved || R.useCases, R.chosen);
+    };
+    // A count of 0 "on hold" is good news: warn and bad colour only a count above zero.
+    $scope.metricTone = function (ucId, i, m) {
+      var c = $scope.overview.counts[$scope.metricKey(ucId, i)];
+      return m.tone === "ok" || c > 0 ? m.tone : "";
     };
     $scope.metricKey = function (ucId, i) { return ucId + ":" + i; };
     $scope.metricText = function (ucId, i) {
@@ -1329,8 +1357,9 @@
       try { $window.sessionStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage off: checks run again next time */ }
     }
 
-    // Checks that passed are remembered, so the box is not asked again until the operator
-    // presses Re-check all (or Re-check on one row). Kept per collection, across visits.
+    // A check that passed is not asked again for a few minutes (READINESS_TTL_MS), so moving between
+    // dashboards is quick. After that it is read from the box again: an old pass must never stand in
+    // for a connector that has since broken. Re-check asks at once. Kept per collection.
     function provenKey() { return "pcp.proven." + $scope.collection.uuid; }
     function readProven() {
       try { return JSON.parse($window.localStorage.getItem(provenKey())) || {}; } catch (e) { return {}; }
@@ -1383,11 +1412,12 @@
       }
       R.loading = true;
       var failed = {};
-      // Passed checks stay passed until Re-check all; only the rest are read from the box.
+      // Checks that passed in the last few minutes are kept; the rest are read from the box.
       if (o.force && !o.only) writeProven({});
       var proven = o.force ? {} : readProven();
+      var provenNow = Date.now();
       var named = function (it) { return !!(o.only && o.only.indexOf(it.id) >= 0); };
-      R.isProven = function (it) { return pcp.isProvable(it) && !!proven[it.id] && !named(it); };
+      R.isProven = function (it) { return pcp.isProvable(it) && pcp.cacheFresh(proven[it.id], provenNow) && !named(it); };
       var todo = R.items.filter(function (it) { return !R.isProven(it); });
       var wantConnectors = todo.some(function (it) { return !!it.connector; });
       var wantSettings = todo.some(function (it) { return it.kind === "system_setting"; });
@@ -1616,7 +1646,9 @@
     // A collection whose checks are not all ready opens on the setup wizard, with the
     // other tabs hidden. The operator may skip it after a warning; the skip lasts for
     // the browser session, per collection. Every check passing lifts the gate.
-    $scope.gate = { on: false, confirm: false, skipped: false, shown: false };
+    // Once setup has been finished in this browser, a check that fails later shows a banner instead:
+    // an outage must not hide Runs and Inputs from the people working in them.
+    $scope.gate = { on: false, confirm: false, skipped: false, shown: false, finished: false };
     // The widget config holds the collection as an object ({uuid, name}) or a bare uuid.
     function gateKey() {
       var c = $scope.collection;
@@ -1625,12 +1657,20 @@
     function gateSkipped() {
       try { return $window.sessionStorage.getItem(gateKey()) === "1"; } catch (e) { return false; }
     }
+    function finishedKey() { return "pcp.setupFinished." + gateKey().slice("pcp.setupSkipped.".length); }
+    function gateFinished() {
+      try { return $window.localStorage.getItem(finishedKey()) === "1"; } catch (e) { return false; }
+    }
     function gateSetup() {
       var G = $scope.gate;
       var R = $scope.readiness;
       if (!R.items.length || $scope.panels.indexOf("readiness") < 0) { G.on = false; return; }
       var s = pcp.summarizeReadiness(R.items, R.results);
       G.skipped = gateSkipped();
+      if (s.failing === 0 && s.pending === 0) {
+        try { $window.localStorage.setItem(finishedKey(), "1"); } catch (e) { /* storage off: setup opens again if a check fails */ }
+      }
+      G.finished = gateFinished();
       if (G.on && s.failing === 0 && s.pending === 0) { G.on = false; G.confirm = false; return; }
       // Checks that were still pending when the wizard opened may have passed since:
       // until the operator moves, keep the wizard on the first check that is not ready.
@@ -1639,7 +1679,7 @@
         W.index = firstOpenIndex(W.list);
         if (W.list[W.index]) W.seen[W.list[W.index].id] = true;
       }
-      if (G.shown || G.skipped || s.failing === 0) return;
+      if (G.shown || G.skipped || G.finished || s.failing === 0) return;
       G.shown = true;
       G.on = true;
       $scope.setActive("readiness");
@@ -1774,6 +1814,7 @@
       var row = $scope.actions.rows.filter(function (r) { return r.name === it.fix.playbook; })[0];
       if (!row) { R.notes[it.id] = "No active manual playbook named " + it.fix.playbook + " in this collection."; return $q.when(); }
       if (Object.keys(pcp.actionErrors(row.fields, actionValues(row))).length) {
+        row.form = true;
         $scope.setActive("actions");
         R.notes[it.id] = "Fill in the start form on Actions, then Re-check.";
         return $q.when();
@@ -1847,6 +1888,10 @@
           var got = pcp.readReadinessState(back.arguments)[it.id];
           if (!!got !== on) { R.notes[it.id] = "The box did not keep the tick."; return; }
           if (on) R.state[it.id] = got; else delete R.state[it.id];
+          // The loaded step keeps the new arguments too: the next re-check reads the ticks from it.
+          $scope.playbooks.forEach(function (pb) {
+            (pb.steps || []).forEach(function (st) { if (st.uuid === it.home.stepUuid) st.arguments = back.arguments; });
+          });
           if (R.ctx) R.ctx.state = R.state;
           R.results[it.id] = pcp.evaluateCheap(it, R.ctx || { state: R.state });
         });
@@ -1894,18 +1939,20 @@
     };
     $scope.useCaseCardStatus = function (c) {
       if (!c.on) return "Off";
-      return $scope.useCaseStatus().ready.indexOf(c.id) >= 0 ? "Ready" : "Still open";
+      return $scope.useCaseStatus().ready.indexOf(c.id) >= 0 ? "Ready" : "Not ready";
     };
+    $scope.useCaseLabel = function (id) { return pcp.useCaseLabel($scope.readiness.useCases, id); };
+    $scope.useCaseNames = function (ids) { return (ids || []).map($scope.useCaseLabel).join(", "); };
     $scope.useCaseStatusText = function () { return $scope.readiness.useCases.length ? $scope.useCaseStatus().text : ""; };
     // The cards: what each use case is, and what it needs, in plain words.
-    $scope.useCaseCards = function () {
+    $scope.useCaseCards = steady(function () {
       var R = $scope.readiness;
       return (R.useCases || []).map(function (u) {
         var res = (R.resolved || []).filter(function (x) { return x.id === u.id; })[0] || u;
         return { id: u.id, label: u.label, summary: u.summary, on: !!R.chosen[u.id], needs: useCaseNeeds(u),
           requires: u.requires, defaultOn: u.defaultOn, playbooks: res.playbooks || [], schedules: res.schedules || [] };
       });
-    };
+    });
     // Which card's playbook list is open. Clicking a card opens it; the switch still turns it on or off.
     $scope.ucOpen = {};
     $scope.ucToggleOpen = function (id, ev) {
@@ -2235,7 +2282,7 @@
     $scope.runTestAction = function () {
       var row = $scope.readinessTestAction();
       if (!row) return $q.when();
-      if (Object.keys(pcp.actionErrors(row.fields, actionValues(row))).length) { $scope.setActive("actions"); return $q.when(); }
+      if (Object.keys(pcp.actionErrors(row.fields, actionValues(row))).length) { row.form = true; $scope.setActive("actions"); return $q.when(); }
       return $scope.runAction(row);
     };
 

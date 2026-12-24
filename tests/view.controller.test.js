@@ -11,7 +11,7 @@ angular.module("cybersponse", []); // eslint-disable-line no-undef
 require("../widget/widgetAssets/js/pcp.js");
 require("../widget/view.controller.js");
 
-const CTRL = "playbookControlPanel1020DevCtrl";
+const CTRL = "playbookControlPanel1022DevCtrl";
 const CID = "cccccccc-0000-4000-8000-0000000000c1";
 const PB_A = "11111111-1111-4111-8111-111111111111";
 const PB_B = "22222222-2222-4222-8222-222222222222";
@@ -584,18 +584,25 @@ function readinessPlatform(opts) {
     ["POST", "/api/query/system_queries", () => ({ "hydra:totalItems": o.recordCount })],
     ["POST", "/api/triggers/1/notrigger/" + PB_A, () => ({ status: "ok" })]
   ];
-  return { extraRoutes, conn };
+  return { extraRoutes, conn, opts: o };
 }
 
 function readyPlatform(opts) {
   const r = readinessPlatform(opts);
   const decl = JSON.stringify(READY_CTRL_DECL);
   // Alpha (manual, the one with the setup run) declares the readiness; Beta is on-create.
-  return Object.assign(makePlatform({ stepArgsA: { sase_group: "G1", threshold: "5", _readiness: decl, _readiness_state: "{}" }, extraRoutes: r.extraRoutes }), { conn: r.conn });
+  return Object.assign(makePlatform({ stepArgsA: { sase_group: "G1", threshold: "5", _readiness: decl, _readiness_state: "{}" }, extraRoutes: r.extraRoutes }), { conn: r.conn, opts: r.opts });
 }
 
 function countCalls(p, method, prefix) {
   return p.calls.filter((c) => c.method === method && c.url.split("?")[0].indexOf(prefix) === 0).length;
+}
+
+// A later visit to the page: a new injector, the same browser storage and box.
+function revisit(platform, panels) {
+  angular.mock.module.$$cleanup();
+  angular.mock.module.$$beforeEach.call({});
+  return setup(platform, true, panels);
 }
 
 describe("readiness panel", () => {
@@ -651,7 +658,7 @@ describe("readiness panel", () => {
     expect(ctx.$scope.viewClasses()).not.toContain("pcp-booting");
   });
 
-  test("a passed check is not asked again until Re-check all", () => {
+  test("a check that just passed is not asked again until Re-check all", () => {
     const p = readyPlatform({ defaultFlag: true, recordCount: 1 });
     const ctx = setup(p, true);
     settle(ctx);
@@ -743,6 +750,58 @@ describe("readiness panel", () => {
     settle(ctx);
     window.pcp.evaluateCheap = orig;
     expect(s.wizard.index).toBe(from + 1);
+  });
+
+  test("a pass older than five minutes is read from the box again, so a connector that broke stops showing Ready", () => {
+    const p = readyPlatform({ defaultFlag: true, recordCount: 1 });
+    const now = Date.now();
+    const clock = jest.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      settle(setup(p, true));
+      p.opts.healthStatus = "Disconnected";
+      clock.mockReturnValue(now + 4 * 60 * 1000);
+      const soon = revisit(p);
+      settle(soon);
+      expect(soon.$scope.readinessResult({ id: "conn:conn-a:health" }).state).toBe("pass");
+      clock.mockReturnValue(now + 6 * 60 * 1000);
+      const later = revisit(p);
+      settle(later);
+      expect(later.$scope.readinessResult({ id: "conn:conn-a:health" }).state).toBe("fail");
+      expect(later.$scope.readiness.provenCount).toBe(0);
+    } finally { clock.mockRestore(); }
+  });
+
+  test("a check that fails after setup was finished shows a banner and leaves the other tabs open", () => {
+    const p = readyPlatform({ defaultFlag: true, recordCount: 1 });
+    const tabs = ["readiness", "settings", "actions"];
+    const first = setup(p, true, tabs);
+    settle(first);
+    expect(first.$scope.gate.on).toBe(true);
+    expect(first.$scope.gate.finished).toBe(false);
+    first.$scope.readinessTick(first.$scope.readiness.items.filter((i) => i.id === "fgt")[0]);
+    settle(first);
+    first.$scope.loadReadiness({ force: true });
+    settle(first);
+    expect(first.$scope.gate.on).toBe(false);
+    expect(first.$scope.gate.finished).toBe(true);
+    p.opts.healthStatus = "Disconnected";
+    window.localStorage.removeItem("pcp.proven." + CID);
+    window.sessionStorage.clear();
+    const later = revisit(p, tabs);
+    settle(later);
+    expect(later.$scope.gateOpenChecks().map((i) => i.id)).toEqual(["conn:conn-a:health"]);
+    expect(later.$scope.gate.on).toBe(false);
+    expect(later.$scope.gate.finished).toBe(true);
+  });
+
+  test("a count of 0 is never drawn as a problem", () => {
+    const ctx = setup(readyPlatform(), true);
+    settle(ctx);
+    const s = ctx.$scope;
+    s.overview.counts = { "A:0": 0, "A:1": 3, "A:2": 0 };
+    expect(s.metricTone("A", 0, { tone: "bad" })).toBe("");
+    expect(s.metricTone("A", 1, { tone: "bad" })).toBe("bad");
+    expect(s.metricTone("A", 2, { tone: "ok" })).toBe("ok");
   });
 
   test("no gate when the Readiness tab is not shown", () => {
@@ -915,6 +974,10 @@ describe("readiness panel", () => {
     const state = JSON.parse(put.body.arguments._readiness_state);
     expect(Object.keys(state)).toEqual(["fgt"]);
     expect(state.fgt.by).toBe("tester");
+    expect(s.readinessResult(item).state).toBe("pass");
+    // Re-check all reads the tick back, not the step as it was when the page loaded.
+    s.loadReadiness({ force: true });
+    settle(ctx);
     expect(s.readinessResult(item).state).toBe("pass");
     // Ticking again clears it.
     s.readinessTick(item);
@@ -1115,6 +1178,22 @@ describe("use cases: the choice, the cascade, and the activation", () => {
     expect(ctx.$scope.wizardPct()).toBeGreaterThanOrEqual(0);
   });
 
+  test("lists the page repeats over stay the same object until they change, so AngularJS does not redraw forever", () => {
+    const ctx = setup(useCasePlatform({ activeA: true }), true, ["readiness", "records"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    const cards = s.useCaseCards();
+    expect(cards.length).toBeGreaterThan(0);
+    expect(s.useCaseCards()).toBe(cards);
+    s.useCaseToggle("C");
+    expect(s.useCaseCards()).not.toBe(cards);
+    s.records.rows = [{ module: "alerts" }];
+    const mods = s.recordModules();
+    expect(s.recordModules()).toBe(mods);
+    s.records.rows = [{ module: "alerts" }, { module: "indicators" }];
+    expect(s.recordModules().length).toBe(2);
+  });
+
   test("use case cards list the playbooks they turn on and open on a click; the bar counts ready checks", () => {
     const ctx = setup(useCasePlatform({ activeA: true }), true, ["readiness"]);
     settle(ctx);
@@ -1205,7 +1284,7 @@ describe("use cases: the choice, the cascade, and the activation", () => {
     // No saved choice yet, so the wizard opens on the use-case step.
     expect(s.wizard.stage).toBe("choose");
     // A's globals check is not ticked yet, so A is still open.
-    expect(s.useCaseStatusText()).toBe("Not ready for any use case yet (B, C not selected). Still open: A");
+    expect(s.useCaseStatusText()).toBe("Not ready yet: Core work. Not turned on: Pull, Feed");
   });
 
   test("turning B on turns A on too; saving writes the choice to the home step and reads it back", () => {

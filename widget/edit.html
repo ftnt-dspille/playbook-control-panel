@@ -98,6 +98,10 @@
       <p class="pcp-help">Every playbook in the ticked collections is shown, so a solution pack with several collections fits on one tile. Settings are read from each playbook's Configuration step.</p>
     </div>
     <div class="pcp-field">
+      <label for="pcp-cfg-title">Title</label>
+      <input type="text" class="pcp-input" id="pcp-cfg-title" data-testid="pcp-cfg-title" data-ng-model="config.panelTitle" placeholder="The collection names" maxlength="80" />
+    </div>
+    <div class="pcp-field">
       <label>Panels to show</label>
       <div class="pcp-check" data-ng-repeat="p in panelOptions">
         <label>

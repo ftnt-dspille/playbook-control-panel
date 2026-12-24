@@ -1595,7 +1595,7 @@
 
   // Items answered by a request after first paint.
   // A pass worth remembering: it cost the box a call, and nothing in this widget changes it.
-  // Manual ticks are already saved, activation follows the operator, settings are read for free.
+  // It is kept for READINESS_TTL_MS. Manual ticks are already saved, activation follows the operator, settings are read for free.
   function isProvable(item) {
     return !!item && item.kind !== "manual" && item.kind !== ACTIVATE && item.kind !== "setting_changed";
   }
@@ -2041,6 +2041,11 @@
       !plan.turnOff.playbooks.length && !plan.turnOff.schedules.length;
   }
 
+  function useCaseLabel(useCases, id) {
+    var u = useCaseById(useCases, id);
+    return (u && u.label) || id;
+  }
+
   // Which use cases are ready, still open, or not selected, and the one-line summary.
   // A chosen use case is ready when every check tagged with it passes.
   function useCaseStatus(useCases, chosen, items, results) {
@@ -2054,11 +2059,13 @@
       });
       (failing ? open : ready).push(u.id);
     });
-    var text = ready.length ? "Ready for: " + ready.join(", ") : "Not ready for any use case yet";
-    if (off.length) text += " (" + off.join(", ") + " not selected)";
-    if (open.length) text += ". Still open: " + open.join(", ");
-    if (!ready.length && !open.length && !off.length) text = "No use cases declared";
-    if (!ready.length && !open.length && off.length) text = "No use case selected (" + off.join(", ") + " not selected)";
+    // Names, not ids: "A" means nothing to someone who has not read the declaration.
+    var names = function (ids) { return ids.map(function (id) { return useCaseLabel(useCases, id); }).join(", "); };
+    var parts = [];
+    if (ready.length) parts.push("Ready: " + names(ready));
+    if (open.length) parts.push("Not ready yet: " + names(open));
+    if (off.length) parts.push("Not turned on: " + names(off));
+    var text = parts.length ? parts.join(". ") : "No use cases declared";
     return { ready: ready, open: open, off: off, text: text };
   }
 
@@ -2485,6 +2492,7 @@
     planIsEmpty: planIsEmpty,
     countsText: countsText,
     useCaseStatus: useCaseStatus,
+    useCaseLabel: useCaseLabel,
     todoFor: todoFor,
     readUseCaseState: readUseCaseState,
     argsWithUseCaseState: argsWithUseCaseState

@@ -38,7 +38,7 @@ function platform({ collections, runs = [], schedules = [], inputs = [], records
     let hit = /^\/api\/3\/workflow_steps\/trg-(.+)$/.exec(p);
     if (hit) { const pb = byUuid[hit[1]]; return json(pb.manual === false
       ? { stepType: { name: 'cybersponse.post_create' }, arguments: {} }
-      : { stepType: { name: 'cybersponse.action', displayName: 'Manual' }, arguments: { title: pb.name, resources: [pb.module || 'alerts'], route: 'x', inputVariables: pb.inputVariables || [] } }); }
+      : { stepType: { name: 'cybersponse.action', displayName: 'Manual' }, arguments: { title: pb.buttonLabel || pb.name, resources: [pb.module || 'alerts'], route: 'x', inputVariables: pb.inputVariables || [] } }); }
     hit = /^\/api\/3\/workflow_steps\/cfg-(.+)$/.exec(p);
     if (hit) { const pb = byUuid[hit[1]]; return json({ uuid: `cfg-${pb.uuid}`, name: 'Configuration', arguments: pb.config || {} }); }
     hit = /^\/api\/3\/workflows\/([^/]+)$/.exec(p);
