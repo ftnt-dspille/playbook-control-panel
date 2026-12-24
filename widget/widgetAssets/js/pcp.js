@@ -1595,7 +1595,7 @@
 
   // Items answered by a request after first paint.
   // A pass worth remembering: it cost the box a call, and nothing in this widget changes it.
-  // Manual ticks are already saved, activation follows the operator, settings are read for free.
+  // It is kept for READINESS_TTL_MS. Manual ticks are already saved, activation follows the operator, settings are read for free.
   function isProvable(item) {
     return !!item && item.kind !== "manual" && item.kind !== ACTIVATE && item.kind !== "setting_changed";
   }

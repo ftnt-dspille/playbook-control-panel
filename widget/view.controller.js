@@ -1329,8 +1329,9 @@
       try { $window.sessionStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage off: checks run again next time */ }
     }
 
-    // Checks that passed are remembered, so the box is not asked again until the operator
-    // presses Re-check all (or Re-check on one row). Kept per collection, across visits.
+    // A check that passed is not asked again for a few minutes (READINESS_TTL_MS), so moving between
+    // dashboards is quick. After that it is read from the box again: an old pass must never stand in
+    // for a connector that has since broken. Re-check asks at once. Kept per collection.
     function provenKey() { return "pcp.proven." + $scope.collection.uuid; }
     function readProven() {
       try { return JSON.parse($window.localStorage.getItem(provenKey())) || {}; } catch (e) { return {}; }
@@ -1383,11 +1384,12 @@
       }
       R.loading = true;
       var failed = {};
-      // Passed checks stay passed until Re-check all; only the rest are read from the box.
+      // Checks that passed in the last few minutes are kept; the rest are read from the box.
       if (o.force && !o.only) writeProven({});
       var proven = o.force ? {} : readProven();
+      var provenNow = Date.now();
       var named = function (it) { return !!(o.only && o.only.indexOf(it.id) >= 0); };
-      R.isProven = function (it) { return pcp.isProvable(it) && !!proven[it.id] && !named(it); };
+      R.isProven = function (it) { return pcp.isProvable(it) && pcp.cacheFresh(proven[it.id], provenNow) && !named(it); };
       var todo = R.items.filter(function (it) { return !R.isProven(it); });
       var wantConnectors = todo.some(function (it) { return !!it.connector; });
       var wantSettings = todo.some(function (it) { return it.kind === "system_setting"; });
@@ -1616,7 +1618,9 @@
     // A collection whose checks are not all ready opens on the setup wizard, with the
     // other tabs hidden. The operator may skip it after a warning; the skip lasts for
     // the browser session, per collection. Every check passing lifts the gate.
-    $scope.gate = { on: false, confirm: false, skipped: false, shown: false };
+    // Once setup has been finished in this browser, a check that fails later shows a banner instead:
+    // an outage must not hide Runs and Inputs from the people working in them.
+    $scope.gate = { on: false, confirm: false, skipped: false, shown: false, finished: false };
     // The widget config holds the collection as an object ({uuid, name}) or a bare uuid.
     function gateKey() {
       var c = $scope.collection;
@@ -1625,12 +1629,20 @@
     function gateSkipped() {
       try { return $window.sessionStorage.getItem(gateKey()) === "1"; } catch (e) { return false; }
     }
+    function finishedKey() { return "pcp.setupFinished." + gateKey().slice("pcp.setupSkipped.".length); }
+    function gateFinished() {
+      try { return $window.localStorage.getItem(finishedKey()) === "1"; } catch (e) { return false; }
+    }
     function gateSetup() {
       var G = $scope.gate;
       var R = $scope.readiness;
       if (!R.items.length || $scope.panels.indexOf("readiness") < 0) { G.on = false; return; }
       var s = pcp.summarizeReadiness(R.items, R.results);
       G.skipped = gateSkipped();
+      if (s.failing === 0 && s.pending === 0) {
+        try { $window.localStorage.setItem(finishedKey(), "1"); } catch (e) { /* storage off: setup opens again if a check fails */ }
+      }
+      G.finished = gateFinished();
       if (G.on && s.failing === 0 && s.pending === 0) { G.on = false; G.confirm = false; return; }
       // Checks that were still pending when the wizard opened may have passed since:
       // until the operator moves, keep the wizard on the first check that is not ready.
@@ -1639,7 +1651,7 @@
         W.index = firstOpenIndex(W.list);
         if (W.list[W.index]) W.seen[W.list[W.index].id] = true;
       }
-      if (G.shown || G.skipped || s.failing === 0) return;
+      if (G.shown || G.skipped || G.finished || s.failing === 0) return;
       G.shown = true;
       G.on = true;
       $scope.setActive("readiness");
@@ -1847,6 +1859,10 @@
           var got = pcp.readReadinessState(back.arguments)[it.id];
           if (!!got !== on) { R.notes[it.id] = "The box did not keep the tick."; return; }
           if (on) R.state[it.id] = got; else delete R.state[it.id];
+          // The loaded step keeps the new arguments too: the next re-check reads the ticks from it.
+          $scope.playbooks.forEach(function (pb) {
+            (pb.steps || []).forEach(function (st) { if (st.uuid === it.home.stepUuid) st.arguments = back.arguments; });
+          });
           if (R.ctx) R.ctx.state = R.state;
           R.results[it.id] = pcp.evaluateCheap(it, R.ctx || { state: R.state });
         });

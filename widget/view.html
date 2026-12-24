@@ -534,6 +534,12 @@
     <button type="button" class="pcp-btn" data-ng-click="gateResume()" data-testid="pcp-gate-resume">Open setup</button>
   </div>
 
+  <div class="pcp-banner pcp-gate-warn" role="status" data-ng-if="!gate.on && !gate.skipped && gate.finished && !wizard.open && gateOpenChecks().length" data-testid="pcp-gate-broken">
+    <i class="pcp-ic pcp-ic-alert" aria-hidden="true"></i>
+    <span>Setup was finished, but {{ gateOpenChecks().length }} check(s) are not ready now, so some playbooks may fail.</span>
+    <button type="button" class="pcp-btn" data-ng-click="setActive('readiness')" data-testid="pcp-gate-broken-open">See the checks</button>
+  </div>
+
   <div class="pcp-tabs" role="tablist" data-testid="pcp-tabs" data-ng-if="!gate.on">
     <button type="button" role="tab" class="pcp-tab" data-ng-repeat="p in panels" data-ng-if="panelShown(p)" data-ng-class="{active: isPanel(p)}"
             data-ng-click="setActive(p)" data-ng-attr-aria-selected="{{ isPanel(p) ? 'true' : 'false' }}" data-testid="pcp-tab-{{ p }}">{{ tabLabel(p) }}<span class="pcp-tab-badge" data-ng-if="tabBadge(p)" data-ng-attr-title="{{ tabBadgeTitle() }}" data-testid="pcp-tab-badge-{{ p }}">{{ tabBadge(p) }}</span></button>
@@ -787,7 +793,7 @@
       <div class="pcp-rd-top">
         <span class="pcp-small" data-testid="pcp-readiness-stamp">
           <span data-ng-if="readiness.loading">Checking the box...</span>
-          <span data-ng-if="!readiness.loading && (readiness.cheapAt || readiness.slowAt)" title="{{ readinessAgoTitle() }}">Checked {{ readinessAgo() }}<span data-ng-if="readiness.provenCount" data-testid="pcp-proven-count"> · {{ readiness.provenCount }} already proven, not asked again</span></span>
+          <span data-ng-if="!readiness.loading && (readiness.cheapAt || readiness.slowAt)" title="{{ readinessAgoTitle() }}">Checked {{ readinessAgo() }}<span data-ng-if="readiness.provenCount" data-testid="pcp-proven-count"> · {{ readiness.provenCount }} passed in the last 5 minutes, not asked again</span></span>
           <span data-ng-if="readiness.slowBusy"> · running live checks</span>
         </span>
         <div class="pcp-header-actions">

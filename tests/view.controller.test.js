@@ -584,18 +584,25 @@ function readinessPlatform(opts) {
     ["POST", "/api/query/system_queries", () => ({ "hydra:totalItems": o.recordCount })],
     ["POST", "/api/triggers/1/notrigger/" + PB_A, () => ({ status: "ok" })]
   ];
-  return { extraRoutes, conn };
+  return { extraRoutes, conn, opts: o };
 }
 
 function readyPlatform(opts) {
   const r = readinessPlatform(opts);
   const decl = JSON.stringify(READY_CTRL_DECL);
   // Alpha (manual, the one with the setup run) declares the readiness; Beta is on-create.
-  return Object.assign(makePlatform({ stepArgsA: { sase_group: "G1", threshold: "5", _readiness: decl, _readiness_state: "{}" }, extraRoutes: r.extraRoutes }), { conn: r.conn });
+  return Object.assign(makePlatform({ stepArgsA: { sase_group: "G1", threshold: "5", _readiness: decl, _readiness_state: "{}" }, extraRoutes: r.extraRoutes }), { conn: r.conn, opts: r.opts });
 }
 
 function countCalls(p, method, prefix) {
   return p.calls.filter((c) => c.method === method && c.url.split("?")[0].indexOf(prefix) === 0).length;
+}
+
+// A later visit to the page: a new injector, the same browser storage and box.
+function revisit(platform, panels) {
+  angular.mock.module.$$cleanup();
+  angular.mock.module.$$beforeEach.call({});
+  return setup(platform, true, panels);
 }
 
 describe("readiness panel", () => {
@@ -651,7 +658,7 @@ describe("readiness panel", () => {
     expect(ctx.$scope.viewClasses()).not.toContain("pcp-booting");
   });
 
-  test("a passed check is not asked again until Re-check all", () => {
+  test("a check that just passed is not asked again until Re-check all", () => {
     const p = readyPlatform({ defaultFlag: true, recordCount: 1 });
     const ctx = setup(p, true);
     settle(ctx);
@@ -743,6 +750,48 @@ describe("readiness panel", () => {
     settle(ctx);
     window.pcp.evaluateCheap = orig;
     expect(s.wizard.index).toBe(from + 1);
+  });
+
+  test("a pass older than five minutes is read from the box again, so a connector that broke stops showing Ready", () => {
+    const p = readyPlatform({ defaultFlag: true, recordCount: 1 });
+    const now = Date.now();
+    const clock = jest.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      settle(setup(p, true));
+      p.opts.healthStatus = "Disconnected";
+      clock.mockReturnValue(now + 4 * 60 * 1000);
+      const soon = revisit(p);
+      settle(soon);
+      expect(soon.$scope.readinessResult({ id: "conn:conn-a:health" }).state).toBe("pass");
+      clock.mockReturnValue(now + 6 * 60 * 1000);
+      const later = revisit(p);
+      settle(later);
+      expect(later.$scope.readinessResult({ id: "conn:conn-a:health" }).state).toBe("fail");
+      expect(later.$scope.readiness.provenCount).toBe(0);
+    } finally { clock.mockRestore(); }
+  });
+
+  test("a check that fails after setup was finished shows a banner and leaves the other tabs open", () => {
+    const p = readyPlatform({ defaultFlag: true, recordCount: 1 });
+    const tabs = ["readiness", "settings", "actions"];
+    const first = setup(p, true, tabs);
+    settle(first);
+    expect(first.$scope.gate.on).toBe(true);
+    expect(first.$scope.gate.finished).toBe(false);
+    first.$scope.readinessTick(first.$scope.readiness.items.filter((i) => i.id === "fgt")[0]);
+    settle(first);
+    first.$scope.loadReadiness({ force: true });
+    settle(first);
+    expect(first.$scope.gate.on).toBe(false);
+    expect(first.$scope.gate.finished).toBe(true);
+    p.opts.healthStatus = "Disconnected";
+    window.localStorage.removeItem("pcp.proven." + CID);
+    window.sessionStorage.clear();
+    const later = revisit(p, tabs);
+    settle(later);
+    expect(later.$scope.gateOpenChecks().map((i) => i.id)).toEqual(["conn:conn-a:health"]);
+    expect(later.$scope.gate.on).toBe(false);
+    expect(later.$scope.gate.finished).toBe(true);
   });
 
   test("no gate when the Readiness tab is not shown", () => {
@@ -915,6 +964,10 @@ describe("readiness panel", () => {
     const state = JSON.parse(put.body.arguments._readiness_state);
     expect(Object.keys(state)).toEqual(["fgt"]);
     expect(state.fgt.by).toBe("tester");
+    expect(s.readinessResult(item).state).toBe("pass");
+    // Re-check all reads the tick back, not the step as it was when the page loaded.
+    s.loadReadiness({ force: true });
+    settle(ctx);
     expect(s.readinessResult(item).state).toBe("pass");
     // Ticking again clears it.
     s.readinessTick(item);
