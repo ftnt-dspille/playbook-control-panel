@@ -4,17 +4,79 @@ A dashboard widget that turns a playbook collection into an operator page, so pe
 run a use case without opening the playbook designer. Point it at a collection; it builds the page
 from the playbooks themselves.
 
-## Panels
+## What it does
 
-| Panel | What it does |
+**Set up a pack.** A wizard asks which use cases to switch on, turns on their playbooks and schedules, then walks through
+everything they need, one check per screen, with a fix button or a link on each.
+
+**Keep it healthy.** The same checks stay on a tab, and are read from the box again when the page opens.
+
+**Run it.** Start playbooks from forms, answer approvals, follow runs and act on the records they touched.
+
+![Overview](docs/images/station/04-overview.png)
+
+## Tabs
+
+| Tab | What people do there |
 |---|---|
-| **Readiness** | What must be true before the collection works, from the `_readiness` declaration each playbook's `Configuration` step carries. Connectors (a configuration exists, one is the default, the healthcheck passes), system settings, record checks, settings values and manual confirmations, with one-click fixes where the widget can make the change safely (set a connector's default, run a declared setup playbook). A setup wizard walks the same checks one per screen and ends at Ready. Checks that call the box run after first paint and are cached for five minutes. |
-| **Settings** | Reads each playbook's `Configuration` step and shows its values as a form. Saving writes only that step's values and reads them back; a setting shared by several playbooks is one field that updates all of them. |
-| **Actions** | Buttons for the collection's manual-trigger playbooks, with their start forms. |
-| **Runs** | Run history from FortiSOAR's execution log: status, trigger, duration, failed step and error. Filter, drill into a run's steps, see child runs under their parent, open the native log. |
-| **Records** | The records each run worked on (input, created, updated), per run or across the playbook, with bulk field update and a per-row result. |
-| **Inputs** | Pending manual inputs and approvals for the collection's runs, including unassigned, record-linked (emailed) ones. Answer one or many at once. |
+| **Use case health** | See every check and its state, re-check one or all, reopen the setup wizard, change the use cases. |
+| **Overview** | Runs, success rate, failures, typical duration and waiting approvals for 7 or 14 days, run outcomes by day, what needs attention, schedules and an activity heatmap. A pack can add its own counts, buttons and next steps per use case. |
+| **Settings** | Change the values of each playbook's `Configuration` step in a form. Saving asks first, writes only those values and reads them back. A setting shared by several playbooks is one field. |
+| **Actions** | Start the collection's active manual playbooks, with their start forms. |
+| **Runs** | Status, trigger, duration, failed step and error of each run. Filter, open a run's steps and child runs, open the native log. |
+| **Affected records** | The records each run worked on. Update a field on many, or run a playbook on many, with a result per row. Needs the playbook's debug option. |
+| **Inputs** | Waiting manual inputs and approvals, including unassigned ones sent by email. Answer one or several together. |
 | **History** | Who changed which setting, when, from what to what (FortiSOAR audit log). |
+
+While they are open, Inputs refreshes every 10 seconds, Runs every 20 and Overview every 60.
+
+## Health checks
+
+Four kinds are made for you, the rest are declared by the pack ([fields and examples](docs/reference.md#checks)).
+
+| Check | Passes when | What the widget offers when it fails |
+|---|---|---|
+| Connector has a configuration (automatic) | the connector is installed and has at least one | a link to the connector |
+| Connector has a default (automatic) | exactly one configuration is the default, or the playbooks name theirs | **Set as default** |
+| Connector healthcheck (automatic) | the connector reaches its service | a link to the connector |
+| Use case is on (automatic) | all its playbooks and schedules are on | switching them on, with the plan shown first |
+| `system_setting` | a system setting has the expected value | a link to the settings page |
+| `record_exists` | enough records match | the declared fix |
+| `setting_changed` | a playbook setting is no longer the example value | a jump to the field |
+| `global_variable` | a global variable is set, or starts with a status such as `READY` | a field to type the value in, or the declared fix |
+| `role_permission` | a role has the listed rights on a module | the declared fix |
+| `connector_action` | a connector operation succeeds, or is refused when that is expected | the declared fix |
+| `manual` | a person confirms it; name and time are saved | **I did it** |
+
+A declared fix is a link or a setup playbook to run. A pass is trusted for five minutes in the same browser and then read
+again; **Re-check** asks at once. The checks cover what the pack needs. They do not watch FortiSOAR itself (disk, services,
+licence, queues).
+
+The widget never creates credentials or connector configurations. It refuses to change a connector's default when a
+secret came back masked.
+
+## Setup wizard
+
+1. It opens by itself while a check is failing, and hides the other tabs until setup is done. **Skip setup** warns, then
+   opens them for that browser session.
+2. **What do you want to set up?** A card and a switch per use case. Turning one on turns on what it requires.
+3. **The plan**: how many playbooks and schedules go on or off. After **Turn these on**, every change is read back.
+4. **One check per screen**, grouped by product, each with its fix. Any check can be skipped for now.
+5. **Summary**: what is on, what is off, and what the connector administrator, box administrator, playbook editor and
+   operator each still have to do.
+
+Once setup has been finished in a browser, a check that fails later shows a banner and leaves the other tabs open.
+A pack with no use cases goes straight to the checks and ends at **Ready**, which offers to run a manual playbook with the
+word "test" in its name.
+
+## Give your own pack a panel
+
+1. Point the widget at one or more playbook collections. Actions, Runs, Inputs and History need nothing else.
+2. Declare what the pack needs in a [`_readiness` declaration](docs/reference.md), starting from
+   [examples/starter.readiness.json](examples/starter.readiness.json).
+3. Follow the [tutorial](docs/tutorial-space-station.md), which tours a sample pack with pictures.
+
+Working with an AI agent? Give it [skills/playbook-control-panel/SKILL.md](skills/playbook-control-panel/SKILL.md).
 
 ## Typed settings
 
@@ -27,45 +89,10 @@ settings are shown read-only. Keys starting with `_` are never shown or written.
 When a playbook is also kept as YAML, `fsrpb push` refuses to overwrite values changed from this
 page and `fsrpb pull-settings` brings them back into the YAML.
 
-## Readiness
-
-A collection says what it needs in its fsrpb YAML (`readiness:` block). The widget never creates
-credentials or connector configurations. It can mark an existing configuration the default (the record is
-read, only its default flag changes, and it is refused if a secret came back masked), and it can run a
-declared setup playbook. Manual confirmations are stored in the `_readiness_state` variable of the
-`Configuration` step, with who and when.
-
-## Use cases
-
-A pack that holds several use cases declares them in the `_readiness` block of its home Configuration step
-(`useCases`). The setup wizard then opens on **What do you want to set up?**: a card per use case, a switch each, and
-the `requires` links enforced (turning B on turns its requirement A on; turning A off takes B off).
-
-- `useCases: [{id, label, summary, default: "on"|"off", requires: [ids], playbooks: [name | "collection:<name>"], schedules: [task name]}]`
-- A connector or check carries `useCase: "<id>"` (or a list). It is shown, counted and gates "ready" only when one of its
-  use cases is chosen. An item with no tag is part of every set-up. Without `useCases` nothing changes.
-- The choice is saved as `_use_cases_state` on the home Configuration step, with who and when.
-- Turning a use case on switches its playbooks and schedules on, and turning one off switches them off (a playbook
-  another chosen use case needs stays on). The plan is shown first ("Will turn on 14 playbooks and 1 schedule"), and
-  every change is read back. Playbooks go through `PUT /api/3/workflows/<uuid>` with `isActive`; schedules through a
-  full-record `PUT` on `/api/wf/api/scheduled/<id>/` with `enabled`. The widget needs playbook update permission for both.
-- The summary lists what is on, what is off, and what each person must do now.
-
-A worked declaration for the ServiceNow NOC pack is in `examples/noc-policy-request.readiness.json`.
-
-## Tutorial
-
-[Space Station sample pack](docs/tutorial-space-station.md): a tour of every panel with pictures, then how to give your own
-solution pack and playbooks the same control panel.
-
-## Reference
-
-[Setting up a pack](docs/reference.md): tile settings, the `_readiness` declaration (use cases, check kinds, overview
-blocks) and what a playbook must carry for each panel.
-
 ## Permissions
 
-Saving settings needs permission to update playbooks. Bulk record updates and input answers run
+Saving settings, confirming a check, typing a global variable and switching use cases need permission to update playbooks.
+Setting a connector's default needs permission to update connectors. Bulk record updates and input answers run
 as the signed-in user and follow their role.
 
 ## Development

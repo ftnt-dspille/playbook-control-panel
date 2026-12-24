@@ -1,0 +1,64 @@
+{
+  "v": 1,
+  "useCases": [
+    {
+      "id": "A",
+      "label": "Name the outcome, not the playbook",
+      "summary": "One sentence a person outside your team understands.",
+      "default": "on",
+      "playbooks": [
+        "collection:My Collection"
+      ],
+      "schedules": [],
+      "overview": {
+        "metrics": [
+          {
+            "label": "Open alerts",
+            "module": "alerts",
+            "filters": [
+              {
+                "field": "status.itemValue",
+                "operator": "eq",
+                "value": "Open"
+              }
+            ]
+          }
+        ],
+        "steps": [
+          {
+            "title": "Try it",
+            "text": "Start the first playbook.",
+            "tab": "actions"
+          },
+          {
+            "title": "Check the result",
+            "text": "The run and its records are listed here.",
+            "tab": "runs"
+          }
+        ]
+      }
+    }
+  ],
+  "connectors": [],
+  "checks": [
+    {
+      "id": "can-work-alerts",
+      "kind": "role_permission",
+      "role": "Full App Permissions",
+      "module": "alerts",
+      "grants": [
+        "read",
+        "update"
+      ],
+      "label": "The role can read and update alerts",
+      "help": "Tick them under Roles.",
+      "useCase": "A"
+    },
+    {
+      "id": "reviewed",
+      "kind": "manual",
+      "label": "The team knows who answers approvals",
+      "useCase": "A"
+    }
+  ]
+}

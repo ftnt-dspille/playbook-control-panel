@@ -19,7 +19,9 @@ merged by id (the first one wins); the use cases come from the first playbook th
 ## 2. Tile settings (dashboard editor)
 
 - **Playbook collection(s):** one tile can cover several collections; Actions cards and heatmap rows carry a collection tag.
-- **Panels to show:** Readiness, Overview, Settings, Actions, Runs, Affected records, Manual inputs, History.
+- **Panels to show:** Use case health, Settings, Actions, Runs, Records, Manual inputs, History.
+- **Overview** is not in that list. It appears when a chosen use case declares an `overview`, or when Overview charts are
+  saved in the tile.
 - **Overview charts:** key numbers with trends, run outcomes by day, needs attention, recent runs, setup progress,
   schedules, playbook activity heatmap.
 - **Tab style:** pills, underline or side rail. **Setup wizard style:** steps on top, steps on the side, progress bar.
@@ -67,15 +69,18 @@ Every check has `id`, `kind`, `label`, and optionally `help`, `after` (another c
 | `kind` | Passes when | Kind fields |
 |---|---|---|
 | `system_setting` | a System Configuration value equals what you expect | `setting`, `path`, `equals` |
-| `record_exists` | at least `min` records match | `module`, `where` (a filter), `min` (default 1) |
+| `record_exists` | at least `min` records match | `module`, `where` (`{field: value}`, exact match on every field), `min` (default 1) |
 | `setting_changed` | a playbook setting no longer holds its placeholder value | `setting`, `not` (list of values that count as unchanged) |
 | `global_variable` | a global variable is set and not one of the placeholders. With `starts`, it passes when the value begins with that text: use it for a status a setup playbook writes, together with a `fix` that runs the playbook | `name`, `not`, `starts` |
 | `role_permission` | a role holds the grants on a module | `role`, `module`, `grants` (any of create, read, update, delete, execute; default all) |
 | `connector_action` | a connector operation succeeds (or errors, with `expect: "error"`) | `connector`, `operation`, `params`, `expect` |
 | `manual` | a person ticks it (stored with name and time) | none |
 
-Checks that call the box run after the first paint, and a pass is cached for five minutes. A pass on `manual`,
-`setting_changed` and the activation items is not re-asked.
+Healthchecks and connector actions run after the first paint. A pass is trusted for five minutes in the same browser,
+then read from the box again. `manual`, `setting_changed` and the use case switches are read every time.
+
+A check with an unknown `kind` or no `id` is dropped without a message, and JSON that does not parse shows as no checks.
+Use the compiler's `readiness:` block, which names each mistake, or compare the number of checks shown with your list.
 
 `fix` is `"link"`, `{"url": "/some/path"}` or `{"run": "<setup playbook name>"}`. The widget can also set a
 connector's default. It does not create credentials or connector configurations.
@@ -113,7 +118,24 @@ The charts (outcomes, attention, feed, heatmap) need no declaration. They come f
 | Manual inputs | A `manual_input` or approval step. Field kinds: text types, select, picklist, multiselect, lookup, checkbox, integer, IP, datetime, email and more; `required`; `visible_when` for conditional fields |
 | History | Nothing (FortiSOAR audit log) |
 
-## 6. Gotchas
+## 6. The tile's saved settings
+
+An agent or script that places the tile writes these keys. Only `collections` is needed.
+
+```json
+{"collections": [{"uuid": "<collection uuid>", "name": "My Collection"}],
+ "panels": ["readiness", "settings", "actions", "runs", "records", "inputs", "history"],
+ "dashboardBlocks": ["kpis", "outcomes", "attention", "feed", "ring", "schedules", "heatmap"],
+ "tabStyle": "pills", "wizardStyle": "top", "layoutPicker": false,
+ "panelStyles": {"actions": "grid", "runs": "table"}}
+```
+
+- `tabStyle`: `pills`, `underline`, `rail`. `wizardStyle`: `top`, `side`, `bar`.
+- `panelStyles`: `overview` takes `tiles`, `cards`, `compact`; `actions` takes `grid`, `list`, `compact`; `inputs` takes
+  `cards`, `compact`; the others take `table`, `compact`, `cards`.
+- Leave `dashboardBlocks` out and Overview stays hidden unless a use case declares an `overview`.
+
+## 7. Gotchas
 
 - Republishing a collection overwrites `_readiness` on its home playbook. Keep the JSON in your repo and write it
   again after each publish, then read it back.

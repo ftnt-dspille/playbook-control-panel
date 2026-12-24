@@ -1,0 +1,42 @@
+---
+name: playbook-control-panel
+description: Give a FortiSOAR playbook collection or solution pack a polished operator page with the Playbook Control Panel widget - a setup wizard, health checks, an Overview, start forms, runs and approvals. Use when asked to make a pack or collection look good, easy to set up or easy to run, to add a setup wizard or health checks, or when a Playbook Control Panel tile is empty or shows "No readiness checks are declared".
+---
+
+# Playbook Control Panel
+
+The widget builds the page from the playbooks. Your work is the playbooks' own wording and one JSON declaration.
+Fields and values: `docs/reference.md` in the widget repository (github.com/ftnt-dspille/playbook-control-panel).
+
+## Steps
+
+1. **Tidy the playbooks.** The page shows them as they are, so for every active manual playbook:
+   - a name that reads as an action, with no numbering or "v2"
+   - a one-sentence description
+   - labels, help and defaults on the start inputs
+   - debug on, if its records should show under Affected records
+   - playbooks nobody should start by hand: not active, or not on a manual trigger, because every active manual one gets a card
+2. **Write the declaration.** Start from `examples/starter.readiness.json`.
+   - One use case per outcome a person would choose, two to five in all. `label` is the outcome, `summary` one sentence.
+   - Give every use case an `overview`: two to five counts and two or three next steps that open a tab.
+   - Use tone `warn` or `bad` only for counts that should be zero. The colour shows even when the count is 0.
+   - Use one-letter ids (`A`, `B`): the card shows the id in a small round badge, so a word does not fit.
+   - Tag checks and connectors with `useCase`, so people are asked only for what they chose.
+3. **Pick the cheapest check that proves the point.** Connector checks are automatic for each listed connector. Use
+   `manual` only for what cannot be read. Give each check a `help` that says where to click, and a `fix` where one exists.
+4. **Put it on the box.** With fsrpb, use the `readiness:` block: it names mistakes and survives a republish. If your
+   version rejects `useCases`, write the JSON as the `_readiness` variable on one `Configuration` step after every
+   publish, and read it back.
+5. **Place the tile.** Give it a full-width row at the top of its own dashboard. `widget_config_fields` reports no required
+   settings, but a tile without `collections` is empty. Set `collections`, `panels` and `dashboardBlocks` as in the
+   reference, section 6.
+6. **Check it as a first-time user.** Open the dashboard in a fresh browser profile.
+   - The number of checks equals your list. A misspelled `kind` disappears without a message.
+   - Walk the wizard to the Summary, run one action, and open every tab.
+   - Make one check fail on purpose and confirm that it says what to do.
+
+## Do not
+
+- Do not invent connector configurations or credentials. The widget links to the page where a person adds them.
+- Do not turn use cases, playbooks or schedules on for someone on a shared box without their yes.
+- Do not call it done from the saved tile. Look at the rendered page.
