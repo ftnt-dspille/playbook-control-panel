@@ -461,7 +461,8 @@
       $scope.actions.rows = scoped().filter(function (p) { return p.active && p.kind === "manual"; }).map(function (p) {
         var fields = pcp.actionFieldSpecs((p.triggerArgs && p.triggerArgs.inputVariables) || []);
         fields.forEach(function (f) { f.value = pcp.actionDefault(f); });
-        var row = { uuid: p.uuid, name: p.name, description: p.description || "", open: false, module: (p.triggerArgs && p.triggerArgs.resources && p.triggerArgs.resources[0]) || null, fields: fields, errors: {} };
+        var title = String((p.triggerArgs && p.triggerArgs.title) || "").trim();
+        var row = { uuid: p.uuid, name: p.name, label: title || p.name, description: p.description || "", open: false, form: false, module: (p.triggerArgs && p.triggerArgs.resources && p.triggerArgs.resources[0]) || null, fields: fields, errors: {} };
         row.errors = pcp.actionErrors(fields, actionValues(row));
         fillPicklists(fields);
         return row;
@@ -470,6 +471,18 @@
     // Actions card: expandable description and links into the designer.
     $scope.actionLong = function (a) { return !!a.description && (a.description.length > 110 || a.description.indexOf("\n") >= 0); };
     $scope.actionToggle = function (a) { a.open = !a.open; };
+    $scope.actionModule = function (a) { return pcp.moduleLabel(a.module); };
+    // The start form stays closed until someone wants to run the playbook, so the cards line up.
+    $scope.actionForm = function (a, open) { a.form = open; };
+    // A field nobody has filled in yet is not an error: the line by Run says what is missing.
+    $scope.actionFieldError = function (a, f) {
+      var empty = f.value === undefined || f.value === null || f.value === "";
+      return empty ? "" : ((a.errors || {})[f.name] || "");
+    };
+    $scope.actionMissing = function (a) {
+      var n = (a.fields || []).filter(function (f) { return a.errors[f.name] && !$scope.actionFieldError(a, f); }).length;
+      return n ? "Fill in " + n + " required " + (n === 1 ? "field" : "fields") + " to run." : "";
+    };
     $scope.actionRequired = function (a) { return (a.fields || []).filter(function (f) { return f.required; }).length; };
     function goTo(path) {
       var loc = $injector.has("$location") ? $injector.get("$location") : null;
@@ -655,6 +668,11 @@
     $scope.overviewCards = function () {
       var R = $scope.readiness;
       return pcp.overviewCards(R.resolved || R.useCases, R.chosen);
+    };
+    // A count of 0 "on hold" is good news: warn and bad colour only a count above zero.
+    $scope.metricTone = function (ucId, i, m) {
+      var c = $scope.overview.counts[$scope.metricKey(ucId, i)];
+      return m.tone === "ok" || c > 0 ? m.tone : "";
     };
     $scope.metricKey = function (ucId, i) { return ucId + ":" + i; };
     $scope.metricText = function (ucId, i) {
@@ -1786,6 +1804,7 @@
       var row = $scope.actions.rows.filter(function (r) { return r.name === it.fix.playbook; })[0];
       if (!row) { R.notes[it.id] = "No active manual playbook named " + it.fix.playbook + " in this collection."; return $q.when(); }
       if (Object.keys(pcp.actionErrors(row.fields, actionValues(row))).length) {
+        row.form = true;
         $scope.setActive("actions");
         R.notes[it.id] = "Fill in the start form on Actions, then Re-check.";
         return $q.when();
@@ -1910,8 +1929,10 @@
     };
     $scope.useCaseCardStatus = function (c) {
       if (!c.on) return "Off";
-      return $scope.useCaseStatus().ready.indexOf(c.id) >= 0 ? "Ready" : "Still open";
+      return $scope.useCaseStatus().ready.indexOf(c.id) >= 0 ? "Ready" : "Not ready";
     };
+    $scope.useCaseLabel = function (id) { return pcp.useCaseLabel($scope.readiness.useCases, id); };
+    $scope.useCaseNames = function (ids) { return (ids || []).map($scope.useCaseLabel).join(", "); };
     $scope.useCaseStatusText = function () { return $scope.readiness.useCases.length ? $scope.useCaseStatus().text : ""; };
     // The cards: what each use case is, and what it needs, in plain words.
     $scope.useCaseCards = function () {
@@ -2251,7 +2272,7 @@
     $scope.runTestAction = function () {
       var row = $scope.readinessTestAction();
       if (!row) return $q.when();
-      if (Object.keys(pcp.actionErrors(row.fields, actionValues(row))).length) { $scope.setActive("actions"); return $q.when(); }
+      if (Object.keys(pcp.actionErrors(row.fields, actionValues(row))).length) { row.form = true; $scope.setActive("actions"); return $q.when(); }
       return $scope.runAction(row);
     };
 

@@ -47,6 +47,7 @@
     var styles = {};
     $scope.viewOptions.forEach(function (v) { styles[v.id] = (cfg.panelStyles && cfg.panelStyles[v.id]) || v.views[0].id; });
     $scope.config = {
+      panelTitle: typeof cfg.panelTitle === "string" ? cfg.panelTitle : "",
       panelStyles: styles,
       tabStyle: cfg.tabStyle || "pills",
       wizardStyle: cfg.wizardStyle || "top",
@@ -86,6 +87,7 @@
       if (!$scope.canSave()) return;
       var panels = ALL_PANELS.map(function (p) { return p.id; }).filter(function (id) { return $scope.isOn(id); });
       $uibModalInstance.close(angular.extend({}, config, { collections: $scope.config.collections.slice(), collection: $scope.config.collections[0], panels: panels,
+        panelTitle: String($scope.config.panelTitle || "").trim(),
         tabStyle: $scope.config.tabStyle, panelStyles: $scope.config.panelStyles, wizardStyle: $scope.config.wizardStyle, layoutPicker: $scope.config.layoutPicker,
         dashboardBlocks: DASH_BLOCKS.map(function (b) { return b.id; }).filter(function (id) { return $scope.config.dashboardBlocks.indexOf(id) >= 0; }) }));
     };

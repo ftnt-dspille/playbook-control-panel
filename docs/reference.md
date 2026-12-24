@@ -18,6 +18,7 @@ merged by id (the first one wins); the use cases come from the first playbook th
 
 ## 2. Tile settings (dashboard editor)
 
+- **Title:** the heading on the page. Left empty, it is the collection name, or the names joined with a plus sign.
 - **Playbook collection(s):** one tile can cover several collections; Actions cards and heatmap rows carry a collection tag.
 - **Panels to show:** Use case health, Settings, Actions, Runs, Records, Manual inputs, History.
 - **Overview** is not in that list. It appears when a chosen use case declares an `overview`, or when Overview charts are
@@ -99,7 +100,8 @@ Each use case may carry an `overview`, shown when that use case is chosen:
 }
 ```
 
-- A **metric** is a record count. `tone` is `ok`, `warn` or `bad` and colours the number. A picklist field is filtered
+- A **metric** is a record count. `tone` is `ok`, `warn` or `bad` and colours the number;
+  a `warn` or `bad` count of 0 stays plain. A picklist field is filtered
   as `<field>.itemValue`.
 - **actions** are quick-run buttons for named playbooks.
 - **steps** are a short "try this" list; `tab` is one of readiness, overview, settings, actions, runs, records, inputs,
@@ -123,7 +125,8 @@ The charts (outcomes, attention, feed, heatmap) need no declaration. They come f
 An agent or script that places the tile writes these keys. Only `collections` is needed.
 
 ```json
-{"collections": [{"uuid": "<collection uuid>", "name": "My Collection"}],
+{"panelTitle": "My Pack",
+ "collections": [{"uuid": "<collection uuid>", "name": "My Collection"}],
  "panels": ["readiness", "settings", "actions", "runs", "records", "inputs", "history"],
  "dashboardBlocks": ["kpis", "outcomes", "attention", "feed", "ring", "schedules", "heatmap"],
  "tabStyle": "pills", "wizardStyle": "top", "layoutPicker": false,
@@ -133,10 +136,13 @@ An agent or script that places the tile writes these keys. Only `collections` is
 - `tabStyle`: `pills`, `underline`, `rail`. `wizardStyle`: `top`, `side`, `bar`.
 - `panelStyles`: `overview` takes `tiles`, `cards`, `compact`; `actions` takes `grid`, `list`, `compact`; `inputs` takes
   `cards`, `compact`; the others take `table`, `compact`, `cards`.
+- `panelTitle` is the heading. Leave it out to show the collection name.
 - Leave `dashboardBlocks` out and Overview stays hidden unless a use case declares an `overview`.
 
 ## 7. Gotchas
 
+- Uploading a solution pack in Content Hub leaves out a widget bundled inside it. Tell people to install this widget first.
+- An Actions card is headed by the start button's label. The playbook name is in its tooltip and under More details.
 - Republishing a collection overwrites `_readiness` on its home playbook. Keep the JSON in your repo and write it
   again after each publish, then read it back.
 - When writing the steps list back, send the whole list; a partial list fails with a foreign key error.

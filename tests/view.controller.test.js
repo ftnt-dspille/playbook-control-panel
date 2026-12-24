@@ -794,6 +794,16 @@ describe("readiness panel", () => {
     expect(later.$scope.gate.finished).toBe(true);
   });
 
+  test("a count of 0 is never drawn as a problem", () => {
+    const ctx = setup(readyPlatform(), true);
+    settle(ctx);
+    const s = ctx.$scope;
+    s.overview.counts = { "A:0": 0, "A:1": 3, "A:2": 0 };
+    expect(s.metricTone("A", 0, { tone: "bad" })).toBe("");
+    expect(s.metricTone("A", 1, { tone: "bad" })).toBe("bad");
+    expect(s.metricTone("A", 2, { tone: "ok" })).toBe("ok");
+  });
+
   test("no gate when the Readiness tab is not shown", () => {
     const ctx = setup(readyPlatform({ defaultFlag: true, recordCount: 1 }), true);
     settle(ctx);
@@ -1258,7 +1268,7 @@ describe("use cases: the choice, the cascade, and the activation", () => {
     // No saved choice yet, so the wizard opens on the use-case step.
     expect(s.wizard.stage).toBe("choose");
     // A's globals check is not ticked yet, so A is still open.
-    expect(s.useCaseStatusText()).toBe("Not ready for any use case yet (B, C not selected). Still open: A");
+    expect(s.useCaseStatusText()).toBe("Not ready yet: Core work. Not turned on: Pull, Feed");
   });
 
   test("turning B on turns A on too; saving writes the choice to the home step and reads it back", () => {
