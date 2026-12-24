@@ -87,12 +87,22 @@
         return f.module === "all" || r.module === f.module;
       });
     };
-    $scope.recordModules = function () {
+    // The page asks for these lists on every digest. Handing back a new array of new objects each time makes
+    // AngularJS redraw until it gives up (infdig), so the last list is kept until its content changes.
+    function steady(build) {
+      var key, last;
+      return function () {
+        var next = build(), k = angular.toJson(next);
+        if (k !== key) { key = k; last = next; }
+        return last;
+      };
+    }
+    $scope.recordModules = steady(function () {
       var seen = {};
       $scope.records.rows.forEach(function (r) { if (r.module !== "comments" || $scope.records.filter.showComments) seen[r.module] = pcp.moduleLabel(r.module); });
       return Object.keys(seen).map(function (m) { return { value: m, label: seen[m] }; })
         .sort(function (a, b) { return a.label < b.label ? -1 : 1; });
-    };
+    });
     $scope.inputs = { rows: [], selected: {}, options: [], optionStep: null, values: {}, fields: [], busy: false, result: null, scope: "" };
     $scope.history = { entries: [], busy: false, error: null };
 
@@ -1935,14 +1945,14 @@
     $scope.useCaseNames = function (ids) { return (ids || []).map($scope.useCaseLabel).join(", "); };
     $scope.useCaseStatusText = function () { return $scope.readiness.useCases.length ? $scope.useCaseStatus().text : ""; };
     // The cards: what each use case is, and what it needs, in plain words.
-    $scope.useCaseCards = function () {
+    $scope.useCaseCards = steady(function () {
       var R = $scope.readiness;
       return (R.useCases || []).map(function (u) {
         var res = (R.resolved || []).filter(function (x) { return x.id === u.id; })[0] || u;
         return { id: u.id, label: u.label, summary: u.summary, on: !!R.chosen[u.id], needs: useCaseNeeds(u),
           requires: u.requires, defaultOn: u.defaultOn, playbooks: res.playbooks || [], schedules: res.schedules || [] };
       });
-    };
+    });
     // Which card's playbook list is open. Clicking a card opens it; the switch still turns it on or off.
     $scope.ucOpen = {};
     $scope.ucToggleOpen = function (id, ev) {

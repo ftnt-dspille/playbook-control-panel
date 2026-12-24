@@ -1178,6 +1178,22 @@ describe("use cases: the choice, the cascade, and the activation", () => {
     expect(ctx.$scope.wizardPct()).toBeGreaterThanOrEqual(0);
   });
 
+  test("lists the page repeats over stay the same object until they change, so AngularJS does not redraw forever", () => {
+    const ctx = setup(useCasePlatform({ activeA: true }), true, ["readiness", "records"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    const cards = s.useCaseCards();
+    expect(cards.length).toBeGreaterThan(0);
+    expect(s.useCaseCards()).toBe(cards);
+    s.useCaseToggle("C");
+    expect(s.useCaseCards()).not.toBe(cards);
+    s.records.rows = [{ module: "alerts" }];
+    const mods = s.recordModules();
+    expect(s.recordModules()).toBe(mods);
+    s.records.rows = [{ module: "alerts" }, { module: "indicators" }];
+    expect(s.recordModules().length).toBe(2);
+  });
+
   test("use case cards list the playbooks they turn on and open on a click; the bar counts ready checks", () => {
     const ctx = setup(useCasePlatform({ activeA: true }), true, ["readiness"]);
     settle(ctx);
