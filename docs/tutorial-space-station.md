@@ -13,8 +13,8 @@ The pack holds two playbook collections:
 You need FortiSOAR 8.0.1 and permission to install widgets and solution packs. The sample needs no connector
 and no module and adds alerts whose names start with `Station:`, so use a lab box.
 
-1. Install the widget: download `playbookControlPanel-1.0.19.tgz` from the
-   [v1.0.19 release](https://github.com/ftnt-dspille/playbook-control-panel/releases/tag/v1.0.19) and upload it
+1. Install the widget: download the newest `playbookControlPanel-<version>.tgz` from the
+   [latest release](https://github.com/ftnt-dspille/playbook-control-panel/releases/latest) and upload it
    in **Content Hub**, **Manage**, **Widgets** (or install the widget from soarshelf).
 2. Download [`space-station-control-room-sample-1.0.3.zip`](../examples/space-station-control-room-sample-1.0.3.zip)
    and import it as a solution pack (**Content Hub**, **Manage**, import a pack). From a script,
