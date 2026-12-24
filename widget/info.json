@@ -2,7 +2,7 @@
   "name": "playbookControlPanel",
   "title": "Playbook Control Panel",
   "subTitle": "Change a playbook collection's settings, run its actions and watch its runs without the designer.",
-  "version": "1.0.20",
+  "version": "1.0.21",
   "published_date": 1765324800,
   "releaseNotes": "Setup wizard: the first Re-check and next goes to the next open check. Before, it moved twice and passed over the next setting that was not filled in.",
   "development": true,
