@@ -545,6 +545,7 @@ describe("polish: durations, trigger labels, comment names, child spans", () => 
   });
   test("comment rows are named by a short text snippet, HTML stripped", () => {
     const name = pcp.displayNameOf({ uuid: "c1", content: "<p>IOC Auto-Block: SOC admin APPROVED. Block on 185.220.101.79 extended to 30 days.</p>" });
+    expect(pcp.displayNameOf({ requestID: "CHG0000001" })).toBe("CHG0000001");
     expect(name.length).toBeLessThanOrEqual(61);
     expect(name.startsWith("IOC Auto-Block: SOC admin APPROVED.")).toBe(true);
     expect(name).not.toMatch(/[<>]/);
@@ -898,6 +899,18 @@ describe("cheap evaluation", () => {
     expect(pcp.evaluateCheap(decl, { fields: {} }).state).toBe("fail");
   });
 
+  test("a status check passes only when the value starts with its text, and says what it reads now", () => {
+    const pcp = window.pcp;
+    const decl = pcp.readReadinessDecl({ _readiness: JSON.stringify({ v: 1, connectors: [], checks: [{ id: "g", kind: "global_variable", name: "S", starts: "READY", label: "Setup has run", fix: { run: "00 Setup" } }] }) });
+    const it = pcp.expandReadiness(pcp.mergeReadiness([{ playbook: { uuid: "u", name: "Home" }, decl: decl, state: {} }]))[0];
+    const at = (value) => pcp.evaluateCheap(it, { globals: value === undefined ? {} : { S: { id: 1, value } } });
+    expect(at(undefined).detail).toBe("Not run yet");
+    expect(at("").state).toBe("fail");
+    expect(at("NOT READY: x")).toMatchObject({ state: "fail", detail: "Now: NOT READY: x" });
+    expect(at("READY (7.6)").state).toBe("pass");
+    expect(pcp.todoFor(it).text).toBe("Setup has run (run 00 Setup).");
+  });
+
   test("a global variable check fails when missing, empty or the example value, and passes once set", () => {
     const item = { id: "g", kind: "global_variable", variable: "NOC_X", not: ["<example>"] };
     const ctx = (v) => ({ globals: v === undefined ? {} : { NOC_X: { id: 1, value: v } } });
@@ -1133,6 +1146,11 @@ describe("readiness groups", () => {
     expect(pcp.productName("smtp")).toBe("FortiSOAR");
     expect(pcp.productName("virustotal", "VirusTotal")).toBe("VirusTotal");
     expect(pcp.productName("virustotal")).toBe("Virustotal");
+    expect(pcp.productName("servicenow-cmdb")).toBe("ServiceNow");
+    // Two connectors of one product are told apart, with the box's label when it is known.
+    expect(pcp.connectorNames(["fortinet-fortimanager-json-rpc", "servicenow", "servicenow-cmdb"], {})).toEqual(["FortiManager", "ServiceNow", "ServiceNow CMDB"]);
+    expect(pcp.connectorNames(["servicenow", "servicenow-cmdb"], { "servicenow-cmdb": { label: "ServiceNow CMDB" }, servicenow: { label: "ServiceNow" } })).toEqual(["ServiceNow", "ServiceNow CMDB"]);
+    expect(pcp.connectorNames(["servicenow"], {})).toEqual(["ServiceNow"]);
   });
 
   test("checks group by declared group, connector product, the box, then manual ticks last", () => {

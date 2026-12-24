@@ -818,6 +818,7 @@
     if (!rec) return "";
     var name = rec.name || rec.title || rec.value;
     if (!name && (rec.firstname || rec.lastname)) name = [rec.firstname, rec.lastname].filter(Boolean).join(" ");
+    if (!name && rec.requestID) name = rec.requestID;
     if (!name && rec.content) name = snippet(rec.content, 60);
     return name ? String(name) : "";
   }
@@ -834,7 +835,7 @@
 
   // Fields asked for in the batched name lookup. A module without one of them
   // simply leaves it out of its row.
-  var NAME_FIELDS = ["uuid", "name", "title", "value", "firstname", "lastname", "content"];
+  var NAME_FIELDS = ["uuid", "name", "title", "value", "firstname", "lastname", "requestID", "content"];
 
   function aggregateRecords(perRun) {
     var map = {};
@@ -1529,6 +1530,8 @@
     }
     if (c.kind === "global_variable") {
       item.variable = c.name; item.not = Array.isArray(c.not) ? c.not : [];
+      // A value a playbook writes, such as "READY (...)": the check reads it and offers no field to type in.
+      item.starts = (typeof c.starts === "string" && c.starts.trim()) ? c.starts.trim() : null;
     }
     if (c.kind === "connector_action") {
       item.connector = c.connector; item.operation = c.operation;
@@ -2074,7 +2077,7 @@
       case "system_setting": return { who: OWNER.box, text: item.label + " (set it in System Configuration)." };
       case "record_exists": return { who: OWNER.playbook, text: item.label + "." };
       case "setting_changed": return { who: OWNER.playbook, text: item.label + " (change it on Settings)." };
-      case "global_variable": return { who: OWNER.playbook, text: item.label + " (type it here and save)." };
+      case "global_variable": return { who: OWNER.playbook, text: item.label + (item.starts ? (item.fix && item.fix.playbook ? " (run " + item.fix.playbook + ")." : ".") : " (type it here and save).") };
       case "role_permission": return { who: OWNER.box, text: item.label + " (grant it on the role under Roles)." };
       case "manual": return { who: OWNER.operator, text: "Confirm: " + item.label + "." };
       case ACTIVATE: return { who: OWNER.playbook, text: "Turn on the playbooks and schedules of this use case." };
@@ -2153,8 +2156,12 @@
       }
       case "global_variable": {
         var g = (c.globals || {})[item.variable];
-        if (!g) return verdict("fail", "Not created yet");
+        if (!g) return verdict("fail", item.starts ? "Not run yet" : "Not created yet");
         var gv = String(g.value === undefined || g.value === null ? "" : g.value).trim();
+        if (item.starts) {
+          if (!gv) return verdict("fail", "Not run yet");
+          return gv.indexOf(item.starts) === 0 ? verdict("pass", gv) : verdict("fail", "Now: " + gv);
+        }
         if (!gv) return verdict("fail", "Empty");
         var ex = (item.not || []).some(function (n) { return String(n).trim().toLowerCase() === gv.toLowerCase(); });
         return ex ? verdict("fail", "Still the example value: " + gv) : verdict("pass", "Set to " + gv);
@@ -2238,7 +2245,7 @@
   // Display groups. A check's declared group wins; a connector check goes under its
   // product (the connector's label, else a name read from the connector id); checks on
   // the box itself go under FortiSOAR; a manual tick with no group goes last.
-  var BUILTIN_PRODUCT = { "code-snippet": "FortiSOAR", "cyops_utilities": "FortiSOAR", "smtp": "FortiSOAR" };
+  var BUILTIN_PRODUCT = { "code-snippet": "FortiSOAR", "cyops_utilities": "FortiSOAR", "smtp": "FortiSOAR", "servicenow": "ServiceNow" };
   var MANUAL_GROUP = "To confirm";
   function productName(connector, label) {
     var n = String(connector || "");
@@ -2250,7 +2257,22 @@
       return "Forti" + (upper ? rest.toUpperCase() : rest.charAt(0).toUpperCase() + rest.slice(1));
     }
     if (label) return String(label).split(/\s+/)[0];
+    if (BUILTIN_PRODUCT[head]) return BUILTIN_PRODUCT[head];
     return head.charAt(0).toUpperCase() + head.slice(1);
+  }
+  // Connector names for one line of text. Two connectors of one product (ServiceNow and ServiceNow CMDB) get
+  // their full names, so the line never lists the same name twice.
+  function connectorNames(ids, connectors) {
+    var labelOf = function (c) { var conn = (connectors || {})[c]; return (conn && conn.label) || null; };
+    var short = (ids || []).map(function (c) { return productName(c, labelOf(c)); });
+    return (ids || []).map(function (c, i) {
+      if (short.indexOf(short[i]) === short.lastIndexOf(short[i])) return short[i];
+      if (labelOf(c)) return labelOf(c);
+      var rest = String(c).replace(/^fortinet[-_]/i, "").split(/[-_]/).slice(1).map(function (w) {
+        return w.length <= 4 ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1);
+      });
+      return [short[i]].concat(rest).join(" ");
+    });
   }
   function readinessGroupOf(item, connectors) {
     if (item.group) return item.group;
@@ -2439,6 +2461,7 @@
     dependencyText: dependencyText,
     summarizeReadiness: summarizeReadiness,
     productName: productName,
+    connectorNames: connectorNames,
     readinessGroupOf: readinessGroupOf,
     groupReadiness: groupReadiness,
     promoteBody: promoteBody,

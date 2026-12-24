@@ -69,7 +69,7 @@ Every check has `id`, `kind`, `label`, and optionally `help`, `after` (another c
 | `system_setting` | a System Configuration value equals what you expect | `setting`, `path`, `equals` |
 | `record_exists` | at least `min` records match | `module`, `where` (a filter), `min` (default 1) |
 | `setting_changed` | a playbook setting no longer holds its placeholder value | `setting`, `not` (list of values that count as unchanged) |
-| `global_variable` | a global variable is set and not one of the placeholders | `name`, `not` |
+| `global_variable` | a global variable is set and not one of the placeholders. With `starts`, it passes when the value begins with that text: use it for a status a setup playbook writes, together with a `fix` that runs the playbook | `name`, `not`, `starts` |
 | `role_permission` | a role holds the grants on a module | `role`, `module`, `grants` (any of create, read, update, delete, execute; default all) |
 | `connector_action` | a connector operation succeeds (or errors, with `expect: "error"`) | `connector`, `operation`, `params`, `expect` |
 | `manual` | a person ticks it (stored with name and time) | none |

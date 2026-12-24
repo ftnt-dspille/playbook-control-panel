@@ -11,7 +11,7 @@ angular.module("cybersponse", []); // eslint-disable-line no-undef
 require("../widget/widgetAssets/js/pcp.js");
 require("../widget/view.controller.js");
 
-const CTRL = "playbookControlPanel1019DevCtrl";
+const CTRL = "playbookControlPanel1020DevCtrl";
 const CID = "cccccccc-0000-4000-8000-0000000000c1";
 const PB_A = "11111111-1111-4111-8111-111111111111";
 const PB_B = "22222222-2222-4222-8222-222222222222";
@@ -298,6 +298,36 @@ describe("playbook control panel records sample", () => {
     ctx.$scope.loadRecords();
     settle(ctx);
     expect(JSON.stringify(ctx.$scope.records.rows)).toContain(ALERT);
+  });
+});
+
+describe("playbook control panel records loading", () => {
+  test("asks the archive first for archived runs, and counts its progress", () => {
+    const p = makePlatform();
+    const runs = (pb, base) => Array.from({ length: 30 }, (_, i) => ({ pk: base + i, name: "R", template_iri: "/api/3/workflows/" + pb, status: "finished",
+      created: new Date(Date.now() - i * 60000).toISOString(), modified: new Date(Date.now() - i * 60000 + 1000).toISOString() }));
+    const asked = [];
+    const origFake = p.fake;
+    p.fake = (method, url, body) => {
+      const path = url.split("?")[0];
+      if (method === "POST" && path === "/api/wf/api/workflows/log_list/") return { data: { "hydra:member": [] } };
+      if (method === "GET" && path === "/api/wf/api/historical-workflows/") {
+        const tpl = decodeURIComponent(/template_iri=([^&]+)/.exec(url)[1]);
+        return { data: { "hydra:member": tpl.endsWith(PB_A) ? runs(PB_A, 1000) : runs(PB_B, 2000) } };
+      }
+      if (/^\/api\/wf\/api\/(historical-)?workflows\/\d+\/$/.test(path)) { asked.push(path); return { data: { steps: [{ name: "S", result: { ok: 1 } }], env: {} } }; }
+      return origFake(method, url, body);
+    };
+    const ctx = setup(p, true);
+    settle(ctx);
+    asked.length = 0;
+    ctx.$scope.loadRecords();
+    expect(ctx.$scope.records.busy).toBe(true);
+    expect(!!ctx.$scope.records.loaded).toBe(false);
+    settle(ctx);
+    expect(ctx.$scope.records).toMatchObject({ busy: false, loaded: true, sample: 20, done: 20, total: 20 });
+    expect(asked.length).toBe(20);
+    expect(asked.every((x) => x.indexOf("historical-") > 0)).toBe(true);
   });
 });
 
@@ -682,6 +712,23 @@ describe("readiness panel", () => {
     expect(s.wizard.open).toBe(true);
   });
 
+  test("Open setup on a page that loaded with setup skipped: a re-check leaves the operator on their check", () => {
+    window.sessionStorage.setItem("pcp.setupSkipped." + CID, "1");
+    const ctx = setup(readyPlatform({ defaultFlag: true, recordCount: 0 }), true, ["readiness", "settings", "actions"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    expect(s.gate.on).toBe(false);
+    s.gateResume();
+    const first = s.wizard.index;
+    s.wizardNext(true);
+    settle(ctx);
+    const at = s.wizard.index;
+    expect(at).toBeGreaterThan(first);
+    s.loadReadiness({ force: true });
+    settle(ctx);
+    expect(s.wizard.index).toBe(at);
+  });
+
   test("no gate when the Readiness tab is not shown", () => {
     const ctx = setup(readyPlatform({ defaultFlag: true, recordCount: 1 }), true);
     settle(ctx);
@@ -974,7 +1021,7 @@ function useCasePlatform(opts) {
     extraRoutes: [
       ["GET", "/api/3/workflow_collections", () => ({ "hydra:member": [{ uuid: CID_FEEDS, name: "Feeds" }] })],
       ["GET", "/api/3/workflows", (url) => (url.indexOf(encodeURIComponent("/api/3/workflow_collections/" + CID_FEEDS)) >= 0
-        ? { "hydra:member": [{ uuid: PB_C, name: "Gamma", isActive: wf[PB_C].isActive }] }
+        ? { "hydra:member": [{ uuid: PB_C, name: "Gamma", description: "Runs gamma.", isActive: wf[PB_C].isActive }] }
         : { "hydra:member": [
           { uuid: PB_A, name: "Alpha", isActive: wf[PB_A].isActive, triggerStep: "/api/3/workflow_steps/" + TRG_A },
           { uuid: PB_B, name: "Beta", isActive: wf[PB_B].isActive, triggerStep: "/api/3/workflow_steps/" + TRG_B }] })],
@@ -1031,6 +1078,7 @@ describe("use cases: the choice, the cascade, and the activation", () => {
     s.loadReadiness({});
     settle(ctx);
     expect(s.adopted.map((x) => x.name)).toEqual(["Gamma"]);
+    expect(s.adopted[0].description).toBe("Runs gamma.");
     expect(s.playbooks.map((x) => x.name)).not.toContain("Gamma");
     // Reached through "collection:Feeds", so it carries that collection's name; one of our own has its collection.
     expect(s.collectionOf({ uuid: PB_C }).name).toBe("Feeds");
@@ -1088,6 +1136,39 @@ describe("use cases: the choice, the cascade, and the activation", () => {
     expect(p.sched[9].enabled).toBe(true);
     expect(s.useCaseRun.result.ok).toBe(true);
     expect(s.useCaseRun.result.text).toBe("Turned on 2 playbooks and 1 schedule. Read back: as planned.");
+  });
+
+  test("Continue stays locked after Turn these on until the checks are read again", () => {
+    const p = useCasePlatform();
+    const ctx = setup(p, true, ["readiness", "settings"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    let done;
+    const real = s.loadReadiness;
+    s.loadReadiness = (o) => real(o).then(() => ({ then: (ok) => { done = ok; } }));
+    s.useCaseApply();
+    settle(ctx);
+    expect(s.useCaseRun.result.ok).toBe(true);
+    expect(typeof done).toBe("function");
+    expect(s.useCaseRun.busy).toBe(true);
+    done();
+    settle(ctx);
+    expect(s.useCaseRun.busy).toBe(false);
+  });
+
+  test("a setting cannot be saved while the wizard re-checks, so an older answer never overwrites it", () => {
+    const p = useCasePlatform();
+    const ctx = setup(p, true, ["readiness", "settings"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    const it = { id: "g1", kind: "global_variable", variable: "X" };
+    s.globalDraft.g1 = "value";
+    expect(s.globalSaveBlocked(it)).toBe(false);
+    s.wizard.busy = true;
+    expect(s.globalSaveBlocked(it)).toBe(true);
+    s.wizard.busy = false;
+    delete s.globalDraft.g1;
+    expect(s.globalSaveBlocked(it)).toBe(true);
   });
 
   test("only the default choice is set up: B and C are not shown, counted, or asked for", () => {

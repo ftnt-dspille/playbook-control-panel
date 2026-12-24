@@ -27,15 +27,16 @@
 (function () {
   angular
     .module("cybersponse")
-    .controller("playbookControlPanel1019DevCtrl", playbookControlPanel1019DevCtrl);
+    .controller("playbookControlPanel1020DevCtrl", playbookControlPanel1020DevCtrl);
 
-  playbookControlPanel1019DevCtrl.$inject = ["$scope", "config", "$http", "$q", "$timeout", "$window", "$injector", "$uibModal"];
+  playbookControlPanel1020DevCtrl.$inject = ["$scope", "config", "$http", "$q", "$timeout", "$window", "$injector", "$uibModal"];
 
-  function playbookControlPanel1019DevCtrl($scope, config, $http, $q, $timeout, $window, $injector, $uibModal) {
+  function playbookControlPanel1020DevCtrl($scope, config, $http, $q, $timeout, $window, $injector, $uibModal) {
     var pcp = $window.pcp;
     var PANELS = ["readiness", "overview", "settings", "actions", "runs", "records", "inputs", "history"];
     var RUN_PAGE = 25;
     var RECORD_RUNS_PER_PLAYBOOK = 10;
+    var DETAIL_CONCURRENCY = 6;
     var CONCURRENCY = 4;
     var HISTORY_PER_STEP = 50;
     var PLAYBOOK_PERMISSION_MODULE = "workflows";
@@ -176,7 +177,7 @@
     }
 
     // Run fn over items with at most CONCURRENCY in flight.
-    function mapLimit(items, fn) {
+    function mapLimit(items, fn, limit) {
       var results = new Array(items.length);
       var next = 0;
       function worker() {
@@ -186,7 +187,7 @@
           .then(worker);
       }
       var ws = [];
-      for (var k = 0; k < Math.min(CONCURRENCY, items.length); k++) ws.push(worker());
+      for (var k = 0; k < Math.min(limit || CONCURRENCY, items.length); k++) ws.push(worker());
       return $q.all(ws).then(function () { return results; });
     }
 
@@ -952,22 +953,30 @@
 
     $scope.loadRecords = function () {
       $scope.records.busy = true;
+      $scope.records.done = 0;
+      $scope.records.total = 0;
+      var read = [];
       return loadRunSample().then(function (sample) {
+        $scope.records.total = sample.length;
         return mapLimit(sample, function (run) {
           return openRunDetail(run).then(function (d) {
             var pbDef = scoped().filter(function (p) { return p.uuid === run.playbookUuid; })[0];
             var kinds = pbDef ? pcp.stepKindsFromDefinitions(pbDef.steps) : {};
             run.records = pcp.inputRecordRefs(d).concat(pcp.outputRecordRefs(d, kinds));
+            // Records show as their runs are read; the names are looked up once, at the end.
+            read.push(run);
+            $scope.records.done = read.length;
+            if (run.records.length && !$scope.records.loaded) $scope.records.rows = pcp.aggregateRecords(read);
             return run;
           });
-        });
+        }, DETAIL_CONCURRENCY);
       }).then(function (runs) {
         var perRun = runs.filter(function (r) { return r && !r.error; });
         $scope.records.sample = perRun.length;
         $scope.records.rows = pcp.aggregateRecords(perRun);
         $scope.records.selected = {};
         return resolveRecordNames($scope.records.rows);
-      }).finally(function () { $scope.records.busy = false; });
+      }).finally(function () { $scope.records.busy = false; $scope.records.loaded = true; });
     };
 
     // Fills each { module, uuid } row with its record's display name, one
@@ -1004,26 +1013,31 @@
           return own.slice(0, RECORD_RUNS_PER_PLAYBOOK);
         });
       }).then(function (lists) {
-        var all = [];
-        lists.forEach(function (l) { if (l && !l.error) all = all.concat(l); });
+        // One run of each playbook in turn, newest first, so the first records to show are the latest of every playbook.
+        var all = [], ok = lists.filter(function (l) { return l && !l.error; });
+        for (var i = 0; i < RECORD_RUNS_PER_PLAYBOOK; i++) {
+          ok.forEach(function (l) { if (l[i]) all.push(l[i]); });
+        }
         return all;
       });
     }
 
     function openRunDetail(run) {
-      return runDetail(run.pk).catch(function (e) { return { error: e }; });
+      return runDetail(run.pk, run.source === "historical").catch(function (e) { return { error: e }; });
     }
 
     // One run's step detail. A finished run's LIVE detail can come back with no
     // step results (the platform keeps them on the archived run), so when the
     // live detail has no step data the archived (historical) detail is read.
     // Falls back to whichever detail answered.
-    function runDetail(pk) {
+    // An archived run (archivedFirst) is asked for in the archive first, which saves a call per run.
+    function runDetail(pk, archivedFirst) {
       var live = "/api/wf/api/workflows/" + pk + "/?format=json&step_detail=true";
       var hist = "/api/wf/api/historical-workflows/" + pk + "/?format=json&step_detail=true";
-      return get(live).catch(function () { return null; }).then(function (liveDetail) {
+      var first = archivedFirst ? hist : live, second = archivedFirst ? live : hist;
+      return get(first).catch(function () { return null; }).then(function (liveDetail) {
         if (liveDetail && pcp.hasStepData(liveDetail)) return liveDetail;
-        return get(hist).catch(function () { return null; }).then(function (histDetail) {
+        return get(second).catch(function () { return null; }).then(function (histDetail) {
           if (histDetail && pcp.hasStepData(histDetail)) return histDetail;
           if (liveDetail || histDetail) return liveDetail || histDetail;
           throw new Error("run " + pk + " has no detail");
@@ -1454,11 +1468,11 @@
       var next = want.map(function (n) {
         var d = det[n];
         var old = keep[d.uuid];
-        if (old) { old.active = d.active; return old; }
+        if (old) { old.active = d.active; old.description = d.description || ""; return old; }
         var colName = "";
         var cols = (R.activation && R.activation.collections) || {};
         Object.keys(cols).forEach(function (cn) { if (!colName && cols[cn].indexOf(n) >= 0) colName = cn; });
-        return { uuid: d.uuid, name: d.name, active: d.active, triggerStep: d.triggerStep, kind: null, steps: null, own: false, collectionName: colName };
+        return { uuid: d.uuid, name: d.name, description: d.description || "", active: d.active, triggerStep: d.triggerStep, kind: null, steps: null, own: false, collectionName: colName };
       }).sort(function (a, b) { return a.name.localeCompare(b.name); });
       var fresh = next.filter(function (p) { return !p.kind; });
       return mapLimit(fresh, function (pb) {
@@ -1498,7 +1512,7 @@
             members(wr).forEach(function (w) {
               if (!w.name) return;
               names.push(w.name);
-              state.details[w.name] = { uuid: w.uuid || pcp.uuidOfIri(w["@id"]), name: w.name, active: !!w.isActive, triggerStep: w.triggerStep || null };
+              state.details[w.name] = { uuid: w.uuid || pcp.uuidOfIri(w["@id"]), name: w.name, active: !!w.isActive, triggerStep: w.triggerStep || null, description: w.description || "" };
               if (!state.playbooks[w.name]) state.playbooks[w.name] = { uuid: w.uuid || pcp.uuidOfIri(w["@id"]), active: !!w.isActive };
             });
             state.collections[c.name] = names;
@@ -1508,10 +1522,10 @@
       return collectionsP.then(function () {
         var missing = wanted.filter(function (n) { return !state.playbooks[n]; });
         var boxP = missing.length ? post("/api/query/workflows?$limit=500", {
-          logic: "AND", filters: [{ field: "name", operator: "in", value: missing }], __selectFields: ["uuid", "name", "isActive", "triggerStep"]
+          logic: "AND", filters: [{ field: "name", operator: "in", value: missing }], __selectFields: ["uuid", "name", "isActive", "triggerStep", "description"]
         }).then(function (resp) {
           members(resp).forEach(function (w) {
-            if (w && w.name) state.details[w.name] = { uuid: w.uuid || pcp.uuidOfIri(w["@id"]), name: w.name, active: !!w.isActive, triggerStep: w.triggerStep || null };
+            if (w && w.name) state.details[w.name] = { uuid: w.uuid || pcp.uuidOfIri(w["@id"]), name: w.name, active: !!w.isActive, triggerStep: w.triggerStep || null, description: w.description || "" };
             if (w && w.name && !state.playbooks[w.name]) {
               state.playbooks[w.name] = { uuid: w.uuid || pcp.uuidOfIri(w["@id"]), active: !!w.isActive };
             }
@@ -1642,7 +1656,8 @@
     $scope.gateResume = function () {
       var G = $scope.gate;
       try { $window.sessionStorage.removeItem(gateKey()); } catch (e) { /* nothing to clear */ }
-      G.skipped = false; G.on = true; G.confirm = false;
+      // Shown now, so a later re-check leaves the operator on the check they are at.
+      G.skipped = false; G.on = true; G.confirm = false; G.shown = true;
       $scope.setActive("readiness");
       $scope.openWizard();
     };
@@ -1793,6 +1808,11 @@
       var g = (($scope.readiness.ctx || {}).globals || {})[it.variable];
       return g && g.value !== undefined && g.value !== null ? String(g.value) : "";
     };
+    // Save waits for a running re-check: its answer was read before the save and would show the old value again.
+    $scope.globalSaveBlocked = function (it) {
+      var R = $scope.readiness;
+      return !it || !!$scope.readinessBlocked(it) || !!R.busy[it.id] || !!$scope.wizard.busy || !$scope.globalDraft[it.id];
+    };
     $scope.globalSave = function (it) {
       var R = $scope.readiness;
       var val = String($scope.globalDraft[it.id] === undefined ? "" : $scope.globalDraft[it.id]).trim();
@@ -1897,7 +1917,7 @@
       var mine = (R.allItems || []).filter(function (it) { return (it.ucs || []).indexOf(u.id) >= 0; });
       var conns = [];
       mine.forEach(function (it) { if (it.connector && conns.indexOf(it.connector) < 0) conns.push(it.connector); });
-      if (conns.length) out.push("Connectors: " + conns.map(function (c) { return pcp.productName(c, null); }).join(", "));
+      if (conns.length) out.push("Connectors: " + pcp.connectorNames(conns, R.connectors).join(", "));
       mine.forEach(function (it) { if (it.kind === "system_setting") out.push("Setting: " + it.label); });
       var resolved = (R.resolved || []).filter(function (x) { return x.id === u.id; })[0] || u;
       var pbs = resolved.playbooks.length, scs = resolved.schedules.length;
@@ -2002,9 +2022,9 @@
       }, function (e) {
         run.result = { ok: false, text: "Not all changes were made: " + describe(e) };
       }).then(function () {
-        run.busy = false;
+        // Stay busy until the checks are read again: Continue would otherwise open the first step on its old "Not ready".
         return $scope.loadReadiness({ force: true });
-      });
+      }).finally(function () { run.busy = false; });
     };
 
     // The summary's "what each person must do now": every check that is not passing, with its owner.

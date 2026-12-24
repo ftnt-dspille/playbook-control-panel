@@ -2,9 +2,9 @@
   "name": "playbookControlPanel",
   "title": "Playbook Control Panel",
   "subTitle": "Change a playbook collection's settings, run its actions and watch its runs without the designer.",
-  "version": "1.0.19",
+  "version": "1.0.20",
   "published_date": 1765324800,
-  "releaseNotes": "Overview dashboard: KPI strip with trend lines, run outcomes by day, needs attention, recent runs, setup ring, schedules and a playbook activity heatmap, chosen per tile in the settings, each linking to the matching runs or inputs. One tile can cover several playbook collections, with a collection tag on actions and heatmap rows. Inputs answer fields are drawn like a start form (select, picklist, lookup, checkbox, integer, IP), conditional fields follow their visibility rule, and hidden fields neither block nor are sent. Fixes: Runs loads at once on a Runs-first tile, dashboard links reload stale rows, settings dropdowns show their options.",
+  "releaseNotes": "Setup wizard: after Turn these on, Continue waits until the checks are read again, so the first step no longer opens on an old Not ready. Two connectors of one product, such as ServiceNow and ServiceNow CMDB, are listed by their full names. A check can read a status a setup playbook writes and run that playbook from the wizard. Actions shows the description of every playbook. Affected records shows its progress and lists records as they are found. Open setup after Skip setup keeps your place.",
   "development": true,
   "metadata": {
     "description": "One dashboard panel for any playbook collection. Settings are the vars of each playbook's Configuration step (read and written in place). Actions run the collection's manual playbooks. Runs, records and manual inputs come from the playbook execution log. Save changes only the Configuration step's variables and records a change-log comment. A sample pack that shows every panel and a tutorial for your own packs: the Space Station Control Room Sample on soarshelf, with docs/tutorial-space-station.md in the source repository.",
