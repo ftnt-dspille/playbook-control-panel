@@ -25,9 +25,10 @@ Fields and values: `docs/reference.md` in the widget repository (github.com/ftnt
    - Tag checks and connectors with `useCase`, so people are asked only for what they chose.
 3. **Pick the cheapest check that proves the point.** Connector checks are automatic for each listed connector. Use
    `manual` only for what cannot be read. Give each check a `help` that says where to click, and a `fix` where one exists.
-4. **Put it on the box.** With fsrpb, use the `readiness:` block: it names mistakes and survives a republish. If your
-   version rejects `useCases`, write the JSON as the `_readiness` variable on one `Configuration` step after every
-   publish, and read it back.
+4. **Put it on the box.** With fsrpb 0.14.14 or later (`pip show fsr-playbooks`), put the declaration in the YAML's
+   `readiness:` block, without `v`. It takes the same fields as the JSON, names mistakes and survives a republish.
+   Upgrade an older version. Without fsrpb, write the JSON as the `_readiness` variable on one `Configuration` step,
+   read it back, and do it again after every republish.
 5. **Place the tile.** Give it a full-width row at the top of its own dashboard. `widget_config_fields` reports no required
    settings, but a tile without `collections` is empty. Set `collections`, `panelTitle`, `panels` and `dashboardBlocks` as in the
    reference, section 6.
