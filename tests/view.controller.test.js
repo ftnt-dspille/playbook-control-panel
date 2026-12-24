@@ -729,6 +729,22 @@ describe("readiness panel", () => {
     expect(s.wizard.index).toBe(at);
   });
 
+  test("the first Re-check and next goes to the next open check, not past it", () => {
+    const p = readyPlatform({ defaultFlag: true, recordCount: 0 });
+    const ctx = setup(p, true, ["readiness", "settings", "actions"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    const from = s.wizard.index;
+    const id = s.wizardItem().id;
+    // The check the wizard opened on is fixed on the box, then the operator presses Re-check and next.
+    const orig = window.pcp.evaluateCheap;
+    window.pcp.evaluateCheap = (it, c) => (it.id === id ? { state: "pass", detail: "Fixed" } : orig(it, c));
+    s.wizardNext(false);
+    settle(ctx);
+    window.pcp.evaluateCheap = orig;
+    expect(s.wizard.index).toBe(from + 1);
+  });
+
   test("no gate when the Readiness tab is not shown", () => {
     const ctx = setup(readyPlatform({ defaultFlag: true, recordCount: 1 }), true);
     settle(ctx);

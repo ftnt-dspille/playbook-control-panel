@@ -4,7 +4,7 @@
   "subTitle": "Change a playbook collection's settings, run its actions and watch its runs without the designer.",
   "version": "1.0.20",
   "published_date": 1765324800,
-  "releaseNotes": "Setup wizard: after Turn these on, Continue waits until the checks are read again, so the first step no longer opens on an old Not ready. Two connectors of one product, such as ServiceNow and ServiceNow CMDB, are listed by their full names. A check can read a status a setup playbook writes and run that playbook from the wizard. Actions shows the description of every playbook. Affected records shows its progress and lists records as they are found. Open setup after Skip setup keeps your place.",
+  "releaseNotes": "Setup wizard: the first Re-check and next goes to the next open check. Before, it moved twice and passed over the next setting that was not filled in.",
   "development": true,
   "metadata": {
     "description": "One dashboard panel for any playbook collection. Settings are the vars of each playbook's Configuration step (read and written in place). Actions run the collection's manual playbooks. Runs, records and manual inputs come from the playbook execution log. Save changes only the Configuration step's variables and records a change-log comment. A sample pack that shows every panel and a tutorial for your own packs: the Space Station Control Room Sample on soarshelf, with docs/tutorial-space-station.md in the source repository.",

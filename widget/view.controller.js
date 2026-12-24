@@ -2220,6 +2220,8 @@
       var it = $scope.wizardItem();
       if (!it) return $q.when();
       if (skip) { W.skipped[it.id] = true; wizardStep(W.index + 1); return $q.when(); }
+      // The operator is moving now: the re-check must not move the wizard as well, or the next open check is passed over.
+      W.moved = true;
       W.busy = true;
       return $scope.loadReadiness({ force: true, only: [it.id] }).then(function () {
         if (passingId(it.id)) wizardStep(W.index + 1);
