@@ -188,7 +188,7 @@ Rules worth knowing:
   `setting_changed` and `manual`. The widget never creates credentials; it can only mark an existing connector
   configuration as default or run a setup playbook you named.
 - If you write the pack in fsr-playbook-framework YAML, use the compiler's `readiness:` block. Use cases, `global_variable`
-  and `role_permission` need a compiler version whose `docs/READINESS_SCHEMA.md` lists `useCases`.
+  and `role_permission` need `fsr-playbooks` 0.14.14 or later.
 
 Write the JSON onto the home playbook's `Configuration` step as the `_readiness` variable. Republishing the collection
 overwrites it, so keep the JSON in your repo and write it again after each publish (the sample's `set_readiness.py`
