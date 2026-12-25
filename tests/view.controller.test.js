@@ -1168,6 +1168,25 @@ describe("use cases: the choice, the cascade, and the activation", () => {
     expect(s.adopted).toEqual([]);
   });
 
+  test("no saved choice: the wizard starts from the use cases that are on, so nothing in use is offered to be turned off", () => {
+    const p = useCasePlatform({ activeA: true, activeB: true });
+    const ctx = setup(p, true, ["readiness"]);
+    settle(ctx);
+    const s = ctx.$scope;
+    expect(Object.keys(s.readiness.chosen).sort()).toEqual(["A", "B"]);
+    const plan = s.useCasePlan();
+    expect(plan.turnOff.playbooks).toEqual([]);
+    // The upgrade switched the schedule off: turning it on again is what is left to do.
+    expect(plan.turnOn.schedules.map((x) => x.name)).toEqual(["Nightly pull"]);
+    expect(writesTo(p, "PUT", "/api/3/workflows/" + PB_A).length).toBe(0);
+  });
+
+  test("no saved choice and nothing on: the wizard starts from the defaults", () => {
+    const ctx = setup(useCasePlatform(), true, ["readiness"]);
+    settle(ctx);
+    expect(Object.keys(ctx.$scope.readiness.chosen)).toEqual(["A"]);
+  });
+
   test("look: the configured styles apply, an unknown one falls back, and the picker is only there when asked for", () => {
     const ctx = setup(useCasePlatform(), true, ["readiness"]);
     settle(ctx);
@@ -1340,7 +1359,7 @@ describe("use cases: the choice, the cascade, and the activation", () => {
     const ctx = setup(p, true, ["readiness", "settings"]);
     settle(ctx);
     const s = ctx.$scope;
-    s.useCaseToggle("B");
+    expect(s.useCaseChosen("B")).toBe(true);
     s.useCaseToggle("B");
     expect(s.useCaseChosen("B")).toBe(false);
     expect(s.useCasePlan().text).toBe("Nothing to turn on. Will turn off 1 playbook and 1 schedule.");

@@ -1906,6 +1906,16 @@
     return withRequires(useCases, saved);
   }
 
+  // The use cases already running on the box: every playbook they name is there and on. Used when no choice is saved,
+  // so a pack upgrade that clears the saved choice does not offer to turn off what is in use. Null when none is.
+  function runningUseCases(useCases, state) {
+    var pb = (state && state.playbooks) || {};
+    var ids = (useCases || []).filter(function (u) {
+      return u.playbooks.length && u.playbooks.every(function (n) { return pb[n] && pb[n].active; });
+    }).map(function (u) { return u.id; });
+    return ids.length ? ids : null;
+  }
+
   // Turn a use case on (it brings what it requires) or off (it takes with it every
   // use case that requires it). Returns the new choice as a map.
   function setUseCase(useCases, chosen, id, on) {
@@ -2480,6 +2490,7 @@
     withRequires: withRequires,
     defaultChoice: defaultChoice,
     chosenFrom: chosenFrom,
+    runningUseCases: runningUseCases,
     setUseCase: setUseCase,
     chosenIds: chosenIds,
     itemInChoice: itemInChoice,

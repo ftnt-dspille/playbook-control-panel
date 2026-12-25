@@ -1404,7 +1404,7 @@
       R.useCaseHome = merged.useCaseHome;
       R.saved = merged.useCaseSaved;
       // The choice in effect: the operator's unsaved draft, else the saved one (or the defaults).
-      if (!R.dirty) R.chosen = pcp.chosenFrom(R.useCases, R.saved ? R.saved.chosen : null);
+      if (!R.dirty) R.chosen = pcp.chosenFrom(R.useCases, R.saved ? R.saved.chosen : (R.running || null));
       R.items = pcp.visibleItems(pcp.orderReadiness(pcp.expandReadiness(merged)), R.useCases, R.chosen);
       if (!R.items.length && !R.useCases.length) {
         R.results = {}; R.ctx = null; R.connectors = {}; R.cheapAt = null; R.slowAt = null;
@@ -1452,6 +1452,13 @@
         var act = parts.activation || { playbooks: {}, schedules: {}, collections: {} };
         R.activation = act;
         R.resolved = pcp.resolveCollectionRefs(R.useCases, act.collections);
+        // Nothing saved: start from what is on, not from the defaults. The checks depend on the choice, so read them again.
+        var running = pcp.runningUseCases(R.resolved, act);
+        if (!R.saved && !R.dirty && !failed.activation) {
+          R.running = running;
+          var start = pcp.chosenFrom(R.useCases, running);
+          if (pcp.chosenIds(R.useCases, start).join() !== pcp.chosenIds(R.useCases, R.chosen).join()) return $scope.loadReadiness(o);
+        }
         R.allItems = pcp.orderReadiness(pcp.activationItems(R.resolved).concat(pcp.expandReadiness(merged)));
         R.items = pcp.visibleItems(R.allItems, R.useCases, R.chosen);
         var ctx = {

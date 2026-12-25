@@ -11,7 +11,7 @@ all of it working.
 | Settings form | The `set_variable` step named `Configuration` in each playbook |
 | Setup declaration | The `_readiness` variable on the `Configuration` step of the pack's home playbook (JSON text) |
 | Manual ticks | `_readiness_state` on the same step: who ticked it and when |
-| Use case choice | `_use_cases_state` on the same step |
+| Use case choice | `_use_cases_state` on the same step. With none saved (a new install, or an upgrade that replaced the home playbook), the choice starts from the use cases whose playbooks are all on, else from the defaults |
 
 Variables whose names start with `_` never appear on the Settings form. If several playbooks declare checks, they are
 merged by id (the first one wins); the use cases come from the first playbook that has them.
