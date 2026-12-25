@@ -1088,6 +1088,12 @@ const UC_DECL = { v: 1,
     { id: "feed", kind: "manual", label: "Feed URL set", useCase: "C" }
   ] };
 
+function withCreate(decl) {
+  const d = JSON.parse(JSON.stringify(decl));
+  d.useCases[1].createSchedules = [{ name: "Nightly pull", playbook: "Beta", cron: "*/5 * * * *" }];
+  return d;
+}
+
 // Playbooks, the Feeds collection and the scheduled task, all switched through the platform's own routes.
 function useCasePlatform(opts) {
   const o = Object.assign({ activeA: false, activeB: false, schedOn: false, rotateSchedId: false }, opts || {});
@@ -1096,7 +1102,7 @@ function useCasePlatform(opts) {
   let reads = 0;
   const put = (uuid) => (u, b) => { wf[uuid].isActive = b.isActive; return { uuid, isActive: b.isActive }; };
   const p = makePlatform({
-    stepArgsA: { sase_group: "G1", threshold: "5", _readiness: JSON.stringify(UC_DECL), _readiness_state: "{}" },
+    stepArgsA: { sase_group: "G1", threshold: "5", _readiness: JSON.stringify(o.createSched ? withCreate(UC_DECL) : UC_DECL), _readiness_state: "{}" },
     extraRoutes: [
       ["GET", "/api/3/workflow_collections", () => ({ "hydra:member": [{ uuid: CID_FEEDS, name: "Feeds" }] })],
       ["GET", "/api/3/workflows", (url) => (url.indexOf(encodeURIComponent("/api/3/workflow_collections/" + CID_FEEDS)) >= 0
@@ -1112,6 +1118,7 @@ function useCasePlatform(opts) {
       ["PUT", "/api/3/workflows/" + PB_B, put(PB_B)],
       ["PUT", "/api/3/workflows/" + PB_C, put(PB_C)],
       ["GET", "/api/wf/api/scheduled/", () => ({ "hydra:member": Object.keys(sched).map((k) => (o.rotateSchedId ? Object.assign({}, sched[k], { id: "tok" + (++reads) }) : sched[k])) })],
+      ["POST", "/api/wf/api/scheduled/", (u, b) => { sched[9] = Object.assign({ id: 9 }, b); return sched[9]; }],
       ["PUT", "/api/wf/api/scheduled/9/", (u, b) => { sched[9].enabled = b.enabled; return sched[9]; }]
     ].concat(o.rotateSchedId ? Array.from({ length: 60 }, (_, i) => ["PUT", "/api/wf/api/scheduled/tok" + (i + 1) + "/", (u, b) => { sched[9].enabled = b.enabled; return sched[9]; }]) : [])
   });
@@ -1179,6 +1186,33 @@ describe("use cases: the choice, the cascade, and the activation", () => {
     // The upgrade switched the schedule off: turning it on again is what is left to do.
     expect(plan.turnOn.schedules.map((x) => x.name)).toEqual(["Nightly pull"]);
     expect(writesTo(p, "PUT", "/api/3/workflows/" + PB_A).length).toBe(0);
+  });
+
+  function turnOnB(p) {
+    const ctx = setup(p, true, ["readiness"]);
+    settle(ctx);
+    ctx.$scope.useCaseToggle("B");
+    expect(ctx.$scope.useCasePlan().missing.schedules).toEqual([]);
+    expect(ctx.$scope.useCasePlan().turnOn.schedules.map((x) => x.name)).toEqual(["Nightly pull"]);
+    ctx.$scope.useCaseApply();
+    settle(ctx);
+    expect(ctx.$scope.useCaseRun.result.ok).toBe(true);
+    return writesTo(p, "POST", "/api/wf/api/scheduled/");
+  }
+
+  test("a described schedule the box does not have is created when its use case is turned on", () => {
+    const p = useCasePlatform({ createSched: true });
+    delete p.sched[9];
+    const made = turnOnB(p);
+    expect(made).toHaveLength(1);
+    expect(made[0].body).toMatchObject({ name: "Nightly pull", enabled: true, crontab: { minute: "*/5", hour: "*", timezone: "UTC" }, kwargs: { wf_iri: "/api/3/workflows/" + PB_B } });
+  });
+
+  test("a described schedule that is already there is switched on and keeps its own time", () => {
+    const p = useCasePlatform({ createSched: true });
+    p.sched[9].crontab = { minute: "7" };
+    expect(turnOnB(p)).toHaveLength(0);
+    expect(p.sched[9]).toMatchObject({ enabled: true, crontab: { minute: "7" } });
   });
 
   test("no saved choice and nothing on: the wizard starts from the defaults", () => {

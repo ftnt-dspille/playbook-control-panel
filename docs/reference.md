@@ -44,7 +44,9 @@ merged by id (the first one wins); the use cases come from the first playbook th
 ```json
 {"id": "A", "label": "Short name", "summary": "One sentence.", "default": "on",
  "requires": ["B"], "playbooks": ["collection:My Collection", "Some playbook"],
- "schedules": ["Scheduled task name"], "overview": { ... }}
+ "schedules": ["Scheduled task name"],
+ "createSchedules": [{"name": "Scheduled task name", "playbook": "Some playbook", "cron": "*/5 * * * *", "timezone": "UTC"}],
+ "overview": { ... }}
 ```
 
 - `id` is required and unique. `label` defaults to the id. `default` is `"on"` unless you write `"off"`.
@@ -53,7 +55,9 @@ merged by id (the first one wins); the use cases come from the first playbook th
 - `playbooks` takes a playbook name or `collection:<name>`. `schedules` takes scheduled task names.
 - Turning a use case on activates its playbooks and schedules; off deactivates them (a playbook another chosen use case
   needs stays on). The wizard shows the plan first and reads every change back.
-- Playbooks and schedules that a use case names but the box does not have are reported as missing.
+- `createSchedules` describes a schedule named in `schedules`. When the box does not have it, turning the use case on
+  creates it, switched on. An existing one is only switched on or off; its time is never changed.
+- Other playbooks and schedules that a use case names but the box does not have are reported as missing.
 
 ### Connectors
 
@@ -146,4 +150,5 @@ An agent or script that places the tile writes these keys. Only `collections` is
 - Republishing a collection overwrites `_readiness` on its home playbook. Keep the JSON in your repo and write it
   again after each publish, then read it back.
 - When writing the steps list back, send the whole list; a partial list fails with a foreign key error.
-- Scheduled tasks are shipped disabled and get switched on by the wizard.
+- Leave scheduled tasks out of the pack's zip and describe them in `createSchedules`. A packed schedule goes over the
+  operator's own on every upgrade: switched off, with the pack's time.

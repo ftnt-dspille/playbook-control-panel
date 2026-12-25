@@ -1803,6 +1803,28 @@
     return out;
   }
 
+  // Schedules the wizard may create: [{ name, playbook, cron, timezone }]. An entry without a playbook or with a cron that
+  // is not five fields is dropped, so its schedule is reported as missing.
+  function scheduleSpecs(raw) {
+    var out = [];
+    (Array.isArray(raw) ? raw : []).forEach(function (s) {
+      if (!isPlainObject(s) || typeof s.name !== "string" || typeof s.playbook !== "string" || typeof s.cron !== "string") return;
+      var f = s.cron.trim().split(/\s+/);
+      if (!s.name.trim() || !s.playbook.trim() || f.length !== 5) return;
+      out.push({ name: s.name.trim(), playbook: s.playbook.trim(), cron: f,
+        timezone: typeof s.timezone === "string" && s.timezone.trim() ? s.timezone.trim() : "UTC" });
+    });
+    return out;
+  }
+
+  // The body that creates a scheduled task, as FortiSOAR's own schedule form sends it.
+  function newScheduleBody(name, spec) {
+    var kwargs = { exit_if_running: true, wf_iri: "/api/3/workflows/" + spec.uuid, timezone: spec.timezone };
+    if (spec.timezone === "UTC") kwargs.utcOffset = "UTC+00:00";
+    return { name: name, enabled: true, expires: null, start_time: null, kwargs: kwargs,
+      crontab: { minute: spec.cron[0], hour: spec.cron[1], day_of_month: spec.cron[2], month_of_year: spec.cron[3], day_of_week: spec.cron[4], timezone: spec.timezone } };
+  }
+
   // Normalised use cases in declaration order. A missing or repeated id is dropped
   // (the first entry wins); `requires` keeps only ids that exist and are not itself.
   function normalizeUseCases(raw) {
@@ -1820,6 +1842,7 @@
         requires: itemUseCases(u.requires),
         playbooks: nameList(u.playbooks),
         schedules: nameList(u.schedules),
+        createSchedules: scheduleSpecs(u.createSchedules),
         overview: normalizeOverview(u.overview)
       });
     });
@@ -2023,7 +2046,7 @@
     Object.keys(wantSc).forEach(function (n) {
       var f = scState[n];
       if (!f) { plan.missing.schedules.push(n); return; }
-      if (f.enabled) plan.alreadyOn += 1; else plan.turnOn.schedules.push({ name: n, id: f.id });
+      if (f.enabled) plan.alreadyOn += 1; else plan.turnOn.schedules.push(f.create ? { name: n, id: f.id, create: f.create } : { name: n, id: f.id });
     });
     Object.keys(offPb).forEach(function (n) {
       var f = pbState[n];
@@ -2487,6 +2510,7 @@
     USE_CASE_STATE_VAR: USE_CASE_STATE_VAR,
     ACTIVATE: ACTIVATE,
     normalizeUseCases: normalizeUseCases,
+    newScheduleBody: newScheduleBody,
     withRequires: withRequires,
     defaultChoice: defaultChoice,
     chosenFrom: chosenFrom,

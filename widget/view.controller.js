@@ -1573,7 +1573,18 @@
             if (r && r.name && !state.schedules[r.name]) state.schedules[r.name] = { id: r.id, enabled: !!r.enabled };
           });
         }) : $q.when();
-        return $q.all([boxP, schedP]).then(function () { return state; });
+        return $q.all([boxP, schedP]).then(function () {
+          // A schedule the box does not have, but the pack describes: off, and created when it is turned on. The pack leaves
+          // it out of its zip, because an upgrade puts a packed schedule (off, default time) over the operator's own.
+          useCases.forEach(function (u) {
+            u.createSchedules.forEach(function (sp) {
+              var pb = state.playbooks[sp.playbook];
+              if (state.schedules[sp.name] || !pb) return;
+              state.schedules[sp.name] = { id: null, enabled: false, create: { uuid: pb.uuid, cron: sp.cron, timezone: sp.timezone } };
+            });
+          });
+          return state;
+        });
       });
     }
 
@@ -2026,6 +2037,7 @@
       return get("/api/wf/api/scheduled/?format=json&limit=500").then(function (resp) {
         // The row is found by name: its id is an encrypted token that is different on every read.
         var row = members(resp).filter(function (r) { return r && r.name === s.name; })[0];
+        if (!row && on && s.create) return post("/api/wf/api/scheduled/?format=json", pcp.newScheduleBody(s.name, s.create));
         if (!row) throw new Error("the scheduled task " + s.name + " is no longer on the box");
         var body = JSON.parse(JSON.stringify(row));
         body.enabled = on;
@@ -2138,7 +2150,7 @@
       var W = $scope.wizard;
       W.list = $scope.readiness.items.slice();
       // A collection with use cases starts on the choice until one is saved; then it starts on the checks.
-      W.stage = ($scope.readiness.useCases.length && !$scope.readiness.saved) ? "choose" : "check";
+      W.stage = ($scope.readiness.useCases.length && !$scope.readiness.saved && !$scope.readiness.running) ? "choose" : "check";
       // The stepper's nodes are the Readiness tab's groups; groupOf maps each check to its node.
       W.groups = pcp.wizardGroups(W.list, $scope.readiness.connectors);
       W.groupOf = [];
