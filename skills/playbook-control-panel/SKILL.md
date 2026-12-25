@@ -19,7 +19,8 @@ Fields and values: `docs/reference.md` in the widget repository (github.com/ftnt
    - playbooks nobody should start by hand: not active, or not on a manual trigger, because every active manual one gets a card
 2. **Write the declaration.** Start from `examples/starter.readiness.json`.
    - One use case per outcome a person would choose, two to five in all. `label` is the outcome, `summary` one sentence.
-   - Give every use case an `overview`: two to five counts and two or three next steps that open a tab.
+   - Give every use case an `overview` with two or three next steps that open a tab, and two to five counts of the records its playbooks
+     create or change. If they touch no records, leave `metrics` out and give the playbooks as `actions` buttons. Do not invent a count.
    - Use tone `warn` or `bad` only for counts that should be zero. At 0 the number stays plain.
    - Use one-letter ids (`A`, `B`): the card shows the id in a small round badge, so a word does not fit.
    - Tag checks and connectors with `useCase`, so people are asked only for what they chose.

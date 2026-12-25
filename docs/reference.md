@@ -100,7 +100,7 @@ Each use case may carry an `overview`, shown when that use case is chosen:
 }
 ```
 
-- A **metric** is a record count. `tone` is `ok`, `warn` or `bad` and colours the number;
+- A **metric** is a record count. Leave `metrics` out for a use case whose playbooks touch no records. `tone` is `ok`, `warn` or `bad` and colours the number;
   a `warn` or `bad` count of 0 stays plain. A picklist field is filtered
   as `<field>.itemValue`.
 - **actions** are quick-run buttons for named playbooks.
