@@ -2,9 +2,9 @@
   "name": "playbookControlPanel",
   "title": "Playbook Control Panel",
   "subTitle": "Change a playbook collection's settings, run its actions and watch its runs without the designer.",
-  "version": "1.0.22",
+  "version": "1.0.23",
   "published_date": 1765324800,
-  "releaseNotes": "Easier to read: Actions cards are headed by their button label and a start form opens on its own row, use cases show by name, and numbers stay readable in the light theme. A passed health check is trusted for five minutes, then read from the box again. If a check fails after setup was finished, a banner shows and the other tabs stay open. Re-check all keeps manual confirmations. New optional tile title. The setup, health and Affected records tabs no longer redraw over and over.",
+  "releaseNotes": "The setup wizard starts from what is already running, so after a pack upgrade it no longer offers to turn off playbooks in use. A pack can describe a schedule and leave it out of its zip: the wizard creates it when the use case is turned on, and an upgrade no longer switches it off or resets its time.",
   "development": true,
   "metadata": {
     "description": "One dashboard panel for any playbook collection. Settings are the vars of each playbook's Configuration step (read and written in place). Actions run the collection's manual playbooks. Runs, records and manual inputs come from the playbook execution log. Save changes only the Configuration step's variables and records a change-log comment. A sample pack that shows every panel and a tutorial for your own packs: the Space Station Control Room Sample on soarshelf, with docs/tutorial-space-station.md in the source repository.",
