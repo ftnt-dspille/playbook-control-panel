@@ -147,8 +147,10 @@ An agent or script that places the tile writes these keys. Only `collections` is
 
 - Uploading a solution pack in Content Hub leaves out a widget bundled inside it. Tell people to install this widget first.
 - An Actions card is headed by the start button's label. The playbook name is in its tooltip and under More details.
-- Republishing a collection overwrites `_readiness` on its home playbook. Keep the JSON in your repo and write it
-  again after each publish, then read it back.
+- If you write `_readiness` by hand, republishing the collection overwrites it. Keep the JSON in your repo and write it
+  again after each publish, then read it back. The compiler's `readiness:` block (`fsr-playbooks` 0.14.14 or later) is
+  written with every push. In 0.14.14 that block does not take `createSchedules`, and a connector in it takes only `name`
+  and `useCase`, not `version` or `configs`.
 - When writing the steps list back, send the whole list; a partial list fails with a foreign key error.
 - Leave scheduled tasks out of the pack's zip and describe them in `createSchedules`. A packed schedule goes over the
   operator's own on every upgrade: switched off, with the pack's time.

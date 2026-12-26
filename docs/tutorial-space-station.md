@@ -190,9 +190,9 @@ Rules worth knowing:
 - If you write the pack in fsr-playbook-framework YAML, use the compiler's `readiness:` block. Use cases, `global_variable`
   and `role_permission` need `fsr-playbooks` 0.14.14 or later.
 
-Write the JSON onto the home playbook's `Configuration` step as the `_readiness` variable. Republishing the collection
-overwrites it, so keep the JSON in your repo and write it again after each publish (the sample's `set_readiness.py`
-does this and checks the read-back).
+With the `readiness:` block, `fsrpb push` puts the declaration on the box for you, every time. Without it, write the JSON
+onto the home playbook's `Configuration` step as the `_readiness` variable. Republishing the collection overwrites it, so
+keep the JSON in your repo, write it again after each publish and read it back.
 
 ### Step 3: add the widget to a dashboard
 
